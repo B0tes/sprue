@@ -86,8 +86,10 @@ export type ExplorerWay = {
    * Explorer.needsRider and riders); the requote leaves out the order where no line can. */
   needsRider?: string;
   riders?: string[];
-  /** Explorer.shipping and shipsWith with these made lines (shipping: of the shops selling or making a line here). */
-  shipping: Record<string, number>;
+  /** Explorer.shipping and shipsWith with these made lines (shipping: of the shops selling or making a line here). The
+   * quote's own order (quoteWay; with none, the first) holds its shipping in full, and every other only the shops
+   * whose figure differs from that one's, null for a shop that one has and this one has not (wayShipping()). */
+  shipping: Record<string, number | null>;
   shipsWith?: Record<string, string>;
   /** Shops making a line here that ride in the named fab's parcel only where the order also buys a bought line from
    * them, as quote.ts labels them: catalog.json has no figure for them and their made lines' print rates' is 0, so they
@@ -257,6 +259,16 @@ export function totalFor(ex: Explorer, choice: number[]): number {
 const searchShipping = (ex: Explorer): Record<string, number> =>
   ({ ...ex.shipping, ...Object.fromEntries(ex.lines.flatMap((l) => (l.made && !l.shipsFree ? [[l.made.supplier, 0]] : []))) });
 
+/** The shipping of order `k` of ex.ways in full: the quote's own's (quoteWay, with none the first) with the order's
+ * own figures over it, less the shops it has none for. */
+export function wayShipping(ex: Explorer, k: number): Record<string, number> {
+  const ways = ex.ways!, base = ex.quoteWay ?? 0;
+  if (k === base) return ways[k].shipping as Record<string, number>;
+  const out: Record<string, number> = { ...(ways[base].shipping as Record<string, number>) };
+  for (const [shop, c] of Object.entries(ways[k].shipping)) if (c === null) delete out[shop]; else out[shop] = c;
+  return out;
+}
+
 /** The explorer as the quote would have it with order `k` of ex.ways: its made lines, their shops' shipping and the
  * shops riding in a fab's parcel; the explorer itself, for the quote's own (quoteWay). Neither has ways, so a requote
  * of it keeps its made lines where they are. With `choice`, the shops riding and each made line's words are as quote()
@@ -287,7 +299,7 @@ export function withWay(ex: Explorer, k: number, choice?: number[]): Explorer {
       const basis = madeWords(l, f, labels, shops, cheapest);
       return { ...l, made: { ...(stays && l.made ? l.made : f), basis }, shipsFree: l.process === "pcb" || f.supplier === HOME };
     }),
-    shipping: w.shipping, shipsWith: labels.shipsWith, needsRider: w.needsRider, riders: w.riders };
+    shipping: wayShipping(ex, k), shipsWith: labels.shipsWith, needsRider: w.needsRider, riders: w.riders };
 }
 
 /** The fab whose parcel `shop` rides in by a shipsWith map, from the map's own keys only: a shop may be named as a
@@ -373,7 +385,8 @@ function requoteEach(ex: Explorer, pins: Map<number, number>): { choice: number[
   const pinned = new Set([...pins].flatMap(([i, j]) => (ex.lines[i]?.options[j] ? [ex.lines[i].options[j].supplier] : [])));
   const open = ways.map((w) => !w.when || w.when.some((s) => pinned.has(s)));
   const figure = (x: unknown) => typeof x === "number" && x >= 0 && Number.isFinite(x);
-  const floored = ways.every((w) => Object.values(w.shipping).every(figure))
+  // Each order's figures are the quote's own's or its own (null: none, wayShipping()).
+  const floored = ways.every((w) => Object.values(w.shipping).every((x) => x === null || figure(x)))
     && ex.lines.every((l) => l.options.every((o) => figure(o.orderUsd)) && (l.fabs ?? []).every((f) => figure(f.orderUsd)));
   const low = bought.reduce((t, i) => t + Math.min(...offered(i).map((o) => o.orderUsd)), 0);
   // The bought lines' shops: each order's search weighs only their shipping (none for one a made line pays) and, where
@@ -563,10 +576,18 @@ function waysOf(bom: Bom, sourced: Sourcing, rates: FabRates,
     lines[i].fabs = used[k].map((j) => m.fabs[k][j]).map((q) => ({ supplier: q.supplier, sku: q.sku, orderQty: q.orderQty, orderUsd: q.orderUsd,
       leadDays: q.leadDays, mode: q.mode, basis: q.basis, ...(q.shopQuote ? { quoted: true } : {}) }));
   });
+  // The quote's own order's shipping in full (with none, the first's), and of every other only what differs from it,
+  // which is most of an order's bytes in explorer.json (wayShipping() puts it back).
+  const base = ways[kept[Math.max(0, kept.indexOf(quoteWay))]].shipping as Record<string, number>;
+  const differs = (ship: Record<string, number | null>): Record<string, number | null> => Object.fromEntries([
+    ...Object.entries(ship).filter(([shop, c]) => !Object.hasOwn(base, shop) || !Object.is(base[shop], c)),
+    ...Object.keys(base).filter((shop) => !Object.hasOwn(ship, shop)).map((shop) => [shop, null]),
+  ]);
   const out = kept.map((j): ExplorerWay => {
     const w = ways[j], at = w.at.slice();
     index.forEach((i, k) => { at[i] = used[k].indexOf(w.at[i]); });
-    return { at, moves: w.moves, ...(w.needsRider ? { needsRider: w.needsRider, riders: w.riders } : {}), shipping: w.shipping, ...(w.shipsWith ? { shipsWith: w.shipsWith } : {}),
+    return { at, moves: w.moves, ...(w.needsRider ? { needsRider: w.needsRider, riders: w.riders } : {}),
+      shipping: w.shipping === base ? base : differs(w.shipping), ...(w.shipsWith ? { shipsWith: w.shipsWith } : {}),
       ...(w.ridesIfSells ? { ridesIfSells: w.ridesIfSells } : {}), ...(w.when ? { when: w.when } : {}) };
   });
   return { ways: out, quoteWay: kept.indexOf(quoteWay), ...(m.cut ? { cut: true as const } : {}) };

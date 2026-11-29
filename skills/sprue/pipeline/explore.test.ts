@@ -10,7 +10,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { build, loadCatalog, loadRates, printBom, requote as requoteTs, withWay as withWayTs, type Explorer, type InspectSummary } from "./explore.ts";
+import { build, loadCatalog, loadRates, printBom, requote as requoteTs, wayShipping, withWay as withWayTs, type Explorer, type InspectSummary } from "./explore.ts";
 import { reportUrl } from "./gallery.ts";
 import { writePage } from "./page.ts";
 import { madeSearch, madeWays, quote } from "./stages/quote.ts";
@@ -18,7 +18,7 @@ import { systemInputs } from "./stages/score.ts";
 import { source } from "./stages/source.ts";
 import type { State } from "./state.ts";
 import type { Bom, BomLine, Checks, Offer, SystemCheck } from "./types.ts";
-import { faultsWord, inspectVerdict, mount, movedWhy, notCheapestWhy, probeText, requote, scopeOf, shippingReadNote, STAGES, TABS, withWay } from "../viewer/explorer.js";
+import { faultsWord, inspectVerdict, mount, movedWhy, notCheapestWhy, probeText, requote, scopeOf, shippingReadNote, STAGES, TABS, waysCutNote, withWay } from "../viewer/explorer.js";
 
 const root = mkdtempSync(join(tmpdir(), "sprue-explore-"));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -1377,6 +1377,18 @@ test("past eight quoting shops too, the page prices every pick as sprue pick doe
     const ex = inRoot(() => build(slug, rates, { shipping, shipsWith, offers }, { quiet: true }));
     assert.equal(ex.waysCut, undefined, `catalog ${n}`);
     ways += ex.ways?.length ?? 0;
+    // Each order's shipping, which explorer.json keeps as what differs from the quote's own's: of the shops selling a
+    // line here or making one in that order only, each with a figure in catalog.json and each making a line but a board.
+    const sells = new Set(ex.lines.flatMap((l) => l.options.map((o) => o.supplier)));
+    ex.ways?.forEach((w, k) => {
+      const at = ex.lines.flatMap((l, i) => (w.at[i] >= 0 ? [[l.fabs![w.at[i]].supplier, l.process] as const] : []));
+      const here = new Set([...sells, ...at.map(([s]) => s)]), ship = wayShipping(ex, k);
+      const want = [...new Set([...Object.keys(shipping).filter((s) => here.has(s)), ...at.flatMap(([s, p]) => (p === "pcb" ? [] : [s]))])];
+      assert.deepEqual(Object.keys(ship).filter((s) => !here.has(s)), [], `catalog ${n}, order ${k}`);
+      assert.deepEqual(want.filter((s) => !Object.hasOwn(ship, s)), [], `catalog ${n}, order ${k}`);
+      // And the page puts it back as explore.ts does.
+      assert.deepEqual(withWay(ex, k).shipping, withWayTs(ex, k).shipping, `catalog ${n}, order ${k}`);
+    });
     const all = ex.lines.map((_, i) => i).filter((i) => !ex.lines[i].made && ex.lines[i].options.length);
     const tries = all.flatMap((i) => ex.lines[i].options.flatMap((_, j) => (j === ex.lines[i].chosen ? [] : [new Map([[i, j]])])));
     for (let d = 0; d < 3 && all.length > 1; d++) {
@@ -1439,7 +1451,7 @@ function carrierCatalog(seed: number, shops: number, parts: number, carriers: nu
   return { slug, bom, offers, shipping, shipsWith, rates, priced, rnd };
 }
 
-test("past eight quoting shops, where nearly every set of carriers could be the cheapest with some pick, the page weighs a few hundred orders and explorer.json says the search stopped short", () => {
+test("past eight quoting shops, where nearly every set of carriers could be the cheapest with some pick, the page weighs a few hundred orders, and explorer.json and the page say the search stopped short", () => {
   // Nine carriers and six parts: 458 of the 466 sets of up to six carriers are the cheapest order for some pick of
   // the riders' lines, and the whole search lists 464 (with fourteen carriers and parts nearly all 2^14, which took
   // three and a half minutes and wrote 20 MB of explorer.json). madeWays() stops after 256 more orders than the quote
@@ -1450,6 +1462,9 @@ test("past eight quoting shops, where nearly every set of carriers could be the 
   const ex = inRoot(() => build(slug, rates, { shipping, shipsWith, offers }, { quiet: true }));
   const m = madeWays(bom, source(bom, offers), rates, shipping, undefined, { shipsWith });
   assert.deepEqual([m.cut, m.ways.length, ex.waysCut, ex.ways?.length], [true, 277, true, 277]);
+  // Each order's shipping is kept as what differs from the quote's own's: 60,022 bytes of orders, where each held its
+  // shipping in full in 91,550.
+  assert.equal(JSON.stringify(ex.ways).length, 60022);
   let exact = 0, more = 0, slowest = 0;
   for (let p = 0; p < 6; p++) {
     const pins = new Map(ex.lines.flatMap((l, i) => (l.made ? [] : [[i, Math.floor(rnd() * l.options.length)] as [number, number]])));
@@ -1466,6 +1481,17 @@ test("past eight quoting shops, where nearly every set of carriers could be the 
   }
   assert.deepEqual([exact, more], [3, 3]);
   assert.ok(slowest < 1000, `${Math.round(slowest)} ms`);
+  // The page says so under the bill of materials, where it says a pick requotes the order as /sprue swap would, and
+  // once a line is picked, by the total.
+  onPage(ex, ({ el, pick }) => {
+    const text = (sel: string) => el.querySelectorAll(sel).map((e) => e.textContent);
+    assert.deepEqual(text(".ax-cut"), ["With this many shops quoting the made parts, the page could not find every way of making them that a pick could make "
+      + "the cheapest. It weighs 277 ways, so a pick here may come to more than /sprue swap quotes for it, never less."]);
+    assert.deepEqual(text(".ax-delta-cut"), []);
+    const b = ex.lines.findIndex((l) => !l.made);
+    pick(b, ex.lines[b].options.findIndex((_, j) => j !== ex.lines[b].chosen));
+    assert.deepEqual(text(".ax-delta-cut"), ["/sprue swap may quote these picks for less: the page could not weigh every way of making the made parts."]);
+  });
 });
 
 test("past eight quoting shops, a shop selling a line alone and riding with a carrier adds no order no pick could make the cheapest", () => {
@@ -1503,6 +1529,8 @@ test("on a pick that moves a made line, the page shows the order sprue pick woul
     const first = seen();
     assert.deepEqual(first, { total: "$42.00", delta: undefined, groups: ["3 lines, $4.00", "2 lines, $23.00"], board: "JLCPCBPCB fab", made: "JLCPCB",
       shops: ["JLCPCB", "Craftcloud", "Adafruit", "JLCMC"] });
+    // The search for the orders of the made lines did not stop short here: the page says nothing of it.
+    assert.deepEqual([text(".ax-cut"), waysCutNote(ex)], [[], undefined]);
     pick(nut, z);
     click('.ax-toggle[data-line="4"]');
     assert.deepEqual({ ...seen(), ifPicked: text('tr.ax-detail[data-line-id="nut"]', ".ax-o-pick") }, { total: "$49.00", delta: "+$7.00 vs the quoteQuote $42.00, 2 lines changed",
@@ -1736,6 +1764,7 @@ test("past eight quoting shops, each of madeWays()' limits stops it short and sa
     const one = quotedParts("cut-one", ["L0"], ["b"], { L0: Q.map((s, k) => quoteOf(s, "L0", 10 + k)), b: [sold("A", "b", 1), sold("B", "b", 2)] },
       { ...Object.fromEntries(Q.map((s) => [s, 2])), A: 3, B: 1 }, {});
     assert.deepEqual([one.ex.ways, one.ex.waysCut], [undefined, true]);
+    assert.match(waysCutNote(one.ex)!, /\. It weighs only the quote's, so a pick here may come to more than `\/sprue swap` quotes for it, never less\.$/);
   } finally {
     Object.assign(madeSearch, was);
   }

@@ -28,11 +28,12 @@
  *   spec: Record<string, string | number | undefined>, mpn?: string, notes?: string, file?: string,
  *   pin?: { supplier: string, sku?: string }, options: ExplorerOption[], chosen: number, offerOrder?: number[], made?: ExplorerMade,
  *   fabs?: ExplorerMade[], shipsFree?: boolean, sourceNote?: string }} ExplorerLine
- * @typedef {{ at: number[], moves: number, needsRider?: string, riders?: string[], shipping: Record<string, number>,
+ * @typedef {{ at: number[], moves: number, needsRider?: string, riders?: string[], shipping: Record<string, number | null>,
  *   shipsWith?: Record<string, string>, ridesIfSells?: Record<string, string>, when?: string[] }} ExplorerWay
  *   (ways: each order of the made lines the quote weighs, as `sprue pick` quotes the whole order again; at: each line's
- *   option in its fabs, -1 for a line not made; when: an order the quote weighs only with a line pinned to one of
- *   these shops)
+ *   option in its fabs, -1 for a line not made; shipping: the quote's own order's in full, with none the first's, and
+ *   of every other only what differs from it, null for a shop it has none for (wayShipping()); when: an order the quote
+ *   weighs only with a line pinned to one of these shops)
  * @typedef {{ id: string, title: string, status: string, detail: string, lines?: string[], scope?: string }} ExplorerCheck
  * @typedef {{ id: string, title: string, status: string, detail: string, problems: number, list?: string[], flags?: string[],
  *   notes?: string[] }} ExplorerSystemGate
@@ -140,6 +141,18 @@ function unitUsd(x) {
   return `${Math.abs(x - four) < 1e-9 ? "" : "about "}$${four.toFixed(4).replace(/0+$/, "")}`;
 }
 
+/**
+ * Where the search for the ways of making the made parts that a pick could make the cheapest stopped short (explorer.json
+ * waysCut: more than eight shops quote them, quote.ts madeSearch): the ways the page weighs, and that a pick may come to
+ * more than /sprue swap quotes for it, never less (/sprue swap in backticks). None where it did not stop.
+ * @param {Explorer} ex @returns {string | undefined}
+ */
+export function waysCutNote(ex) {
+  if (!ex.waysCut) return undefined;
+  return "With this many shops quoting the made parts, the page could not find every way of making them that a pick could make the cheapest. "
+    + `It weighs ${ex.ways?.length ? plural(ex.ways.length, "way") : "only the quote's"}, so a pick here may come to more than \`/sprue swap\` quotes for it, never less.`;
+}
+
 /** Pieces of a line the batch needs: explorer.json's needQty (spares and batch-level items included), or per unit × units. */
 const needOf = (l, units) => l.needQty ?? l.qtyPerUnit * units;
 
@@ -217,6 +230,19 @@ function breakdown(ex, choice) {
 const HOME = "Home printer";
 
 /**
+ * The shipping of order `k` of ex.ways in full, as wayShipping() in explore.ts: the quote's own's (quoteWay, with none
+ * the first) with the order's own figures over it, less the shops it has none for.
+ * @param {Explorer} ex @param {number} k @returns {Record<string, number>}
+ */
+function wayShipping(ex, k) {
+  const ways = ex.ways ?? [], base = ex.quoteWay ?? 0;
+  if (k === base) return /** @type {Record<string, number>} */ (ways[k].shipping);
+  const out = { .../** @type {Record<string, number>} */ (ways[base].shipping) };
+  for (const [shop, c] of Object.entries(ways[k].shipping)) if (c === null) delete out[shop]; else out[shop] = c;
+  return out;
+}
+
+/**
  * The explorer as the quote would have it with order `k` of ex.ways (withWay() in explore.ts): its made lines, their
  * shops' shipping and the shops riding in a fab's parcel, each made line with the quote's words for it in that order
  * (with the bought lines at their offers in `choice`); the explorer itself, for the quote's own (quoteWay). Neither
@@ -251,7 +277,7 @@ export function withWay(ex, k, choice) {
       const basis = madeWords(l, f, labels, shops, cheapest);
       return { ...l, made: { ...(stays && l.made ? l.made : f), basis }, shipsFree: l.process === "pcb" || f.supplier === HOME };
     }),
-    shipping: w.shipping, shipsWith: labels.shipsWith, needsRider: w.needsRider, riders: w.riders };
+    shipping: wayShipping(ex, k), shipsWith: labels.shipsWith, needsRider: w.needsRider, riders: w.riders };
 }
 
 /**
@@ -317,7 +343,8 @@ function requoteEach(ex, pins) {
   const pinned = new Set([...pins].flatMap(([i, j]) => (ex.lines[i]?.options[j] ? [ex.lines[i].options[j].supplier] : [])));
   const open = ways.map((w) => !w.when || w.when.some((s) => pinned.has(s)));
   const figure = (x) => typeof x === "number" && x >= 0 && Number.isFinite(x);
-  const floored = ways.every((w) => Object.values(w.shipping).every(figure))
+  // Each order's figures are the quote's own's or its own (null: none, wayShipping()).
+  const floored = ways.every((w) => Object.values(w.shipping).every((x) => x === null || figure(x)))
     && ex.lines.every((l) => l.options.every((o) => figure(o.orderUsd)) && (l.fabs ?? []).every((f) => figure(f.orderUsd)));
   const low = bought.reduce((t, i) => t + Math.min(...offered(i).map((o) => o.orderUsd)), 0);
   // The bought lines' shops: each order's search weighs only their shipping (none for one a made line pays) and, where
@@ -1533,6 +1560,7 @@ export function mount(element, data, options = {}) {
                 "Packs round the order up, and each shop's shipping is counted once",
                 readIn(quoted0.shipping).length ? `; only ${shippingReadNote(ex, readIn(quoted0.shipping))}, the rest are estimates` : ", as an estimate: no shop's rate was read",
                 ". Picking another offer requotes the order, as ", h("code", null, "/sprue swap"), " would. Nothing has been ordered."),
+              ex.waysCut ? h("p", { class: "ax-note ax-cut" }, ticks(waysCutNote(ex))) : null,
               costNotesBlock("Not in this total")),
             sumBar, sumAside)),
         h("div", { class: "ax-wide" }, h3("suppliers", "Suppliers and shipping"),
@@ -1776,6 +1804,8 @@ export function mount(element, data, options = {}) {
         h("div", { class: "ax-delta-head" }, h("strong", { class: "ax-num", "data-delta": d }, `${signed(d)} vs the quote`),
           h("span", { class: "ax-muted" }, `Quote ${usd(quoted0.total)}, ${plural(changedLines, "line")} changed`)),
         rows.length ? h("dl", { class: "ax-delta-rows" }, rows.map(([k, v]) => h("div", null, h("dt", null, k), h("dd", { class: "ax-num" }, signed(v))))) : null,
+        // Where the search for the ways of making the made parts stopped short, the total may be more than the swap's.
+        ex.waysCut ? h("p", { class: "ax-note ax-delta-cut" }, h("code", null, "/sprue swap"), " may quote these picks for less: the page could not weigh every way of making the made parts.") : null,
         h("button", { class: "ax-btn", type: "button", "data-reset": "" }, icon("reset"), "Reset to the quote")) : null,
       h("dl", { class: "ax-sum-rows" },
         h("div", null, h("dt", null, "Parts and fab"), h("dd", { class: "ax-num" }, usd(now.parts))),
