@@ -2,6 +2,33 @@
 
 Newest entry first. Each run adds one entry; Tobias can reply inline.
 
+## 2026-11-29 (the page past the search's limits)
+**Shipped:** PLAN's next item, two of its three parts. Where the search for the orders of the made lines stops short
+(`waysCut`), the page now says so under the bill of materials (how many orders it weighs, and that a pick may come to
+more than `/sprue swap` quotes for it, never less) and by the total once a line is picked. It no longer says a pick
+requotes as `/sprue swap` would, a moved line's reason holds only of the orders it weighs, and the swap may move that
+line or others: on the nine-carrier test catalog, picking A0's b0 came to $122.29 on the page with b5 moved to A5, where
+`sprue pick` quotes $121.26 and keeps b5 at R5. `sprue bom` warns the same of its "if picked" lines, and the website's
+Try this card shows no pick there. explorer.json now keeps each order's shipping, but the quote's own, as only the
+shops whose figure differs: that catalog's 277 orders take 60 KB, from 92 KB, and on 473 random catalogs all 2,657
+orders read back as they were. Looking on past 300,000 looks stays on PLAN.
+**Review:** two rounds, each finding checked by a refuter that reproduced it, each fix with a test that fails before.
+The first found four: the page still said the swap moves a moved line too, `sprue bom` printed its "if picked" line
+as what `sprue pick` would quote, and no test held the notes off a page that did not stop short, nor on one that
+stopped with no orders. Between rounds two more turned up: a shop named like a comment in catalog.json with a null
+figure read back as a figure, and a stale quotes.json with no order of its own was untested. The second found five:
+the bill of materials note still said "as /sprue swap would", a moved line's reason was stated as the cheapest of all
+orders, `sprue bom`'s warning hedged only the price, no test held the made line's hedge, and the null fix dropped any
+figure that was no number, so a shipping of "x" priced a pick below `sprue pick`; now only null is dropped.
+**Preview:** (Vercel posts it on the PR)
+**PR:** #62, stacked on #61
+**Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product
+passes, seeded faults 11 of 11 caught with 0 false alarms, the board VERIFIED. Ponder not yet, unchanged ($5,371.43).
+Full suite 722 of 722 with KiCad and Chromium.
+**Needs Tobias:** nothing to unblock. Merge #32 to #61, then this one, when you are happy with them. Next on PLAN:
+looking on past the search's 300,000 looks, a JLC3DP shipping figure read at its checkout, and the search for a line
+riding in one pass.
+
 ## 2026-11-28 (the page's requote exact past eight quoting shops)
 **Shipped:** PLAN's next item. Past eight quoting shops the page priced a pick only on the orders of the made lines
 the quote weighs with nothing picked, so a pick could come to more than `sprue pick` quotes: one catalog of ten was
