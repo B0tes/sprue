@@ -584,6 +584,15 @@ export function movedWhy(ex, pins, choice, plain, i, quote = ex) {
 }
 
 /**
+ * "by the requote", and where the search for the ways of making the made parts stopped short (waysCut), that what
+ * follows holds only of the ways the page weighs: `sprue pick` may find a cheaper order that leaves the line where it was.
+ * @param {Explorer} ex
+ */
+function byRequote(ex) {
+  return ex.waysCut ? "by the requote (of the ways of making the made parts the page weighs)" : "by the requote";
+}
+
+/**
  * Why the requote moved made line i to another shop than the quote's, or to another of its services (`cur` the
  * explorer with the made lines where the requote has them, withWay(); `ex` the quote's): where the quote made it at a
  * fab for a line to ride in its parcel (needsRider) and the order with the pick needs none there, that riding no
@@ -596,7 +605,7 @@ export function madeMovedWhy(ex, cur, i) {
   const to = c.supplier === q.supplier ? `${c.supplier} ${c.sku}` : c.supplier;
   const from = c.supplier === q.supplier ? `${q.supplier} ${q.sku}` : q.supplier;
   const rode = ex.needsRider === q.supplier && cur.needsRider !== q.supplier && c.supplier !== q.supplier;
-  return `Moved from ${from} to ${to} by the requote: ${rode ? `the quote made it at ${q.supplier} for a line to ride in its parcel, and with your pick that no longer pays`
+  return `Moved from ${from} to ${to} ${byRequote(ex)}: ${rode ? `the quote made it at ${q.supplier} for a line to ride in its parcel, and with your pick that no longer pays`
     : "with your pick, the order costs least with it made there"}.`;
 }
 
@@ -1559,7 +1568,8 @@ export function mount(element, data, options = {}) {
                 latest ? `Offers were read from supplier pages up to ${latest}. ` : "",
                 "Packs round the order up, and each shop's shipping is counted once",
                 readIn(quoted0.shipping).length ? `; only ${shippingReadNote(ex, readIn(quoted0.shipping))}, the rest are estimates` : ", as an estimate: no shop's rate was read",
-                ". Picking another offer requotes the order, as ", h("code", null, "/sprue swap"), " would. Nothing has been ordered."),
+                ex.waysCut ? ". Picking another offer requotes the order. Nothing has been ordered."
+                  : [". Picking another offer requotes the order, as ", h("code", null, "/sprue swap"), " would. Nothing has been ordered."]),
               ex.waysCut ? h("p", { class: "ax-note ax-cut" }, ticks(waysCutNote(ex))) : null,
               costNotesBlock("Not in this total")),
             sumBar, sumAside)),
@@ -1716,7 +1726,7 @@ export function mount(element, data, options = {}) {
         // Not picked here: the requote moved it (movedWhy says why).
         const qo = l.options[quoteChoice[i]];
         const co = l.options[choice[i]];
-        fill(r.change, h("p", null, `Moved${qo ? ` from ${qo.supplier}` : ""} to ${co.supplier} by the requote: ${movedWhy(cur, pins, choice, () => plainWith(pins).choice, i, ex)}.${swapToo}`));
+        fill(r.change, h("p", null, `Moved${qo ? ` from ${qo.supplier}` : ""} to ${co.supplier} ${byRequote(ex)}: ${movedWhy(cur, pins, choice, () => plainWith(pins).choice, i, ex)}.${swapToo}`));
       } else if (changed) {
         const qo = l.options[quoteChoice[i]];
         const co = l.options[choice[i]];
