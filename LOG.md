@@ -20,7 +20,7 @@ figure read back as a figure, and a stale quotes.json with no order of its own w
 the bill of materials note still said "as /sprue swap would", a moved line's reason was stated as the cheapest of all
 orders, `sprue bom`'s warning hedged only the price, no test held the made line's hedge, and the null fix dropped any
 figure that was no number, so a shipping of "x" priced a pick below `sprue pick`; now only null is dropped.
-**Preview:** (Vercel posts it on the PR)
+**Preview:** https://anatomy-2-git-claude-2026-11-29-page-ways-cut-b0tes-projects.vercel.app
 **PR:** #62, stacked on #61
 **Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product
 passes, seeded faults 11 of 11 caught with 0 false alarms, the board VERIFIED. Ponder not yet, unchanged ($5,371.43).
