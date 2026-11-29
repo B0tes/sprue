@@ -1672,6 +1672,12 @@ export function mount(element, data, options = {}) {
       l.file ? h("div", { class: "ax-made-wide" }, h("dt", null, "File"), h("dd", null, h("code", null, `products/${ex.slug}/${l.file}`))) : null);
   }
 
+  // What the swap does with a line the requote moved: the same, but where the search for the ways of making the made
+  // parts stopped short (waysCut), the swap may move other lines instead.
+  const swapToo = ex.waysCut
+    ? " The swap for the line you picked may move it too, or other lines instead: the page could not weigh every way of making the made parts."
+    : " The swap for the line you picked moves it too.";
+
   function renderRow(i) {
     const r = rowRefs.get(i);
     // The line with its made part where the requote has it (cur).
@@ -1698,7 +1704,7 @@ export function mount(element, data, options = {}) {
       fill(r.madeBox, madeDetail(l));
       r.change.hidden = !changed;
       // Moved by the requote with the picks, as `sprue pick` can move it (madeMovedWhy() says why).
-      if (changed) fill(r.change, h("p", null, `${madeMovedWhy(ex, cur, i)} The swap for the line you picked moves it too.`));
+      if (changed) fill(r.change, h("p", null, `${madeMovedWhy(ex, cur, i)}${swapToo}`));
     }
     for (const [j, x] of r.opts) {
       x.input.checked = j === choice[i];
@@ -1710,7 +1716,7 @@ export function mount(element, data, options = {}) {
         // Not picked here: the requote moved it (movedWhy says why).
         const qo = l.options[quoteChoice[i]];
         const co = l.options[choice[i]];
-        fill(r.change, h("p", null, `Moved${qo ? ` from ${qo.supplier}` : ""} to ${co.supplier} by the requote: ${movedWhy(cur, pins, choice, () => plainWith(pins).choice, i, ex)}. The swap for the line you picked moves it too.`));
+        fill(r.change, h("p", null, `Moved${qo ? ` from ${qo.supplier}` : ""} to ${co.supplier} by the requote: ${movedWhy(cur, pins, choice, () => plainWith(pins).choice, i, ex)}.${swapToo}`));
       } else if (changed) {
         const qo = l.options[quoteChoice[i]];
         const co = l.options[choice[i]];
@@ -1805,7 +1811,7 @@ export function mount(element, data, options = {}) {
           h("span", { class: "ax-muted" }, `Quote ${usd(quoted0.total)}, ${plural(changedLines, "line")} changed`)),
         rows.length ? h("dl", { class: "ax-delta-rows" }, rows.map(([k, v]) => h("div", null, h("dt", null, k), h("dd", { class: "ax-num" }, signed(v))))) : null,
         // Where the search for the ways of making the made parts stopped short, the total may be more than the swap's.
-        ex.waysCut ? h("p", { class: "ax-note ax-delta-cut" }, h("code", null, "/sprue swap"), " may quote these picks for less: the page could not weigh every way of making the made parts.") : null,
+        ex.waysCut ? h("p", { class: "ax-note ax-delta-cut" }, h("code", null, "/sprue swap"), " may quote these picks for less, and move other lines than these: the page could not weigh every way of making the made parts.") : null,
         h("button", { class: "ax-btn", type: "button", "data-reset": "" }, icon("reset"), "Reset to the quote")) : null,
       h("dl", { class: "ax-sum-rows" },
         h("div", null, h("dt", null, "Parts and fab"), h("dd", { class: "ax-num" }, usd(now.parts))),

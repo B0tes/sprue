@@ -523,8 +523,11 @@ function waysOf(bom: Bom, sourced: Sourcing, rates: FabRates,
     // none at its print rates' (none for a shop whose quote prices a made part), a shop a pick can bring in with none
     // at its print rates', and none for a shop riding in a fab's parcel.
     // Of the shops selling or making a line here: a comment in catalog.json's shipping (a key starting with "_") is
-    // none, nor is a shop this order can't buy from.
-    const shipping: Record<string, number> = Object.fromEntries(Object.entries(catalog.shipping).filter(([shop]) => sells.has(shop) || madeBy.has(shop)));
+    // none, nor is a shop this order can't buy from, nor a figure that is no number (catalog.json checks none of a key
+    // starting with "_", which a shop may be named; the sums count it as none), so null in explorer.json only ever
+    // means none (wayShipping()).
+    const shipping: Record<string, number> = Object.fromEntries(Object.entries(catalog.shipping)
+      .filter(([shop, c]) => typeof c === "number" && (sells.has(shop) || madeBy.has(shop))));
     const quotedFrom = new Set(made.filter((q) => q.shopQuote).map((q) => q.supplier));
     made.forEach((q, k) => { if (lines[index[k]].process !== "pcb") shipping[q.supplier] ??= quotedFrom.has(q.supplier) ? 0 : printShipping(rates, q.supplier); });
     for (const shop of sells) if (!Object.hasOwn(shipping, shop) && !quotedFrom.has(shop) && printShipping(rates, shop)) shipping[shop] = printShipping(rates, shop);
@@ -715,7 +718,7 @@ export function build(slug: string, rates: FabRates,
     generatedAt: new Date().toISOString(),
   };
   if (quotes && !quiet) {
-    if (ex.waysCut) console.warn(`${slug}: past eight quoting shops, the page weighs ${ex.ways?.length ? `${ex.ways.length} orders` : "one order"} of the made lines, but the search for every one a pick could make the cheapest stopped short: a pick on the page may come to more than \`sprue pick\` quotes for it`);
+    if (ex.waysCut) console.warn(`${slug}: past eight quoting shops, the page weighs ${ex.ways?.length ? `${ex.ways.length} orders` : "one order"} of the made lines, but the search for every one a pick could make the cheapest stopped short: a pick on the page, or an "if picked" line of \`sprue bom <line>\`, may come to more than \`sprue pick\` quotes for it`);
     const recomputed = totalFor(ex, lines.map((l) => Math.max(0, l.chosen)));
     if (Math.abs(recomputed - quotes.batchUsd) > 0.011)
       console.warn(`explorer total ${usd(recomputed)} differs from quotes.json ${usd(quotes.batchUsd)}; rerun \`sprue all ${slug}\``);
@@ -782,7 +785,8 @@ function printLine(ex: Explorer, id: string) {
     const mark = i === l.chosen ? "●" : "○";
     const pack = o.packSize ? `, packs of ${o.packSize}` : "";
     console.log(`  ${mark} ${pad(o.supplier, 18)} ${pad(o.sku, 26)} ${o.orderQty} x ${usd(o.unitUsd)} = ${usd(o.orderUsd).padStart(9)}${pack}, stock ${o.stock}, ${o.leadDays} d`);
-    // All in: what `sprue pick` would quote, shipping and any line that follows this shop included.
+    // All in: what `sprue pick` would quote, shipping and any line that follows this shop included (where waysCut, no
+    // less, and maybe more: requote()).
     if (i !== l.chosen && l.chosen >= 0) {
       const r = requote(ex, new Map([[at, i]]));
       const d = Math.round((r.total - base) * 100) / 100;
