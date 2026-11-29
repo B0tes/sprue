@@ -12,7 +12,7 @@ line or others: on the nine-carrier test catalog, picking A0's b0 came to $122.2
 Try this card shows no pick there. explorer.json now keeps each order's shipping, but the quote's own, as only the
 shops whose figure differs: that catalog's 277 orders take 60 KB, from 92 KB, and on 473 random catalogs all 2,657
 orders read back as they were. Looking on past 300,000 looks stays on PLAN.
-**Review:** two rounds, each finding checked by a refuter that reproduced it, each fix with a test that fails before.
+**Review:** three rounds, each finding checked by a refuter that reproduced it, each fix with a test that fails before.
 The first found four: the page still said the swap moves a moved line too, `sprue bom` printed its "if picked" line
 as what `sprue pick` would quote, and no test held the notes off a page that did not stop short, nor on one that
 stopped with no orders. Between rounds two more turned up: a shop named like a comment in catalog.json with a null
@@ -20,6 +20,9 @@ figure read back as a figure, and a stale quotes.json with no order of its own w
 the bill of materials note still said "as /sprue swap would", a moved line's reason was stated as the cheapest of all
 orders, `sprue bom`'s warning hedged only the price, no test held the made line's hedge, and the null fix dropped any
 figure that was no number, so a shipping of "x" priced a pick below `sprue pick`; now only null is dropped.
+The third found one: the page's notes said it could not find every way of making the made parts, where stopping at a
+limit means only that the search could not rule out the rest (on one catalog of forty quoting shops it had found every
+order before its 300,000 looks ran out); they now say the page may not weigh them all.
 **Preview:** https://anatomy-2-git-claude-2026-11-29-page-ways-cut-b0tes-projects.vercel.app
 **PR:** #62, stacked on #61
 **Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product

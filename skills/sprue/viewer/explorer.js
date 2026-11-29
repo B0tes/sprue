@@ -149,7 +149,7 @@ function unitUsd(x) {
  */
 export function waysCutNote(ex) {
   if (!ex.waysCut) return undefined;
-  return "With this many shops quoting the made parts, the page could not find every way of making them that a pick could make the cheapest. "
+  return "With this many shops quoting the made parts, the search for every way of making them that a pick could make the cheapest stopped at its limit, so the page may not weigh them all. "
     + `It weighs ${ex.ways?.length ? plural(ex.ways.length, "way") : "only the quote's"}, so a pick here may come to more than \`/sprue swap\` quotes for it, never less.`;
 }
 
@@ -1685,7 +1685,7 @@ export function mount(element, data, options = {}) {
   // What the swap does with a line the requote moved: the same, but where the search for the ways of making the made
   // parts stopped short (waysCut), the swap may move other lines instead.
   const swapToo = ex.waysCut
-    ? " The swap for the line you picked may move it too, or other lines instead: the page could not weigh every way of making the made parts."
+    ? " The swap for the line you picked may move it too, or other lines instead: the page may not weigh every way of making the made parts."
     : " The swap for the line you picked moves it too.";
 
   function renderRow(i) {
@@ -1821,7 +1821,7 @@ export function mount(element, data, options = {}) {
           h("span", { class: "ax-muted" }, `Quote ${usd(quoted0.total)}, ${plural(changedLines, "line")} changed`)),
         rows.length ? h("dl", { class: "ax-delta-rows" }, rows.map(([k, v]) => h("div", null, h("dt", null, k), h("dd", { class: "ax-num" }, signed(v))))) : null,
         // Where the search for the ways of making the made parts stopped short, the total may be more than the swap's.
-        ex.waysCut ? h("p", { class: "ax-note ax-delta-cut" }, h("code", null, "/sprue swap"), " may quote these picks for less, and move other lines than these: the page could not weigh every way of making the made parts.") : null,
+        ex.waysCut ? h("p", { class: "ax-note ax-delta-cut" }, h("code", null, "/sprue swap"), " may quote these picks for less, and move other lines than these: the page may not weigh every way of making the made parts.") : null,
         h("button", { class: "ax-btn", type: "button", "data-reset": "" }, icon("reset"), "Reset to the quote")) : null,
       h("dl", { class: "ax-sum-rows" },
         h("div", null, h("dt", null, "Parts and fab"), h("dd", { class: "ax-num" }, usd(now.parts))),

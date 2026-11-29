@@ -1452,9 +1452,9 @@ function carrierCatalog(seed: number, shops: number, parts: number, carriers: nu
 }
 
 /** What the page says the swap does with a line the requote moved, where the search stopped short. */
-const HEDGE = "The swap for the line you picked may move it too, or other lines instead: the page could not weigh every way of making the made parts.";
+const HEDGE = "The swap for the line you picked may move it too, or other lines instead: the page may not weigh every way of making the made parts.";
 /** The page's note by the total, once a line is picked, where the search for the orders of the made lines stopped short. */
-const CUT = "/sprue swap may quote these picks for less, and move other lines than these: the page could not weigh every way of making the made parts.";
+const CUT = "/sprue swap may quote these picks for less, and move other lines than these: the page may not weigh every way of making the made parts.";
 
 test("past eight quoting shops, where nearly every set of carriers could be the cheapest with some pick, the page weighs a few hundred orders, and explorer.json and the page say the search stopped short", () => {
   // Nine carriers and six parts: 458 of the 466 sets of up to six carriers are the cheapest order for some pick of
@@ -1493,8 +1493,9 @@ test("past eight quoting shops, where nearly every set of carriers could be the 
   // at S5 instead (the page said the mix of shops with the pick was cheapest, and that the swap moves b5 too).
   onPage(ex, ({ el, pick, click }) => {
     const text = (sel: string) => el.querySelectorAll(sel).map((e) => e.textContent);
-    assert.deepEqual(text(".ax-cut"), ["With this many shops quoting the made parts, the page could not find every way of making them that a pick could make "
-      + "the cheapest. It weighs 277 ways, so a pick here may come to more than /sprue swap quotes for it, never less."]);
+    assert.deepEqual(text(".ax-cut"), ["With this many shops quoting the made parts, the search for every way of making them that a pick could make the "
+      + "cheapest stopped at its limit, so the page may not weigh them all. It weighs 277 ways, so a pick here may come to more than /sprue swap quotes "
+      + "for it, never less."]);
     assert.deepEqual(text(".ax-delta-cut"), []);
     assert.deepEqual(text(".ax-note").filter((t) => t.includes("Picking another offer")).map((t) => t.replace(/^.*\. Picking/, "Picking")),
       ["Picking another offer requotes the order. Nothing has been ordered."]);
@@ -1778,9 +1779,19 @@ test("past eight quoting shops, each of madeWays()' limits stops it short and sa
     // has no ways but says the search stopped short.
     Object.assign(madeSearch, was, { ways: 0 });
     const Q = Array.from({ length: 9 }, (_, k) => `Q${k}`);
-    const one = quotedParts("cut-one", ["L0"], ["b"], { L0: Q.map((s, k) => quoteOf(s, "L0", 10 + k)), b: [sold("A", "b", 1), sold("B", "b", 2)] },
-      { ...Object.fromEntries(Q.map((s) => [s, 2])), A: 3, B: 1 }, {});
+    const oneOffers = { L0: Q.map((s, k) => quoteOf(s, "L0", 10 + k)), b: [sold("A", "b", 1), sold("B", "b", 2)] };
+    const oneShipping = { ...Object.fromEntries(Q.map((s) => [s, 2])), A: 3, B: 1 };
+    const one = quotedParts("cut-one", ["L0"], ["b"], oneOffers, oneShipping, {});
     assert.deepEqual([one.ex.ways, one.ex.waysCut], [undefined, true]);
+    // Stopping at a limit says only that the search could not rule out every other order, not that it missed one: here
+    // it found every order it finds with no limit, so the page's words say it may not weigh them all.
+    const oneBom = JSON.parse(readFileSync(join(root, "products", "cut-one", "bom.json"), "utf8")) as Bom;
+    const oneRates = { ...loadRates(), shopQuotes: oneOffers };
+    const listed = () => JSON.stringify(madeWays(oneBom, source(oneBom, oneOffers), oneRates, oneShipping, undefined, { shipsWith: {} }).ways);
+    const capped = listed();
+    Object.assign(madeSearch, was, { ways: Infinity, sets: Infinity, looks: Infinity });
+    assert.equal(listed(), capped);
+    Object.assign(madeSearch, was, { ways: 0 });
     assert.match(waysCutNote(one.ex)!, /\. It weighs only the quote's, so a pick here may come to more than `\/sprue swap` quotes for it, never less\.$/);
     // And the page says so, under the bill of materials and once b is picked.
     onPage(one.ex, ({ el, pick }) => {
