@@ -357,9 +357,10 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   256 more it could not rule out, 1,024 sets of quoting shops or 300,000 looks, whichever comes first (many cheap shops
   that each carry one that ships dear on its own and sells a line another shop sells too can make thousands of orders
   the cheapest with some pick, and with many quoting shops the looks can run out after a few). It then weighs
-  those it found, `explorer.json` has `waysCut`, `sprue view`, `all`, `pick` and `bom <line>` say so (the page itself
-  does not), and a pick can come to more than `sprue pick`'s, never more than with only the orders the quote weighs
-  with nothing picked.
+  those it found, `explorer.json` has `waysCut`, `sprue view`, `all`, `pick` and `bom <line>` say so, as the page does
+  under the bill of materials and by the total once a line is picked (the website's Try this card then shows no
+  pick), and a pick can come to more than `sprue pick`'s, never more than with only the orders the quote weighs with
+  nothing picked.
   `inputs` is what it was priced from: the sha256 of bom.json, catalog.json, offers.digikey.json and Sprue's
   rates.json, and design.json's `firstArticleUnits`. The source and build gates and `sprue package` refuse a quote
   of other inputs, one with no `inputs` (an earlier Sprue's), and one with an unpriced line (naming why: no offer
@@ -951,7 +952,9 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   there is a quote, with each line's `needQty`; where a pick can move a made line, the orders of the made lines a
   pick's requote weighs as `ways`, `[{ at, moves, needsRider?, riders?, shipping, shipsWith? }]` (`at` each line's
   option in its `fabs`, -1 for a line not made; `moves` its lines not at their cheapest shop; `shipping` and
-  `shipsWith` the order's, as the top-level ones are the quote's), the quote's own as `quoteWay`, and each made
+  `shipsWith` the order's, as the top-level ones are the quote's, `shipping` in full for the quote's own order (with
+  none, the first) and for every other only the shops whose figure differs from that one's, `null` for a shop that
+  one has and this one has not), the quote's own as `quoteWay`, and each made
   line's options those orders use as `fabs` (of orders a pick prices alike, only the cheapest and those within $0.011
   of it; none where one order is left); `waysCut` where the search for those orders stopped short (quotes.json's
   paragraph above), with `ways` or none; orders A and B as `phases`, `costNotes`, the figure's caption,

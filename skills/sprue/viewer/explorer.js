@@ -28,11 +28,12 @@
  *   spec: Record<string, string | number | undefined>, mpn?: string, notes?: string, file?: string,
  *   pin?: { supplier: string, sku?: string }, options: ExplorerOption[], chosen: number, offerOrder?: number[], made?: ExplorerMade,
  *   fabs?: ExplorerMade[], shipsFree?: boolean, sourceNote?: string }} ExplorerLine
- * @typedef {{ at: number[], moves: number, needsRider?: string, riders?: string[], shipping: Record<string, number>,
+ * @typedef {{ at: number[], moves: number, needsRider?: string, riders?: string[], shipping: Record<string, number | null>,
  *   shipsWith?: Record<string, string>, ridesIfSells?: Record<string, string>, when?: string[] }} ExplorerWay
  *   (ways: each order of the made lines the quote weighs, as `sprue pick` quotes the whole order again; at: each line's
- *   option in its fabs, -1 for a line not made; when: an order the quote weighs only with a line pinned to one of
- *   these shops)
+ *   option in its fabs, -1 for a line not made; shipping: the quote's own order's in full, with none the first's, and
+ *   of every other only what differs from it, null for a shop it has none for (wayShipping()); when: an order the quote
+ *   weighs only with a line pinned to one of these shops)
  * @typedef {{ id: string, title: string, status: string, detail: string, lines?: string[], scope?: string }} ExplorerCheck
  * @typedef {{ id: string, title: string, status: string, detail: string, problems: number, list?: string[], flags?: string[],
  *   notes?: string[] }} ExplorerSystemGate
@@ -140,6 +141,18 @@ function unitUsd(x) {
   return `${Math.abs(x - four) < 1e-9 ? "" : "about "}$${four.toFixed(4).replace(/0+$/, "")}`;
 }
 
+/**
+ * Where the search for the ways of making the made parts that a pick could make the cheapest stopped short (explorer.json
+ * waysCut: more than eight shops quote them, quote.ts madeSearch): the ways the page weighs, and that a pick may come to
+ * more than /sprue swap quotes for it, never less (/sprue swap in backticks). None where it did not stop.
+ * @param {Explorer} ex @returns {string | undefined}
+ */
+export function waysCutNote(ex) {
+  if (!ex.waysCut) return undefined;
+  return "With this many shops quoting the made parts, the search for every way of making them that a pick could make the cheapest stopped at its limit, so the page may not weigh them all. "
+    + `It weighs ${ex.ways?.length ? plural(ex.ways.length, "way") : "only the quote's"}, so a pick here may come to more than \`/sprue swap\` quotes for it, never less.`;
+}
+
 /** Pieces of a line the batch needs: explorer.json's needQty (spares and batch-level items included), or per unit × units. */
 const needOf = (l, units) => l.needQty ?? l.qtyPerUnit * units;
 
@@ -217,6 +230,19 @@ function breakdown(ex, choice) {
 const HOME = "Home printer";
 
 /**
+ * The shipping of order `k` of ex.ways in full, as wayShipping() in explore.ts: the quote's own's (quoteWay, with none
+ * the first) with the order's own figures over it, less the shops it has none for.
+ * @param {Explorer} ex @param {number} k @returns {Record<string, number>}
+ */
+function wayShipping(ex, k) {
+  const ways = ex.ways ?? [], base = ex.quoteWay ?? 0;
+  if (k === base) return /** @type {Record<string, number>} */ (ways[k].shipping);
+  const out = { .../** @type {Record<string, number>} */ (ways[base].shipping) };
+  for (const [shop, c] of Object.entries(ways[k].shipping)) if (c === null) delete out[shop]; else out[shop] = c;
+  return out;
+}
+
+/**
  * The explorer as the quote would have it with order `k` of ex.ways (withWay() in explore.ts): its made lines, their
  * shops' shipping and the shops riding in a fab's parcel, each made line with the quote's words for it in that order
  * (with the bought lines at their offers in `choice`); the explorer itself, for the quote's own (quoteWay). Neither
@@ -251,7 +277,7 @@ export function withWay(ex, k, choice) {
       const basis = madeWords(l, f, labels, shops, cheapest);
       return { ...l, made: { ...(stays && l.made ? l.made : f), basis }, shipsFree: l.process === "pcb" || f.supplier === HOME };
     }),
-    shipping: w.shipping, shipsWith: labels.shipsWith, needsRider: w.needsRider, riders: w.riders };
+    shipping: wayShipping(ex, k), shipsWith: labels.shipsWith, needsRider: w.needsRider, riders: w.riders };
 }
 
 /**
@@ -317,7 +343,8 @@ function requoteEach(ex, pins) {
   const pinned = new Set([...pins].flatMap(([i, j]) => (ex.lines[i]?.options[j] ? [ex.lines[i].options[j].supplier] : [])));
   const open = ways.map((w) => !w.when || w.when.some((s) => pinned.has(s)));
   const figure = (x) => typeof x === "number" && x >= 0 && Number.isFinite(x);
-  const floored = ways.every((w) => Object.values(w.shipping).every(figure))
+  // Each order's figures are the quote's own's or its own (null: none, wayShipping()).
+  const floored = ways.every((w) => Object.values(w.shipping).every((x) => x === null || figure(x)))
     && ex.lines.every((l) => l.options.every((o) => figure(o.orderUsd)) && (l.fabs ?? []).every((f) => figure(f.orderUsd)));
   const low = bought.reduce((t, i) => t + Math.min(...offered(i).map((o) => o.orderUsd)), 0);
   // The bought lines' shops: each order's search weighs only their shipping (none for one a made line pays) and, where
@@ -557,6 +584,15 @@ export function movedWhy(ex, pins, choice, plain, i, quote = ex) {
 }
 
 /**
+ * "by the requote", and where the search for the ways of making the made parts stopped short (waysCut), that what
+ * follows holds only of the ways the page weighs: `sprue pick` may find a cheaper order that leaves the line where it was.
+ * @param {Explorer} ex
+ */
+function byRequote(ex) {
+  return ex.waysCut ? "by the requote (of the ways of making the made parts the page weighs)" : "by the requote";
+}
+
+/**
  * Why the requote moved made line i to another shop than the quote's, or to another of its services (`cur` the
  * explorer with the made lines where the requote has them, withWay(); `ex` the quote's): where the quote made it at a
  * fab for a line to ride in its parcel (needsRider) and the order with the pick needs none there, that riding no
@@ -569,7 +605,7 @@ export function madeMovedWhy(ex, cur, i) {
   const to = c.supplier === q.supplier ? `${c.supplier} ${c.sku}` : c.supplier;
   const from = c.supplier === q.supplier ? `${q.supplier} ${q.sku}` : q.supplier;
   const rode = ex.needsRider === q.supplier && cur.needsRider !== q.supplier && c.supplier !== q.supplier;
-  return `Moved from ${from} to ${to} by the requote: ${rode ? `the quote made it at ${q.supplier} for a line to ride in its parcel, and with your pick that no longer pays`
+  return `Moved from ${from} to ${to} ${byRequote(ex)}: ${rode ? `the quote made it at ${q.supplier} for a line to ride in its parcel, and with your pick that no longer pays`
     : "with your pick, the order costs least with it made there"}.`;
 }
 
@@ -1532,7 +1568,9 @@ export function mount(element, data, options = {}) {
                 latest ? `Offers were read from supplier pages up to ${latest}. ` : "",
                 "Packs round the order up, and each shop's shipping is counted once",
                 readIn(quoted0.shipping).length ? `; only ${shippingReadNote(ex, readIn(quoted0.shipping))}, the rest are estimates` : ", as an estimate: no shop's rate was read",
-                ". Picking another offer requotes the order, as ", h("code", null, "/sprue swap"), " would. Nothing has been ordered."),
+                ex.waysCut ? ". Picking another offer requotes the order. Nothing has been ordered."
+                  : [". Picking another offer requotes the order, as ", h("code", null, "/sprue swap"), " would. Nothing has been ordered."]),
+              ex.waysCut ? h("p", { class: "ax-note ax-cut" }, ticks(waysCutNote(ex))) : null,
               costNotesBlock("Not in this total")),
             sumBar, sumAside)),
         h("div", { class: "ax-wide" }, h3("suppliers", "Suppliers and shipping"),
@@ -1644,6 +1682,12 @@ export function mount(element, data, options = {}) {
       l.file ? h("div", { class: "ax-made-wide" }, h("dt", null, "File"), h("dd", null, h("code", null, `products/${ex.slug}/${l.file}`))) : null);
   }
 
+  // What the swap does with a line the requote moved: the same, but where the search for the ways of making the made
+  // parts stopped short (waysCut), the swap may move other lines instead.
+  const swapToo = ex.waysCut
+    ? " The swap for the line you picked may move it too, or other lines instead: the page may not weigh every way of making the made parts."
+    : " The swap for the line you picked moves it too.";
+
   function renderRow(i) {
     const r = rowRefs.get(i);
     // The line with its made part where the requote has it (cur).
@@ -1670,7 +1714,7 @@ export function mount(element, data, options = {}) {
       fill(r.madeBox, madeDetail(l));
       r.change.hidden = !changed;
       // Moved by the requote with the picks, as `sprue pick` can move it (madeMovedWhy() says why).
-      if (changed) fill(r.change, h("p", null, `${madeMovedWhy(ex, cur, i)} The swap for the line you picked moves it too.`));
+      if (changed) fill(r.change, h("p", null, `${madeMovedWhy(ex, cur, i)}${swapToo}`));
     }
     for (const [j, x] of r.opts) {
       x.input.checked = j === choice[i];
@@ -1682,7 +1726,7 @@ export function mount(element, data, options = {}) {
         // Not picked here: the requote moved it (movedWhy says why).
         const qo = l.options[quoteChoice[i]];
         const co = l.options[choice[i]];
-        fill(r.change, h("p", null, `Moved${qo ? ` from ${qo.supplier}` : ""} to ${co.supplier} by the requote: ${movedWhy(cur, pins, choice, () => plainWith(pins).choice, i, ex)}. The swap for the line you picked moves it too.`));
+        fill(r.change, h("p", null, `Moved${qo ? ` from ${qo.supplier}` : ""} to ${co.supplier} ${byRequote(ex)}: ${movedWhy(cur, pins, choice, () => plainWith(pins).choice, i, ex)}.${swapToo}`));
       } else if (changed) {
         const qo = l.options[quoteChoice[i]];
         const co = l.options[choice[i]];
@@ -1776,6 +1820,8 @@ export function mount(element, data, options = {}) {
         h("div", { class: "ax-delta-head" }, h("strong", { class: "ax-num", "data-delta": d }, `${signed(d)} vs the quote`),
           h("span", { class: "ax-muted" }, `Quote ${usd(quoted0.total)}, ${plural(changedLines, "line")} changed`)),
         rows.length ? h("dl", { class: "ax-delta-rows" }, rows.map(([k, v]) => h("div", null, h("dt", null, k), h("dd", { class: "ax-num" }, signed(v))))) : null,
+        // Where the search for the ways of making the made parts stopped short, the total may be more than the swap's.
+        ex.waysCut ? h("p", { class: "ax-note ax-delta-cut" }, h("code", null, "/sprue swap"), " may quote these picks for less, and move other lines than these: the page may not weigh every way of making the made parts.") : null,
         h("button", { class: "ax-btn", type: "button", "data-reset": "" }, icon("reset"), "Reset to the quote")) : null,
       h("dl", { class: "ax-sum-rows" },
         h("div", null, h("dt", null, "Parts and fab"), h("dd", { class: "ax-num" }, usd(now.parts))),

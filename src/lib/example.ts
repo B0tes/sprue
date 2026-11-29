@@ -67,6 +67,9 @@ function shopsFor(ex: Explorer, choice: number[]) {
  * explorer's own requote (the line pinned, the rest free to move, as `sprue pick` does), so it matches what the
  * page shows and what the swap would quote. */
 export function tryIt(ex: Explorer): TryIt | undefined {
+  // Where the search for the ways of making the made parts a pick could make the cheapest stopped short (explorer.json
+  // waysCut), a pick may come to more than the swap would quote: not one to show.
+  if (ex.waysCut) return undefined;
   const base = quoteChoice(ex);
   const before = totalFor(ex, base);
   const { charging } = shopsFor(ex, base);

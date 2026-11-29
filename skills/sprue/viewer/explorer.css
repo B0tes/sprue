@@ -914,6 +914,9 @@
 .ax-bom-main > .ax-note {
   margin-top: 1rem;
 }
+.ax-bom-main > .ax-cut {
+  margin-top: 0.5rem;
+}
 
 /* summary */
 
@@ -984,6 +987,9 @@
   font-size: var(--_ax-f2);
 }
 .ax-delta-rows {
+  margin: 0.6rem 0 0.8rem;
+}
+.ax-delta-cut {
   margin: 0.6rem 0 0.8rem;
 }
 .ax-delta-rows > div,
