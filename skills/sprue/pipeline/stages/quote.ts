@@ -288,10 +288,11 @@ export const quotingShops = (rates: FabRates) =>
  * cheapest at eleven or twelve of them, the carriers among them (as long as before); with 96 parts, about two thirds
  * of a second to two seconds, and four and a half (a half to one and a quarter, and four and a half, before). Of those
  * 24 catalogs, all but one cost less than before, by $2 to $36. madeWays(), which past eight also lays the orders a
- * pick could make the cheapest until madeSearch stops it (measured on 2026-11-28), takes a quarter of a second to
- * eight on the twelve with 24 parts where the prices are random (a sixth of a second to one before), as long as before
- * where they are cheapest at twelve shops (a half to one and a third), and one to four seconds with 96 parts (a third
- * to three before). */
+ * pick could make the cheapest until madeSearch stops it, takes (measured on 2026-11-30, beside that of 2026-11-29 on
+ * the same machine) a fifth of a second to four on the twelve with 24 parts where the prices are random (a quarter to
+ * eight before), as long as before where they are cheapest at twelve shops (a half to one and a half), and three fifths
+ * of a second to under two with 96 parts (four fifths to three and a half before); quote() itself a tenth of a second
+ * to a half on the twelve at random (an eighth to nine tenths before), and about as long as before on the others. */
 const QUOTE_SHOPS = 8;
 
 /** How far madeWays() looks, past QUOTE_SHOPS quoting shops, for the orders a pick could make the cheapest (quote()'s
@@ -303,11 +304,12 @@ const QUOTE_SHOPS = 8;
  * took a quarter of a minute and 4 MB of explorer.json, and fourteen three and a half minutes and 20 MB, where the cap
  * leaves under a second and under half a megabyte (each order adds where its made lines are and its shops' shipping,
  * 2 to 4 KB with forty quoting shops). With many quoting shops, the looks can run out after a few orders: of forty
- * catalogs of forty shops quoting 24 parts at random prices (those above, seeds 1 to 40), two stop there, after 2 and
- * 8 more orders of the 3 and 30 the whole search lists in 17 and 59 seconds (measured on 2026-11-28). The page then
- * prices a pick with the orders found, which can come to more than `sprue pick` finds, never more than with only those
- * the quote weighs unpinned. Tests lower them. */
-export const madeSearch = { ways: 256, sets: 1024, looks: 300_000 };
+ * catalogs of forty shops quoting 24 parts at random prices (those above, seeds 1 to 40), one stops there, after ten
+ * seconds and 15 more orders of the 30 the whole search lists in 25 (measured on 2026-11-30). At 300,000 looks, before
+ * bounded() took half the time it had, two stopped there, after 2 and 8 more orders of 3 and 30 and as long as eleven
+ * seconds. The page then prices a pick with the orders found, which can come to more than `sprue pick` finds, never
+ * more than with only those the quote weighs unpinned. Tests lower them. */
+export const madeSearch = { ways: 256, sets: 1024, looks: 600_000 };
 
 /** Whether quote() leaves out a try whose floor is above the total of an order it keeps: tests set `floors` to false to
  * price every try, and past QUOTE_SHOPS quoting shops to try every set of them, to check that the floors change no
@@ -1025,7 +1027,8 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
       if (sets >= madeSearch.sets || kept >= madeSearch.ways || ++looks > madeSearch.looks) return (collecting!.cut = true);
       let soleLow = 0;
       for (const k of sole) soleLow += low[k];
-      // `front` is kept cheapest first and the limit rises with o.u, so past the first O that does not beat it, none does.
+      // `front` is kept cheapest first and the limit rises with o.u, so once `at` is not above an O's limit it is above
+      // no later one's.
       for (const o of front) {
         const limit = o.u + slack + 1e-9 * o.u - soleLow;
         if (!(at > limit)) return false;
