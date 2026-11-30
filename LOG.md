@@ -21,11 +21,11 @@ that part is back as it was. Two costs stay: where the looks run out and nothing
 shops), the extra looks take time for nothing, 15 seconds where the old search took 24 at 300,000; and the search can
 hold up to twice as many branches, at most about 370 MB. Found, and older than this change: the assignment step never
 returns on costs near the largest number a double holds (around $10^306), as before.
-**Preview:** PREVIEW
-**PR:** PRNUM, stacked on #62
+**Preview:** https://anatomy-2-git-claude-2026-11-30-made-sear-9436f3-b0tes-projects.vercel.app
+**PR:** #63, stacked on #62
 **Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product
 passes, seeded faults 11 of 11 caught with 0 false alarms, the board VERIFIED. Ponder not yet, unchanged ($5,371.43).
-SUITE
+Full suite 722 of 722 with KiCad and Chromium.
 **Needs Tobias:** nothing to unblock. Merge #32 to #62, then this one, when you are happy with them. Next on PLAN:
 a smaller `fabs` in explorer.json, a JLC3DP shipping figure read at its checkout, and the search for a line riding in
 one pass.
