@@ -205,20 +205,38 @@ function toLine(line: BomLine, b: Option, need: number): QuoteLine {
 export function assign(cost: number[][]): number[] | undefined {
   const n = cost.length, m = n ? cost[0].length : 0;
   if (n > m) return undefined;
+  const flat = new Float64Array(n * m), col = new Int32Array(n);
+  for (let r = 0; r < n; r++) for (let c = 0; c < m; c++) flat[r * m + c] = cost[r][c];
+  return assignFlat(flat, n, m, col) ? Array.from(col) : undefined;
+}
+
+/** assign() on `cost` laid row by row (n rows of m, n <= m), each row's column put in `col`: false where there is no
+ * such way. Its buffers are kept between calls (bounded() calls it for each branch). */
+function assignFlat(cost: Float64Array, n: number, m: number, col: Int32Array): boolean {
   // A cost no way giving each row a column it may take comes to, for those it may not.
-  const big = (cost.flat().filter(Number.isFinite).reduce((t, x) => t + Math.abs(x), 0) + 1) * (n + 1);
-  const a = (r: number, c: number) => (Number.isFinite(cost[r][c]) ? cost[r][c] : big);
-  const u = new Float64Array(n + 1), v = new Float64Array(m + 1), p = new Int32Array(m + 1), way = new Int32Array(m + 1);
+  let total = 0;
+  for (let i = 0; i < n * m; i++) if (Number.isFinite(cost[i])) total += Math.abs(cost[i]);
+  const big = (total + 1) * (n + 1);
+  if (hung.v.length < m + 1) hung = { u: new Float64Array(m + 1), v: new Float64Array(m + 1), p: new Int32Array(m + 1), way: new Int32Array(m + 1),
+    minv: new Float64Array(m + 1), used: new Uint8Array(m + 1) };
+  if (hung.u.length < n + 1) hung.u = new Float64Array(n + 1);
+  const { u, v, p, way, minv, used } = hung;
+  u.fill(0, 0, n + 1);
+  v.fill(0, 0, m + 1);
+  p.fill(0, 0, m + 1);
+  way.fill(0, 0, m + 1);
   for (let i = 1; i <= n; i++) {
     p[0] = i;
     let j0 = 0;
-    const minv = new Float64Array(m + 1).fill(Infinity), used = new Uint8Array(m + 1);
+    minv.fill(Infinity, 0, m + 1);
+    used.fill(0, 0, m + 1);
     do {
       used[j0] = 1;
-      const i0 = p[j0];
+      const i0 = p[j0], row = (i0 - 1) * m;
       let delta = Infinity, j1 = 0;
       for (let j = 1; j <= m; j++) if (!used[j]) {
-        const cur = a(i0 - 1, j - 1) - u[i0] - v[j];
+        const c = cost[row + j - 1];
+        const cur = (Number.isFinite(c) ? c : big) - u[i0] - v[j];
         if (cur < minv[j]) { minv[j] = cur; way[j] = j0; }
         if (minv[j] < delta) { delta = minv[j]; j1 = j; }
       }
@@ -227,10 +245,11 @@ export function assign(cost: number[][]): number[] | undefined {
     } while (p[j0] !== 0);
     do { const j1 = way[j0]; p[j0] = p[j1]; j0 = j1; } while (j0);
   }
-  const col = new Array<number>(n);
   for (let j = 1; j <= m; j++) if (p[j]) col[p[j] - 1] = j - 1;
-  return col.some((c, r) => !Number.isFinite(cost[r][c])) ? undefined : col;
+  for (let r = 0; r < n; r++) if (!Number.isFinite(cost[r * m + col[r]])) return false;
+  return true;
 }
+let hung = { u: new Float64Array(0), v: new Float64Array(0), p: new Int32Array(0), way: new Int32Array(0), minv: new Float64Array(0), used: new Uint8Array(0) };
 
 const round = (x: number) => Math.round(x * 100) / 100;
 /** The words for a shipping figure read at the checkout of a shop that quoted a made part (catalog.json shippingRead),
@@ -831,35 +850,49 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
     // quote (a shop in the set has none to use). The figures' sum is no more than any set's parts and those shops'
     // shipping, so no more than its order's.
     const lift = new Float64Array(quoteShops.length), v = new Float64Array(parts.length), low = new Float64Array(parts.length);
+    const P = parts.length, K = quoteShops.length, cost = new Float64Array(K * P), col = new Int32Array(K);
+    // Each part's quotes, a shop to a place (usd[k][j] at j * K + k), for the loops over the shops for a part.
+    const byPart = new Float64Array(P * K);
+    for (let k = 0; k < K; k++) for (let j = 0; j < P; j++) byPart[j * K + k] = usd[k][j];
+    const may: number[] = [];
     const bound = (chosen: number[], d: number) => {
-      const may = [...chosen, ...order.slice(d)];
+      may.length = 0;
+      for (const k of chosen) may.push(k);
+      for (let i = d; i < order.length; i++) may.push(order[i]);
       for (const k of chosen) lift[k] = 0;
-      for (const k of order.slice(d)) lift[k] = ship[k];
-      for (let j = 0; j < parts.length; j++) {
+      for (let i = d; i < order.length; i++) lift[order[i]] = ship[order[i]];
+      for (let j = 0; j < P; j++) {
         let m = Infinity;
-        for (const k of may) if (usd[k][j] < m) m = usd[k][j];
+        const at = j * K;
+        for (const k of may) if (byPart[at + k] < m) m = byPart[at + k];
         if (m === Infinity) return Infinity;
         v[j] = low[j] = m;
       }
       let alt = -Infinity;
       if (chosen.length) {
-        const cost = chosen.map((k) => usd[k].map((x, j) => x - low[j]));
-        const got = assign(cost);
-        if (!got) return Infinity;
-        alt = got.reduce((t, c, r) => t + cost[r][c], 0);
-        for (let j = 0; j < parts.length; j++) alt += low[j];
+        if (chosen.length > P) return Infinity;
+        for (let r = 0; r < chosen.length; r++) {
+          const row = usd[chosen[r]];
+          for (let j = 0; j < P; j++) cost[r * P + j] = row[j] - low[j];
+        }
+        if (!assignFlat(cost, chosen.length, P, col)) return Infinity;
+        alt = 0;
+        for (let r = 0; r < chosen.length; r++) alt += cost[r * P + col[r]];
+        for (let j = 0; j < P; j++) alt += low[j];
       }
       for (let pass = 0, rose = true; rose && pass < 4; pass++) {
         rose = false;
-        for (let j = 0; j < parts.length; j++) {
+        for (let j = 0; j < P; j++) {
           let next = Infinity, room = Infinity;
+          const at = j * K, top = v[j] + 1e-12;
           for (const k of may) {
-            if (usd[k][j] <= v[j] + 1e-12) room = Math.min(room, lift[k]);
-            else if (usd[k][j] < next) next = usd[k][j];
+            const x = byPart[at + k];
+            if (x <= top) room = Math.min(room, lift[k]);
+            else if (x < next) next = x;
           }
           const by = Math.min(next - v[j], room);
           if (!(by > 1e-12) || by === Infinity) continue;
-          for (const k of may) if (usd[k][j] <= v[j] + 1e-12) lift[k] -= by;
+          for (const k of may) if (byPart[at + k] <= top) lift[k] -= by;
           v[j] += by;
           rose = true;
         }
@@ -992,26 +1025,35 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
       if (sets >= madeSearch.sets || kept >= madeSearch.ways || ++looks > madeSearch.looks) return (collecting!.cut = true);
       let soleLow = 0;
       for (const k of sole) soleLow += low[k];
-      return front.some((o) => {
+      // `front` is kept cheapest first and the limit rises with o.u, so past the first O that does not beat it, none does.
+      for (const o of front) {
         const limit = o.u + slack + 1e-9 * o.u - soleLow;
         if (!(at > limit)) return false;
-        let any = 0;
-        for (const k of others) any += (gap[k] = many ? o.weigh[k] : Math.max(0, o.weigh[k] - low[k]));
-        if (at > limit + any) return true;
-        let each = 0;
-        for (const ks of sellersOf) {
-          let m = 0;
-          for (const k of ks) if (gap[k] > m) m = gap[k];
-          each += m;
-        }
-        return at > limit + each;
-      });
+        if (beats(o, at, limit, low)) return true;
+      }
+      return false;
+    };
+    // Whether O beats a way or branch at `at` above its limit: by the most it could weigh the shops not selling a line
+    // alone above the branch, or by the most of each bought line's sellers.
+    const beats = (o: { u: number; weigh: Float64Array }, at: number, limit: number, low: Float64Array) => {
+      let any = 0;
+      for (const k of others) any += (gap[k] = many ? o.weigh[k] : Math.max(0, o.weigh[k] - low[k]));
+      if (at > limit + any) return true;
+      let each = 0;
+      for (const ks of sellersOf) {
+        let m = 0;
+        for (const k of ks) if (gap[k] > m) m = gap[k];
+        each += m;
+      }
+      return at > limit + each;
     };
     const add = (o: { u: number; weigh: Float64Array }) => {
       const under = (f: { u: number; weigh: Float64Array }, g: { u: number; weigh: Float64Array }) => f.u <= g.u && others.every((k) => f.weigh[k] <= g.weigh[k]);
       if (front.some((f) => under(f, o))) return;
       for (let i = front.length - 1; i >= 0; i--) if (under(o, front[i])) front.splice(i, 1);
-      front.push(o);
+      let i = front.length;
+      while (i > 0 && front[i - 1].u > o.u) i--;
+      front.splice(i, 0, o);
     };
     const wayOf = (t: (typeof tries)[number]) => JSON.stringify([keyOf(t.made), t.fab ?? null, t.when ?? null]), listed = new Set(candidates.map(wayOf));
     for (const t of candidates) if (t.fab === undefined && !t.when) add(beat(fixedOf(t.made)));
