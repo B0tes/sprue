@@ -354,7 +354,7 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   the quote weighs (`explorer.json`'s `ways`), buying a line riding in a fab's parcel where an order needs one, from
   any shop riding there whose own shipping is not a known 0 (`riders`). Its total is `sprue pick`'s, past eight shops
   quoting made parts too, but where the search for the other orders a pick could make the cheapest stops short: after
-  256 more it could not rule out, 1,024 sets of quoting shops or 300,000 looks, whichever comes first (many cheap shops
+  256 more it could not rule out, 1,024 sets of quoting shops or 600,000 looks, whichever comes first (many cheap shops
   that each carry one that ships dear on its own and sells a line another shop sells too can make thousands of orders
   the cheapest with some pick, and with many quoting shops the looks can run out after a few). It then weighs
   those it found, `explorer.json` has `waysCut`, `sprue view`, `all`, `pick` and `bom <line>` say so, as the page does

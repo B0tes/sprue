@@ -2,6 +2,34 @@
 
 Newest entry first. Each run adds one entry; Tobias can reply inline.
 
+## 2026-11-30 (the made-line search looks twice as far)
+**Shipped:** the first remaining part of PLAN's made-part quotes item. The search for the orders of the made lines a
+pick could make the cheapest now looks twice as far, 600,000 looks where it stopped at 300,000, in less time than
+before: the bound it prunes branches with does the same arithmetic in about half the time (each part's quotes kept in
+one array, the assignment's buffers kept from branch to branch). On 56 catalogs of forty quoting shops every order,
+look, bound and total is as it was, capped and not. Of forty catalogs of 24 parts at random prices, the one that
+stopped after 2 of the 3 orders it lists beyond the quote's own now lists all 3, the other lists 15 of its 30 where it
+listed 8, and the slowest takes ten seconds where it took eleven. `madeWays()` takes a fifth of a second to four on
+twelve of them (a quarter to eight before) and the quote a tenth to a half (an eighth to nine tenths). Keeping the made
+lines' `fabs` smaller stays on PLAN.
+**Review:** one round of three reviewers, each finding checked by a refuter. No input gave another result: 3,517
+random catalogs of 9 to 40 quoting shops with caps that bind and caps that don't, 500,000 assignment matrices with
+infinite and NaN costs, 400,000 bound calls and 595,000 order checks lifted from the code, and traces of every bound,
+look and check on the 56 catalogs, capped and uncapped. Three wording fixes were upheld (the notes now count orders
+beyond the quote's own and give their units), and keeping the cheapest orders first in the check bought no time, so
+that part is back as it was. Two costs stay: where the looks run out and nothing is found (one catalog of 80 quoting
+shops), the extra looks take time for nothing, 15 seconds where the old search took 24 at 300,000; and the search can
+hold up to twice as many branches, at most about 370 MB. Found, and older than this change: the assignment step never
+returns on costs near the largest number a double holds (around $10^306), as before.
+**Preview:** https://anatomy-2-git-claude-2026-11-30-made-sear-9436f3-b0tes-projects.vercel.app
+**PR:** #63, stacked on #62
+**Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product
+passes, seeded faults 11 of 11 caught with 0 false alarms, the board VERIFIED. Ponder not yet, unchanged ($5,371.43).
+Full suite 722 of 722 with KiCad and Chromium.
+**Needs Tobias:** nothing to unblock. Merge #32 to #62, then this one, when you are happy with them. Next on PLAN:
+a smaller `fabs` in explorer.json, a JLC3DP shipping figure read at its checkout, and the search for a line riding in
+one pass.
+
 ## 2026-11-29 (the page past the search's limits)
 **Shipped:** PLAN's next item, two of its three parts. Where the search for the orders of the made lines stops short
 (`waysCut`), the page now says so under the bill of materials (how many orders it weighs, and that a pick may come to

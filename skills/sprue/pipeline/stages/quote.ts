@@ -205,20 +205,38 @@ function toLine(line: BomLine, b: Option, need: number): QuoteLine {
 export function assign(cost: number[][]): number[] | undefined {
   const n = cost.length, m = n ? cost[0].length : 0;
   if (n > m) return undefined;
+  const flat = new Float64Array(n * m), col = new Int32Array(n);
+  for (let r = 0; r < n; r++) for (let c = 0; c < m; c++) flat[r * m + c] = cost[r][c];
+  return assignFlat(flat, n, m, col) ? Array.from(col) : undefined;
+}
+
+/** assign() on `cost` laid row by row (n rows of m, n <= m), each row's column put in `col`: false where there is no
+ * such way. Its buffers are kept between calls (bounded() calls it for each branch). */
+function assignFlat(cost: Float64Array, n: number, m: number, col: Int32Array): boolean {
   // A cost no way giving each row a column it may take comes to, for those it may not.
-  const big = (cost.flat().filter(Number.isFinite).reduce((t, x) => t + Math.abs(x), 0) + 1) * (n + 1);
-  const a = (r: number, c: number) => (Number.isFinite(cost[r][c]) ? cost[r][c] : big);
-  const u = new Float64Array(n + 1), v = new Float64Array(m + 1), p = new Int32Array(m + 1), way = new Int32Array(m + 1);
+  let total = 0;
+  for (let i = 0; i < n * m; i++) if (Number.isFinite(cost[i])) total += Math.abs(cost[i]);
+  const big = (total + 1) * (n + 1);
+  if (hung.v.length < m + 1) hung = { u: new Float64Array(m + 1), v: new Float64Array(m + 1), p: new Int32Array(m + 1), way: new Int32Array(m + 1),
+    minv: new Float64Array(m + 1), used: new Uint8Array(m + 1) };
+  if (hung.u.length < n + 1) hung.u = new Float64Array(n + 1);
+  const { u, v, p, way, minv, used } = hung;
+  u.fill(0, 0, n + 1);
+  v.fill(0, 0, m + 1);
+  p.fill(0, 0, m + 1);
+  way.fill(0, 0, m + 1);
   for (let i = 1; i <= n; i++) {
     p[0] = i;
     let j0 = 0;
-    const minv = new Float64Array(m + 1).fill(Infinity), used = new Uint8Array(m + 1);
+    minv.fill(Infinity, 0, m + 1);
+    used.fill(0, 0, m + 1);
     do {
       used[j0] = 1;
-      const i0 = p[j0];
+      const i0 = p[j0], row = (i0 - 1) * m;
       let delta = Infinity, j1 = 0;
       for (let j = 1; j <= m; j++) if (!used[j]) {
-        const cur = a(i0 - 1, j - 1) - u[i0] - v[j];
+        const c = cost[row + j - 1];
+        const cur = (Number.isFinite(c) ? c : big) - u[i0] - v[j];
         if (cur < minv[j]) { minv[j] = cur; way[j] = j0; }
         if (minv[j] < delta) { delta = minv[j]; j1 = j; }
       }
@@ -227,10 +245,11 @@ export function assign(cost: number[][]): number[] | undefined {
     } while (p[j0] !== 0);
     do { const j1 = way[j0]; p[j0] = p[j1]; j0 = j1; } while (j0);
   }
-  const col = new Array<number>(n);
   for (let j = 1; j <= m; j++) if (p[j]) col[p[j] - 1] = j - 1;
-  return col.some((c, r) => !Number.isFinite(cost[r][c])) ? undefined : col;
+  for (let r = 0; r < n; r++) if (!Number.isFinite(cost[r * m + col[r]])) return false;
+  return true;
 }
+let hung = { u: new Float64Array(0), v: new Float64Array(0), p: new Int32Array(0), way: new Int32Array(0), minv: new Float64Array(0), used: new Uint8Array(0) };
 
 const round = (x: number) => Math.round(x * 100) / 100;
 /** The words for a shipping figure read at the checkout of a shop that quoted a made part (catalog.json shippingRead),
@@ -269,10 +288,11 @@ export const quotingShops = (rates: FabRates) =>
  * cheapest at eleven or twelve of them, the carriers among them (as long as before); with 96 parts, about two thirds
  * of a second to two seconds, and four and a half (a half to one and a quarter, and four and a half, before). Of those
  * 24 catalogs, all but one cost less than before, by $2 to $36. madeWays(), which past eight also lays the orders a
- * pick could make the cheapest until madeSearch stops it (measured on 2026-11-28), takes a quarter of a second to
- * eight on the twelve with 24 parts where the prices are random (a sixth of a second to one before), as long as before
- * where they are cheapest at twelve shops (a half to one and a third), and one to four seconds with 96 parts (a third
- * to three before). */
+ * pick could make the cheapest until madeSearch stops it, takes (measured on 2026-11-30, beside that of 2026-11-29 on
+ * the same machine) a fifth of a second to four on the twelve with 24 parts where the prices are random (a quarter to
+ * eight before), as long as before where they are cheapest at twelve shops (a half to one and a half), and three fifths
+ * of a second to under two with 96 parts (four fifths to three and a half before); quote() itself a tenth of a second
+ * to a half on the twelve at random (an eighth to nine tenths before), and about as long as before on the others. */
 const QUOTE_SHOPS = 8;
 
 /** How far madeWays() looks, past QUOTE_SHOPS quoting shops, for the orders a pick could make the cheapest (quote()'s
@@ -284,11 +304,12 @@ const QUOTE_SHOPS = 8;
  * took a quarter of a minute and 4 MB of explorer.json, and fourteen three and a half minutes and 20 MB, where the cap
  * leaves under a second and under half a megabyte (each order adds where its made lines are and its shops' shipping,
  * 2 to 4 KB with forty quoting shops). With many quoting shops, the looks can run out after a few orders: of forty
- * catalogs of forty shops quoting 24 parts at random prices (those above, seeds 1 to 40), two stop there, after 2 and
- * 8 more orders of the 3 and 30 the whole search lists in 17 and 59 seconds (measured on 2026-11-28). The page then
- * prices a pick with the orders found, which can come to more than `sprue pick` finds, never more than with only those
- * the quote weighs unpinned. Tests lower them. */
-export const madeSearch = { ways: 256, sets: 1024, looks: 300_000 };
+ * catalogs of forty shops quoting 24 parts at random prices (those above, seeds 1 to 40), one stops there, after ten
+ * seconds and 15 more orders of the 30 the whole search lists in 25 seconds (measured on 2026-11-30). With 300,000
+ * looks, before bounded() was made twice as fast, two stopped there: one after 2 more orders of 3, the other after 8
+ * of 30 and eleven seconds. The page then prices a pick with the orders found, which can come to more than `sprue pick`
+ * finds, never more than with only those the quote weighs unpinned. Tests lower them. */
+export const madeSearch = { ways: 256, sets: 1024, looks: 600_000 };
 
 /** Whether quote() leaves out a try whose floor is above the total of an order it keeps: tests set `floors` to false to
  * price every try, and past QUOTE_SHOPS quoting shops to try every set of them, to check that the floors change no
@@ -831,35 +852,49 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
     // quote (a shop in the set has none to use). The figures' sum is no more than any set's parts and those shops'
     // shipping, so no more than its order's.
     const lift = new Float64Array(quoteShops.length), v = new Float64Array(parts.length), low = new Float64Array(parts.length);
+    const P = parts.length, K = quoteShops.length, cost = new Float64Array(K * P), col = new Int32Array(K);
+    // Each part's quotes, a shop to a place (usd[k][j] at j * K + k), for the loops over the shops for a part.
+    const byPart = new Float64Array(P * K);
+    for (let k = 0; k < K; k++) for (let j = 0; j < P; j++) byPart[j * K + k] = usd[k][j];
+    const may: number[] = [];
     const bound = (chosen: number[], d: number) => {
-      const may = [...chosen, ...order.slice(d)];
+      may.length = 0;
+      for (const k of chosen) may.push(k);
+      for (let i = d; i < order.length; i++) may.push(order[i]);
       for (const k of chosen) lift[k] = 0;
-      for (const k of order.slice(d)) lift[k] = ship[k];
-      for (let j = 0; j < parts.length; j++) {
+      for (let i = d; i < order.length; i++) lift[order[i]] = ship[order[i]];
+      for (let j = 0; j < P; j++) {
         let m = Infinity;
-        for (const k of may) if (usd[k][j] < m) m = usd[k][j];
+        const at = j * K;
+        for (const k of may) if (byPart[at + k] < m) m = byPart[at + k];
         if (m === Infinity) return Infinity;
         v[j] = low[j] = m;
       }
       let alt = -Infinity;
       if (chosen.length) {
-        const cost = chosen.map((k) => usd[k].map((x, j) => x - low[j]));
-        const got = assign(cost);
-        if (!got) return Infinity;
-        alt = got.reduce((t, c, r) => t + cost[r][c], 0);
-        for (let j = 0; j < parts.length; j++) alt += low[j];
+        if (chosen.length > P) return Infinity;
+        for (let r = 0; r < chosen.length; r++) {
+          const row = usd[chosen[r]];
+          for (let j = 0; j < P; j++) cost[r * P + j] = row[j] - low[j];
+        }
+        if (!assignFlat(cost, chosen.length, P, col)) return Infinity;
+        alt = 0;
+        for (let r = 0; r < chosen.length; r++) alt += cost[r * P + col[r]];
+        for (let j = 0; j < P; j++) alt += low[j];
       }
       for (let pass = 0, rose = true; rose && pass < 4; pass++) {
         rose = false;
-        for (let j = 0; j < parts.length; j++) {
+        for (let j = 0; j < P; j++) {
           let next = Infinity, room = Infinity;
+          const at = j * K, top = v[j] + 1e-12;
           for (const k of may) {
-            if (usd[k][j] <= v[j] + 1e-12) room = Math.min(room, lift[k]);
-            else if (usd[k][j] < next) next = usd[k][j];
+            const x = byPart[at + k];
+            if (x <= top) room = Math.min(room, lift[k]);
+            else if (x < next) next = x;
           }
           const by = Math.min(next - v[j], room);
           if (!(by > 1e-12) || by === Infinity) continue;
-          for (const k of may) if (usd[k][j] <= v[j] + 1e-12) lift[k] -= by;
+          for (const k of may) if (byPart[at + k] <= top) lift[k] -= by;
           v[j] += by;
           rose = true;
         }
