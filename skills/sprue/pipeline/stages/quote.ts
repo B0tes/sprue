@@ -305,10 +305,10 @@ const QUOTE_SHOPS = 8;
  * leaves under a second and under half a megabyte (each order adds where its made lines are and its shops' shipping,
  * 2 to 4 KB with forty quoting shops). With many quoting shops, the looks can run out after a few orders: of forty
  * catalogs of forty shops quoting 24 parts at random prices (those above, seeds 1 to 40), one stops there, after ten
- * seconds and 15 more orders of the 30 the whole search lists in 25 (measured on 2026-11-30). At 300,000 looks, before
- * bounded() took half the time it had, two stopped there, after 2 and 8 more orders of 3 and 30 and as long as eleven
- * seconds. The page then prices a pick with the orders found, which can come to more than `sprue pick` finds, never
- * more than with only those the quote weighs unpinned. Tests lower them. */
+ * seconds and 15 more orders of the 30 the whole search lists in 25 seconds (measured on 2026-11-30). With 300,000
+ * looks, before bounded() was made twice as fast, two stopped there: one after 2 more orders of 3, the other after 8
+ * of 30 and eleven seconds. The page then prices a pick with the orders found, which can come to more than `sprue pick`
+ * finds, never more than with only those the quote weighs unpinned. Tests lower them. */
 export const madeSearch = { ways: 256, sets: 1024, looks: 600_000 };
 
 /** Whether quote() leaves out a try whose floor is above the total of an order it keeps: tests set `floors` to false to
@@ -1027,36 +1027,26 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
       if (sets >= madeSearch.sets || kept >= madeSearch.ways || ++looks > madeSearch.looks) return (collecting!.cut = true);
       let soleLow = 0;
       for (const k of sole) soleLow += low[k];
-      // `front` is kept cheapest first and the limit rises with o.u, so once `at` is not above an O's limit it is above
-      // no later one's.
-      for (const o of front) {
+      return front.some((o) => {
         const limit = o.u + slack + 1e-9 * o.u - soleLow;
         if (!(at > limit)) return false;
-        if (beats(o, at, limit, low)) return true;
-      }
-      return false;
-    };
-    // Whether O beats a way or branch at `at` above its limit: by the most it could weigh the shops not selling a line
-    // alone above the branch, or by the most of each bought line's sellers.
-    const beats = (o: { u: number; weigh: Float64Array }, at: number, limit: number, low: Float64Array) => {
-      let any = 0;
-      for (const k of others) any += (gap[k] = many ? o.weigh[k] : Math.max(0, o.weigh[k] - low[k]));
-      if (at > limit + any) return true;
-      let each = 0;
-      for (const ks of sellersOf) {
-        let m = 0;
-        for (const k of ks) if (gap[k] > m) m = gap[k];
-        each += m;
-      }
-      return at > limit + each;
+        let any = 0;
+        for (const k of others) any += (gap[k] = many ? o.weigh[k] : Math.max(0, o.weigh[k] - low[k]));
+        if (at > limit + any) return true;
+        let each = 0;
+        for (const ks of sellersOf) {
+          let m = 0;
+          for (const k of ks) if (gap[k] > m) m = gap[k];
+          each += m;
+        }
+        return at > limit + each;
+      });
     };
     const add = (o: { u: number; weigh: Float64Array }) => {
       const under = (f: { u: number; weigh: Float64Array }, g: { u: number; weigh: Float64Array }) => f.u <= g.u && others.every((k) => f.weigh[k] <= g.weigh[k]);
       if (front.some((f) => under(f, o))) return;
       for (let i = front.length - 1; i >= 0; i--) if (under(o, front[i])) front.splice(i, 1);
-      let i = front.length;
-      while (i > 0 && front[i - 1].u > o.u) i--;
-      front.splice(i, 0, o);
+      front.push(o);
     };
     const wayOf = (t: (typeof tries)[number]) => JSON.stringify([keyOf(t.made), t.fab ?? null, t.when ?? null]), listed = new Set(candidates.map(wayOf));
     for (const t of candidates) if (t.fab === undefined && !t.when) add(beat(fixedOf(t.made)));
