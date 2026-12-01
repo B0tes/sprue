@@ -956,7 +956,10 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   none, the first) and for every other only the shops whose figure differs from that one's, `null` for a shop that
   one has and this one has not), the quote's own as `quoteWay`, and each made
   line's options those orders use as `fabs` (of orders a pick prices alike, only the cheapest and those within $0.011
-  of it; none where one order is left); `waysCut` where the search for those orders stopped short (quotes.json's
+  of it; none where one order is left), the first in full and each other as only its figures that differ from the
+  first's (`quoted` null where the first is quoted and it is not) and its `words` as changes of the first's `basis`,
+  each `[place, how many words go, ...the words that come]` with the places counted in the first's words split at
+  each space, in order (one kept in full, where that is no longer, has its `basis`); `waysCut` where the search for those orders stopped short (quotes.json's
   paragraph above), with `ways` or none; orders A and B as `phases`, `costNotes`, the figure's caption,
   steps and coverage as `figure`, and the whole-product check as `inspect`: `system.json` as `systemAudit` judges it
   (`verdict`), with `system` current, stale, unwritten, missing, unreadable or none, the command to `run` while it is
