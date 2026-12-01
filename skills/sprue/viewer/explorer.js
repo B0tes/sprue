@@ -24,7 +24,7 @@
  * @typedef {{ supplier: string, sku: string, orderQty: number, orderUsd: number, leadDays: number, mode: string,
  *   basis: string, quoted?: boolean }} ExplorerMade
  * @typedef {ExplorerMade | { supplier?: string, sku?: string, orderQty?: number, orderUsd?: number, leadDays?: number,
- *   mode?: string, quoted?: true | null, words?: [number, number, ...string[]][] }} ExplorerFab
+ *   mode?: string, quoted?: true | null, words?: string[] }} ExplorerFab
  *   (a made line's option past its first: in full, or what differs from the first, as fabOf() reads it)
  * @typedef {{ id: string, name: string, shortName?: string, role: string, process: string, qtyPerUnit: number,
  *   needQty?: number, spares?: number, qtyPerBatch?: number,
@@ -259,7 +259,11 @@ export function fabOf(l, j) {
   const first = fabs[0], d = /** @type {Exclude<ExplorerFab, ExplorerMade>} */ (f);
   // The changes are in the order of their places, so each made from the last keeps the places of those before it.
   const words = first.basis.split(" ");
-  for (const [at, cut, ...put] of [...(d.words ?? [])].reverse()) words.splice(at, cut, ...put);
+  // Each change is its place, how many words go and the words that come, each after a space.
+  for (const e of [...(d.words ?? [])].reverse()) {
+    const [at, cut, ...put] = e.split(" ");
+    words.splice(+at, +cut, ...put);
+  }
   /** @type {Record<string, unknown>} */
   const fig = {};
   for (const k of FAB_FIGURES) fig[k] = Object.hasOwn(d, k) ? d[k] : first[k];

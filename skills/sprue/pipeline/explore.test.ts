@@ -1837,7 +1837,8 @@ function checkFabs(said: string, ex: Explorer, bom: Bom, offers: Record<string, 
 
 test("explorer.json keeps each made line's options past the first as what differs from it, which the page and explore.ts read back as the quote has them", () => {
   // Most of an option's bytes are its words, which differ from the first's in its shop, its sku and its price: on these
-  // catalogs the 511 options of 193 made lines took 168 KB in full, where they take 93 KB, none past the first in full.
+  // catalogs the 511 options of 193 made lines took 168 KB in full, where they take 91 KB, four past the first in full
+  // (where what differs from the first would be longer).
   const n = [0, 0, 0, 0, 0];
   for (let k = 0; k < 60; k++) {
     const { slug, bom, offers, shipping, shipsWith, rates } = randomCatalog(26, k, true);
@@ -1846,41 +1847,83 @@ test("explorer.json keeps each made line's options past the first as what differ
   const c = carrierCatalog(1, 10, 6, 9);
   checkFabs("carriers", inRoot(() => build(c.slug, c.rates, { shipping: c.shipping, shipsWith: c.shipsWith, offers: c.offers }, { quiet: true })), c.bom, c.offers, c.rates,
     c.shipping, c.shipsWith, n);
-  assert.deepEqual(n, [193, 318, 0, 92558, 167868]);
+  assert.deepEqual(n, [193, 318, 4, 90772, 167868]);
 });
+
+/** Past eight quoting shops, a catalog of three CNC parts whose shops' quotes differ in what the quote's words say of
+ * them: an estimate or not, the day read, its page, how long it holds, its VAT, dollars or euros, and more pieces than
+ * the order needs; and two bought lines, one sold by two of those shops. */
+function wordedCatalog(k: number) {
+  let seed = 7919 * (k + 1);
+  const rnd = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const pick = <T,>(xs: T[]) => xs[Math.floor(rnd() * xs.length)], cents = (x: number) => Math.round(x * 100) / 100;
+  const S = Array.from({ length: 9 + Math.floor(rnd() * 3) }, (_, s) => `S${s}`), parts = ["L0", "L1", "L2"];
+  const offers: Record<string, Offer[]> = {};
+  for (const id of parts) offers[id] = S.filter(() => rnd() < 0.8).map((s) => {
+    const eur = rnd() < 0.3, t = cents(8 + rnd() * 10), qty = pick([1, 1, 5, 10]);
+    return { supplier: s, sku: `${s}-${id}${rnd() < 0.3 ? " rev B" : ""}`, url: pick(["https://example.com/q", `https://${s.toLowerCase()}.example.com/quotes/${id}`]),
+      priceBreaks: [{ qty, shopTotal: t, unitUsd: t / qty }], stock: "unknown", leadDays: pick([5, 9, 14]), source: rnd() < 0.25 ? "estimate" : "snapshot",
+      capturedAt: pick(["2026-11-25", "2026-11-30"]), shopQuote: { part: `fab/${id}.stl`, sha256: "a5707be7fcb55fdd63eac5350d24f23281fdeaa395ea42ee9587ca5b1876b078",
+        spec: { material: "aluminium 6061-T6" }, currency: eur ? "EUR" : "USD", ...(eur ? { usdPerEur: pick([1.08, 1.1]) } : {}),
+        vat: pick(["excluded", "included", "not stated"]), expires: pick(["2026-12-16", "not stated"]) } } as unknown as Offer;
+  });
+  offers.b0 = ["A", S[0], S[1]].map((s) => sold(s, "b0", cents(rnd() * 3)));
+  offers.b1 = ["B", S[2]].map((s) => sold(s, "b1", cents(rnd() * 3)));
+  const shipping: Record<string, number> = Object.fromEntries([...S, "A", "B"].map((s) => [s, cents(3 + rnd() * 12)]));
+  return { parts, offers, shipping };
+}
+
+/** `ex` with each made line's options in full, as explorer.json was written before 2026-12-01. */
+const inFull = (ex: Explorer): Explorer => ({ ...ex, lines: ex.lines.map((x) => (x.fabs ? { ...x, fabs: x.fabs.map((_, j) => fabOfTs(x, j)!) as ExplorerLine["fabs"] } : x)) });
 
 test("a made line's options whose words differ in more than their shop and price (an estimate, the days a quote holds, its VAT, a quote in euros, more pieces than the order needs) read back as the quote words them", () => {
   // Each shop's quotes differ from the others' in what the quote's words say of them, so an option's words have other
   // words than the first's, more or fewer, which explorer.json keeps as changes at their places.
   const n = [0, 0, 0, 0, 0];
   for (let k = 0; k < 30; k++) {
-    let seed = 7919 * (k + 1);
-    const rnd = () => {
-      seed = (seed + 0x6d2b79f5) | 0;
-      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-    const pick = <T,>(xs: T[]) => xs[Math.floor(rnd() * xs.length)], cents = (x: number) => Math.round(x * 100) / 100;
-    const S = Array.from({ length: 9 + Math.floor(rnd() * 3) }, (_, s) => `S${s}`), parts = ["L0", "L1", "L2"];
-    const offers: Record<string, Offer[]> = {};
-    for (const id of parts) offers[id] = S.filter(() => rnd() < 0.8).map((s) => {
-      const eur = rnd() < 0.3, t = cents(8 + rnd() * 10), qty = pick([1, 1, 5, 10]);
-      return { supplier: s, sku: `${s}-${id}${rnd() < 0.3 ? " rev B" : ""}`, url: pick(["https://example.com/q", `https://${s.toLowerCase()}.example.com/quotes/${id}`]),
-        priceBreaks: [{ qty, shopTotal: t, unitUsd: t / qty }], stock: "unknown", leadDays: pick([5, 9, 14]), source: rnd() < 0.25 ? "estimate" : "snapshot",
-        capturedAt: pick(["2026-11-25", "2026-11-30"]), shopQuote: { part: `fab/${id}.stl`, sha256: "a5707be7fcb55fdd63eac5350d24f23281fdeaa395ea42ee9587ca5b1876b078",
-          spec: { material: "aluminium 6061-T6" }, currency: eur ? "EUR" : "USD", ...(eur ? { usdPerEur: pick([1.08, 1.1]) } : {}),
-          vat: pick(["excluded", "included", "not stated"]), expires: pick(["2026-12-16", "not stated"]) } } as unknown as Offer;
-    });
-    offers.b0 = ["A", S[0], S[1]].map((s) => sold(s, "b0", cents(rnd() * 3)));
-    offers.b1 = ["B", S[2]].map((s) => sold(s, "b1", cents(rnd() * 3)));
-    const shipping: Record<string, number> = Object.fromEntries([...S, "A", "B"].map((s) => [s, cents(3 + rnd() * 12)]));
+    const { parts, offers, shipping } = wordedCatalog(k);
     const t = quotedParts(`worded-${k}`, parts, ["b0", "b1"], offers, shipping, {});
     const bom = JSON.parse(readFileSync(join(root, "products", `worded-${k}`, "bom.json"), "utf8")) as Bom;
     checkFabs(`catalog ${k}`, t.ex, bom, offers, { ...loadRates(), shopQuotes: offers }, shipping, {}, n);
   }
-  // 300 options of 87 made lines, 115 KB in full and 86 KB as kept, none past the first in full.
-  assert.deepEqual(n, [87, 213, 0, 86325, 115464]);
+  // 300 options of 87 made lines, 115 KB in full and 80 KB as kept, none past the first in full.
+  assert.deepEqual(n, [87, 213, 0, 80491, 115464]);
+});
+
+test("explorer.json, as sprue view writes it (two spaces a level) and as the page holds it, is no larger with made lines' options kept as differences than in full", () => {
+  // Measured only as the page holds it (with no spaces), an option kept as differences was larger in the file, each
+  // place, count and word of its changes on a line of its own: these catalogs' files came to 446 KB, where in full
+  // they take 367 KB.
+  for (let k = 0; k < 30; k++) {
+    const { parts, offers, shipping } = wordedCatalog(k);
+    const { ex } = quotedParts(`sized-${k}`, parts, ["b0", "b1"], offers, shipping, {});
+    const full = inFull(ex);
+    assert.ok(JSON.stringify(ex, null, 2).length <= JSON.stringify(full, null, 2).length, `catalog ${k}: ${JSON.stringify(ex, null, 2).length} > ${JSON.stringify(full, null, 2).length}`);
+    assert.ok(JSON.stringify(ex).length <= JSON.stringify(full).length, `catalog ${k}`);
+  }
+});
+
+test("a made option with no lead time reads back from explorer.json with none, not the first option's", () => {
+  // A shop's quote with no lead days (offers given to build() as they are, as the tests give them: catalog.json
+  // requires them) came back from the file with the first option's.
+  let seen = 0;
+  for (let k = 0; k < 30; k++) {
+    const { parts, offers, shipping } = wordedCatalog(k);
+    for (const id of parts) for (const o of offers[id]) if (o.supplier === "S1") delete (o as Partial<Offer>).leadDays;
+    const { ex } = quotedParts(`nolead-${k}`, parts, ["b0", "b1"], offers, shipping, {});
+    const disk = JSON.parse(JSON.stringify(ex)) as Explorer;
+    for (const l of disk.lines) for (const j of (l.fabs ?? []).keys()) {
+      if (fabOfTs(l, j)!.supplier !== "S1") continue;
+      seen++;
+      assert.deepEqual([fabOfTs(l, j)!.leadDays, fabOf(l, j)!.leadDays], [undefined, undefined], `catalog ${k}, ${l.id} option ${j}`);
+    }
+  }
+  assert.ok(seen > 0);
 });
 
 test("an explorer.json with each made line's options in full, as it was written before 2026-12-01, prices each pick and words each made line as one that keeps them as differences", () => {
@@ -1889,7 +1932,7 @@ test("an explorer.json with each made line's options in full, as it was written 
   const first = { supplier: "A", sku: "A-1", orderQty: 1, orderUsd: 10, leadDays: 9, mode: "snapshot", basis: "A's quote A-1 for fab/x.stl: $10.00 for 1, VAT excluded", quoted: true };
   const whole = { supplier: "C", sku: "C-1", orderQty: 1, orderUsd: 11, leadDays: 9, mode: "snapshot", basis: "C's own words" };
   const l = { fabs: [first, { supplier: "B", sku: "B-1", orderQty: 5, orderUsd: 12, mode: "estimate", quoted: null,
-    words: [[0, 3, "estimate,", "not", "a", "firm", "quote:", "B's", "quote", "B-1"], [5, 3, "$12.00", "for", "5,", "more", "than", "the", "1", "this", "order", "needs,"], [9, 1]] },
+    words: ["0 3 estimate, not a firm quote: B's quote B-1", "5 3 $12.00 for 5, more than the 1 this order needs,", "9 1"] },
   whole] } as unknown as ExplorerLine;
   const want = [first, { supplier: "B", sku: "B-1", orderQty: 5, orderUsd: 12, leadDays: 9, mode: "estimate",
     basis: "estimate, not a firm quote: B's quote B-1 for fab/x.stl: $12.00 for 5, more than the 1 this order needs, VAT" }, whole];
@@ -1899,8 +1942,8 @@ test("an explorer.json with each made line's options in full, as it was written 
   for (let k = 0; k < 20; k++) {
     const { slug, shipping, shipsWith, rates, offers } = randomCatalog(26, k, true);
     const ex = inRoot(() => build(slug, rates, { shipping, shipsWith, offers }, { quiet: true }));
-    const old = { ...ex, lines: ex.lines.map((x) => (x.fabs ? { ...x, fabs: x.fabs.map((_, j) => fabOfTs(x, j)!) as ExplorerLine["fabs"] } : x)) };
-    const bare = (e: Explorer) => ({ ...e, lines: e.lines.map(({ fabs: _, ...x }) => x) });
+    const old = inFull(ex);
+    const bare = (e: { lines: { fabs?: unknown }[] }) => ({ ...e, lines: e.lines.map(({ fabs: _, ...x }) => x) });
     ex.ways?.forEach((_, w) => {
       assert.deepEqual(bare(withWayTs(old, w)), bare(withWayTs(ex, w)), `catalog ${k}, order ${w}`);
       assert.deepEqual(bare(withWay(old, w)), bare(withWay(ex, w)), `catalog ${k}, order ${w}`);

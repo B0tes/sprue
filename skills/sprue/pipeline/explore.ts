@@ -77,20 +77,21 @@ export type ExplorerMade = { supplier: string; sku: string; orderQty: number; or
 
 /** A made line's option past its first, as explorer.json keeps it: in full (with its `basis`), or only the figures that
  * differ from the first's, `quoted` null where the first's is quoted and it is not, and its words as the first's with
- * some changed (`words`: each change [place, how many of the first's words go, ...the words that come], the places
- * counted in the first's words, split at each space, in order). */
-export type ExplorerFab = ExplorerMade | (Partial<Omit<ExplorerMade, "basis" | "quoted">> & { quoted?: true | null; words?: WordEdit[] });
-type WordEdit = [number, number, ...string[]];
+ * some changed (`words`, none where they are the first's: each change one string, its place, how many of the first's
+ * words go and the words that come, each after a space, the places counted in the first's words split at each space,
+ * in order). */
+export type ExplorerFab = ExplorerMade | (Partial<Omit<ExplorerMade, "basis" | "quoted">> & { quoted?: true | null; words?: string[] });
 
 const FAB_FIGURES = ["supplier", "sku", "orderQty", "orderUsd", "leadDays", "mode"] as const;
 
-/** The changes that make words `b` of words `a` (ExplorerFab's `words`), keeping the most words both have in order. */
-function wordEdits(a: string[], b: string[]): WordEdit[] {
+/** The changes that make words `b` of words `a` (ExplorerFab's `words`), keeping the most words both have in order. As
+ * no word has a space, a change split at each space is its place, its count and its words again. */
+function wordEdits(a: string[], b: string[]): string[] {
   const n = a.length, m = b.length;
   // keep[i][j]: the most words a[i..] and b[j..] have in order.
   const keep = Array.from({ length: n + 1 }, () => new Int32Array(m + 1));
   for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) keep[i][j] = a[i] === b[j] ? keep[i + 1][j + 1] + 1 : Math.max(keep[i + 1][j], keep[i][j + 1]);
-  const out: WordEdit[] = [];
+  const out: string[] = [];
   for (let i = 0, j = 0; i < n || j < m;) {
     if (i < n && j < m && a[i] === b[j]) { i++; j++; continue; }
     const at = i, put: string[] = [];
@@ -98,20 +99,29 @@ function wordEdits(a: string[], b: string[]): WordEdit[] {
       if (j < m && (i === n || keep[i][j + 1] >= keep[i + 1][j])) put.push(b[j++]);
       else i++;
     }
-    out.push([at, i - at, ...put]);
+    out.push([at, i - at, ...put].join(" "));
   }
   return out;
 }
 
 /** Option `f` of a made line as explorer.json keeps it, its first option being `first`: only what differs from the
- * first, where that is shorter, else `f` itself. */
+ * first, where that is shorter both as the page holds it and as `sprue view` writes the file, else `f` itself. */
 function lessFirst(first: ExplorerMade, f: ExplorerMade): ExplorerFab {
+  // A figure `f` has none of where the first has one would read back as the first's.
+  if (FAB_FIGURES.some((k) => f[k] === undefined && first[k] !== undefined)) return f;
   const out: Record<string, unknown> = {};
   for (const k of FAB_FIGURES) if (!Object.is(f[k], first[k])) out[k] = f[k];
   if (!!f.quoted !== !!first.quoted) out.quoted = f.quoted ? true : null;
   const words = wordEdits(first.basis.split(" "), f.basis.split(" "));
   if (words.length) out.words = words;
-  return JSON.stringify(out).length < JSON.stringify(f).length ? (out as ExplorerFab) : f;
+  return JSON.stringify(out).length < JSON.stringify(f).length && written(out) < written(f) ? (out as ExplorerFab) : f;
+}
+
+/** The length of option `x` in explorer.json as writeJson() writes it, two spaces a level, where a made line's options
+ * stand eight spaces in (the explorer, its lines, a line, its fabs). */
+function written(x: unknown): number {
+  const t = JSON.stringify(x, null, 2);
+  return t.length + 8 * (t.split("\n").length - 1);
 }
 
 /** Option `j` of made line `l` in full: its fabs' first as it is, and any other as explorer.json keeps it (one with its
@@ -122,7 +132,10 @@ export function fabOf(l: ExplorerLine, j: number): ExplorerMade | undefined {
   const first = fabs[0], d = f as Exclude<ExplorerFab, ExplorerMade>;
   // The changes are in the order of their places, so each made from the last keeps the places of those before it.
   const words = first.basis.split(" ");
-  for (const [at, cut, ...put] of [...(d.words ?? [])].reverse()) words.splice(at, cut, ...put);
+  for (const e of [...(d.words ?? [])].reverse()) {
+    const [at, cut, ...put] = e.split(" ");
+    words.splice(+at, +cut, ...put);
+  }
   const own = <K extends (typeof FAB_FIGURES)[number]>(k: K) => (Object.hasOwn(d, k) ? d[k] : first[k]) as ExplorerMade[K];
   const quoted = Object.hasOwn(d, "quoted") ? d.quoted === true : !!first.quoted;
   return { supplier: own("supplier"), sku: own("sku"), orderQty: own("orderQty"), orderUsd: own("orderUsd"), leadDays: own("leadDays"),
