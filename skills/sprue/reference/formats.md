@@ -956,8 +956,15 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   none, the first) and for every other only the shops whose figure differs from that one's, `null` for a shop that
   one has and this one has not), the quote's own as `quoteWay`, and each made
   line's options those orders use as `fabs` (of orders a pick prices alike, only the cheapest and those within $0.011
-  of it; none where one order is left); `waysCut` where the search for those orders stopped short (quotes.json's
-  paragraph above), with `ways` or none; orders A and B as `phases`, `costNotes`, the figure's caption,
+  of it; none where one order is left), the first in full and each other as what differs from it (of `supplier`,
+  `sku`, `orderQty`, `orderUsd`, `leadDays` and `mode` only those whose value differs from the first's; `quoted` true
+  where only it is quoted, `null` where only the first is; and `words`, left out where its words are the first's
+  `basis`, else the changes that make its words of that `basis` split at each space, each one string of its place in
+  the first's words, how many words go and the words that come, each after a space, in the order of their places, as
+  `"5 3 $12.00 for 5,"`; kept in full with its `basis` where that would be longer in the page or in the file, or where
+  it lacks a figure the first has, as all of them are in an explorer.json written before 2026-12-01); `waysCut` where
+  the search for those orders stopped short (quotes.json's paragraph above), with `ways` or none; orders A and B as
+  `phases`, `costNotes`, the figure's caption,
   steps and coverage as `figure`, and the whole-product check as `inspect`: `system.json` as `systemAudit` judges it
   (`verdict`), with `system` current, stale, unwritten, missing, unreadable or none, the command to `run` while it is
   not current and what it found as `report`, `faults.json` as `faultsAudit` judges it (`faults`), and the rules.ts

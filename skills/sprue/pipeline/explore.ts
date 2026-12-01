@@ -67,13 +67,92 @@ export type ExplorerLine = {
    * the shop quoted, not a minimum. */
   made?: ExplorerMade;
   /** Made lines, where a pick can move one (Explorer.ways): each option the quote weighs for the line, which a way's
-   * `at` points into. */
-  fabs?: ExplorerMade[];
+   * `at` points into, the first in full and each other in full or as what differs from it (ExplorerFab, fabOf()). */
+  fabs?: [ExplorerMade, ...ExplorerFab[]];
   /** Made lines whose price already includes shipping (PCBs), or that ship nowhere (printed at home). */
   shipsFree?: boolean;
 };
 
 export type ExplorerMade = { supplier: string; sku: string; orderQty: number; orderUsd: number; leadDays: number; mode: string; basis: string; quoted?: boolean };
+
+/** A made line's option past its first, as explorer.json keeps it: in full (with its `basis`), or only the figures that
+ * differ from the first's, `quoted` true where only it is quoted and null where only the first is, and its words as
+ * the first's with some changed (`words`, none where they are the first's: each change one string, its place, how many
+ * of the first's words go and the words that come, each after a space, the places counted in the first's words split
+ * at each space, in order). */
+export type ExplorerFab = ExplorerMade | (Partial<Omit<ExplorerMade, "basis" | "quoted">> & { quoted?: true | null; words?: string[] });
+
+const FAB_FIGURES = ["supplier", "sku", "orderQty", "orderUsd", "leadDays", "mode"] as const;
+
+/** The changes that make words `b` of words `a` (ExplorerFab's `words`), keeping the most words both have in order. As
+ * no word has a space, a change split at each space is its place, its count and its words again. */
+function wordEdits(a: string[], b: string[]): string[] {
+  const n = a.length, m = b.length;
+  // keep[i][j]: the most words a[i..] and b[j..] have in order.
+  const keep = Array.from({ length: n + 1 }, () => new Int32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) keep[i][j] = a[i] === b[j] ? keep[i + 1][j + 1] + 1 : Math.max(keep[i + 1][j], keep[i][j + 1]);
+  const out: string[] = [];
+  for (let i = 0, j = 0; i < n || j < m;) {
+    if (i < n && j < m && a[i] === b[j]) { i++; j++; continue; }
+    const at = i, put: string[] = [];
+    while ((i < n || j < m) && !(i < n && j < m && a[i] === b[j])) {
+      if (j < m && (i === n || keep[i][j + 1] >= keep[i + 1][j])) put.push(b[j++]);
+      else i++;
+    }
+    out.push([at, i - at, ...put].join(" "));
+  }
+  return out;
+}
+
+/** Option `f` of a made line as explorer.json keeps it, its first option being `first`: only what differs from the
+ * first, where that is shorter both as the page holds it and as `sprue view` writes the file, else `f` itself. */
+function lessFirst(first: ExplorerMade, f: ExplorerMade): ExplorerFab {
+  // A figure `f` has none of where the first has one would read back as the first's.
+  if (FAB_FIGURES.some((k) => f[k] === undefined && first[k] !== undefined)) return f;
+  const out: Record<string, unknown> = {};
+  for (const k of FAB_FIGURES) if (!Object.is(f[k], first[k])) out[k] = f[k];
+  if (!!f.quoted !== !!first.quoted) out.quoted = f.quoted ? true : null;
+  const words = wordEdits(first.basis.split(" "), f.basis.split(" "));
+  if (words.length) out.words = words;
+  return JSON.stringify(out).length < JSON.stringify(f).length && written(out) < written(f) ? (out as ExplorerFab) : f;
+}
+
+/** The length of option `x` in explorer.json as writeJson() writes it, two spaces a level, where a made line's options
+ * stand eight spaces in (the explorer, its lines, a line, its fabs). */
+function written(x: unknown): number {
+  const t = JSON.stringify(x, null, 2);
+  return t.length + 8 * (t.split("\n").length - 1);
+}
+
+/** Options kept as differences, each read back (fabOf()) with the first it was read against. */
+const readBack = new WeakMap<object, { first: ExplorerMade; made: ExplorerMade }>();
+
+/** Option `j` of made line `l` in full: its fabs' first as it is, and any other as explorer.json keeps it (one with its
+ * `basis`) or the first's figures and words with its own over them (lessFirst()), a figure neither has left out. Each
+ * is read back once, as withWay() and a pick's requote ask for the same options again and again. */
+export function fabOf(l: ExplorerLine, j: number): ExplorerMade | undefined {
+  const fabs = l.fabs, f = fabs?.[j];
+  if (!fabs || !f || j === 0 || Object.hasOwn(f, "basis")) return f as ExplorerMade | undefined;
+  const first = fabs[0], d = f as Exclude<ExplorerFab, ExplorerMade>;
+  // A file edited by hand may hold no object there, which a WeakMap cannot keep.
+  const kept = typeof d === "object", known = kept ? readBack.get(d) : undefined;
+  if (known?.first === first) return known.made;
+  // The changes are in the order of their places, so each made from the last keeps the places of those before it.
+  const words = first.basis.split(" ");
+  for (const e of [...(d.words ?? [])].reverse()) {
+    const [at, cut, ...put] = e.split(" ");
+    words.splice(+at, +cut, ...put);
+  }
+  const made: Record<string, unknown> = {};
+  for (const k of FAB_FIGURES) {
+    const v = Object.hasOwn(d, k) ? d[k] : first[k];
+    if (v !== undefined) made[k] = v;
+  }
+  made.basis = words.join(" ");
+  if (Object.hasOwn(d, "quoted") ? d.quoted === true : first.quoted) made.quoted = true;
+  if (kept) readBack.set(d, { first, made: made as ExplorerMade });
+  return made as ExplorerMade;
+}
 
 /** An order of the made lines the quote weighs (quote.ts madeWays()), with what it changes about the bought lines'
  * shops: their shipping, and which of them ride in a fab's parcel. */
@@ -280,7 +359,7 @@ export function withWay(ex: Explorer, k: number, choice?: number[]): Explorer {
   const { ways, quoteWay, ...rest } = ex;
   const w = ways?.[k];
   if (!w || (k === quoteWay && !choice)) return rest;
-  const at = ex.lines.map((l, i) => (w.at[i] >= 0 ? l.fabs?.[w.at[i]] : undefined));
+  const at = ex.lines.map((l, i) => (w.at[i] >= 0 ? fabOf(l, w.at[i]) : undefined));
   // Each made line's words as quote() writes them for this order (madeWords()): the order's shops as it lists its
   // lines, the bought ones (at their offers in `choice`) then the made ones, riding as quote() labels them there.
   const sold = ex.lines.flatMap((l, i) => (!l.made && l.options[choice?.[i] ?? -1] ? [l.options[choice![i]].supplier] : []));
@@ -387,7 +466,7 @@ function requoteEach(ex: Explorer, pins: Map<number, number>): { choice: number[
   const figure = (x: unknown) => typeof x === "number" && x >= 0 && Number.isFinite(x);
   // Each order's figures are the quote's own's or its own (null: none, wayShipping()).
   const floored = ways.every((w) => Object.values(w.shipping).every((x) => x === null || figure(x)))
-    && ex.lines.every((l) => l.options.every((o) => figure(o.orderUsd)) && (l.fabs ?? []).every((f) => figure(f.orderUsd)));
+    && ex.lines.every((l) => l.options.every((o) => figure(o.orderUsd)) && (l.fabs ?? []).every((_, j) => figure(fabOf(l, j)?.orderUsd)));
   const low = bought.reduce((t, i) => t + Math.min(...offered(i).map((o) => o.orderUsd)), 0);
   // The bought lines' shops: each order's search weighs only their shipping (none for one a made line pays) and, where
   // it needs a line riding, its riders, so orders alike in those choose alike.
@@ -575,9 +654,12 @@ function waysOf(bom: Bom, sourced: Sourcing, rates: FabRates,
   // Each made line's options the kept orders use, in the quote's order, and the orders pointing at them; and its
   // cheapest (the quote's first), whose shop the quote says why a line is not at (withWay()).
   const used = index.map((_, k) => [...new Set([0, ...kept.map((j) => ways[j].at[index[k]])])].sort((a, b) => a - b));
+  // Each line's first option in full and of every other only what differs from it (lessFirst()), most of whose bytes
+  // are words that differ from the first's in a few places (fabOf() puts them back).
   index.forEach((i, k) => {
-    lines[i].fabs = used[k].map((j) => m.fabs[k][j]).map((q) => ({ supplier: q.supplier, sku: q.sku, orderQty: q.orderQty, orderUsd: q.orderUsd,
-      leadDays: q.leadDays, mode: q.mode, basis: q.basis, ...(q.shopQuote ? { quoted: true } : {}) }));
+    const fabs: ExplorerMade[] = used[k].map((j) => m.fabs[k][j]).map((q) => ({ supplier: q.supplier, sku: q.sku, orderQty: q.orderQty,
+      orderUsd: q.orderUsd, leadDays: q.leadDays, mode: q.mode, basis: q.basis, ...(q.shopQuote ? { quoted: true } : {}) }));
+    lines[i].fabs = [fabs[0], ...fabs.slice(1).map((f) => lessFirst(fabs[0], f))];
   });
   // The quote's own order's shipping in full (with none, the first's), and of every other only what differs from it,
   // which is most of an order's bytes in explorer.json (wayShipping() puts it back).

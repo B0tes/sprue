@@ -10,7 +10,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { build, loadCatalog, loadRates, printBom, requote as requoteTs, wayShipping, withWay as withWayTs, type Explorer, type InspectSummary } from "./explore.ts";
+import { isDeepStrictEqual } from "node:util";
+import { build, fabOf as fabOfTs, loadCatalog, loadRates, printBom, requote as requoteTs, wayShipping, withWay as withWayTs, type Explorer, type ExplorerLine, type InspectSummary } from "./explore.ts";
 import { reportUrl } from "./gallery.ts";
 import { writePage } from "./page.ts";
 import { madeSearch, madeWays, quote } from "./stages/quote.ts";
@@ -18,7 +19,7 @@ import { systemInputs } from "./stages/score.ts";
 import { source } from "./stages/source.ts";
 import type { State } from "./state.ts";
 import type { Bom, BomLine, Checks, Offer, SystemCheck } from "./types.ts";
-import { faultsWord, inspectVerdict, mount, movedWhy, notCheapestWhy, probeText, requote, scopeOf, shippingReadNote, STAGES, TABS, waysCutNote, withWay } from "../viewer/explorer.js";
+import { fabOf, faultsWord, inspectVerdict, mount, movedWhy, notCheapestWhy, probeText, requote, scopeOf, shippingReadNote, STAGES, TABS, waysCutNote, withWay } from "../viewer/explorer.js";
 
 const root = mkdtempSync(join(tmpdir(), "sprue-explore-"));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -1381,7 +1382,7 @@ test("past eight quoting shops too, the page prices every pick as sprue pick doe
     // line here or making one in that order only, each with a figure in catalog.json and each making a line but a board.
     const sells = new Set(ex.lines.flatMap((l) => l.options.map((o) => o.supplier)));
     ex.ways?.forEach((w, k) => {
-      const at = ex.lines.flatMap((l, i) => (w.at[i] >= 0 ? [[l.fabs![w.at[i]].supplier, l.process] as const] : []));
+      const at = ex.lines.flatMap((l, i) => (w.at[i] >= 0 ? [[fabOfTs(l, w.at[i])!.supplier, l.process] as const] : []));
       const here = new Set([...sells, ...at.map(([s]) => s)]), ship = wayShipping(ex, k);
       const want = [...new Set([...Object.keys(shipping).filter((s) => here.has(s)), ...at.flatMap(([s, p]) => (p === "pcb" ? [] : [s]))])];
       assert.deepEqual(Object.keys(ship).filter((s) => !here.has(s)), [], `catalog ${n}, order ${k}`);
@@ -1806,6 +1807,172 @@ test("past eight quoting shops, each of madeWays()' limits stops it short and sa
   }
 });
 
+/** Checks each made line's options in `ex` as explorer.json keeps them (each past the first as what differs from it):
+ * explore.ts and the page read each back, from the explorer and from its JSON, as madeWays() has it, the first first and
+ * the others in its order; and counts the lines, the options past the first, those kept in full, and the bytes of the
+ * options as kept and in full (UTF-8, as the file holds them). */
+function checkFabs(said: string, ex: Explorer, bom: Bom, offers: Record<string, Offer[]>, rates: ReturnType<typeof loadRates>, shipping: Record<string, number>,
+  shipsWith: Record<string, string>, n: number[]) {
+  const m = madeWays(bom, source(bom, offers), rates, shipping, undefined, { shipsWith });
+  const disk = JSON.parse(JSON.stringify(ex)) as Explorer;
+  ex.lines.forEach((l, i) => {
+    if (!l.fabs) return;
+    const all = m.fabs[m.lines.indexOf(l.id)].map((q) => ({ supplier: q.supplier, sku: q.sku, orderQty: q.orderQty, orderUsd: q.orderUsd, leadDays: q.leadDays,
+      mode: q.mode, basis: q.basis, ...(q.shopQuote ? { quoted: true } : {}) }));
+    let from = 0;
+    for (const j of l.fabs.keys()) {
+      const f = fabOfTs(l, j)!;
+      assert.deepEqual([fabOfTs(disk.lines[i], j), fabOf(disk.lines[i], j), fabOf(l, j)], [f, f, f], `${said}, ${l.id} option ${j}`);
+      const at = all.findIndex((x, k) => k >= from && isDeepStrictEqual(x, f));
+      assert.ok(at >= 0 && (j > 0 || at === 0), `${said}, ${l.id} option ${j}: ${JSON.stringify(f)}`);
+      from = at + 1;
+    }
+    n[0]++;
+    n[1] += l.fabs.length - 1;
+    n[2] += l.fabs.slice(1).filter((f) => Object.hasOwn(f, "basis")).length;
+    n[3] += Buffer.byteLength(JSON.stringify(l.fabs));
+    n[4] += Buffer.byteLength(JSON.stringify(l.fabs.map((_, j) => fabOfTs(l, j))));
+  });
+}
+
+test("explorer.json keeps each made line's options past the first as what differs from it, which the page and explore.ts read back as the quote has them", () => {
+  // Most of an option's bytes are its words, which differ from the first's in its shop, its sku and its price: on these
+  // catalogs the 511 options of 193 made lines took 168 KB in full, where they take 91 KB, four past the first in full
+  // (where what differs from the first would be longer).
+  const n = [0, 0, 0, 0, 0];
+  for (let k = 0; k < 60; k++) {
+    const { slug, bom, offers, shipping, shipsWith, rates } = randomCatalog(26, k, true);
+    checkFabs(`catalog ${k}`, inRoot(() => build(slug, rates, { shipping, shipsWith, offers }, { quiet: true })), bom, offers, rates, shipping, shipsWith, n);
+  }
+  const c = carrierCatalog(1, 10, 6, 9);
+  checkFabs("carriers", inRoot(() => build(c.slug, c.rates, { shipping: c.shipping, shipsWith: c.shipsWith, offers: c.offers }, { quiet: true })), c.bom, c.offers, c.rates,
+    c.shipping, c.shipsWith, n);
+  assert.deepEqual(n, [193, 318, 4, 90772, 167868]);
+});
+
+/** Past eight quoting shops, a catalog of three CNC parts whose shops' quotes differ in what the quote's words say of
+ * them: an estimate or not, the day read, its page, how long it holds, its VAT, dollars or euros, and more pieces than
+ * the order needs; and two bought lines, one sold by two of those shops. */
+function wordedCatalog(k: number) {
+  let seed = 7919 * (k + 1);
+  const rnd = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const pick = <T,>(xs: T[]) => xs[Math.floor(rnd() * xs.length)], cents = (x: number) => Math.round(x * 100) / 100;
+  const S = Array.from({ length: 9 + Math.floor(rnd() * 3) }, (_, s) => `S${s}`), parts = ["L0", "L1", "L2"];
+  const offers: Record<string, Offer[]> = {};
+  for (const id of parts) offers[id] = S.filter(() => rnd() < 0.8).map((s) => {
+    const eur = rnd() < 0.3, t = cents(8 + rnd() * 10), qty = pick([1, 1, 5, 10]);
+    return { supplier: s, sku: `${s}-${id}${rnd() < 0.3 ? " rev B" : ""}`, url: pick(["https://example.com/q", `https://${s.toLowerCase()}.example.com/quotes/${id}`]),
+      priceBreaks: [{ qty, shopTotal: t, unitUsd: t / qty }], stock: "unknown", leadDays: pick([5, 9, 14]), source: rnd() < 0.25 ? "estimate" : "snapshot",
+      capturedAt: pick(["2026-11-25", "2026-11-30"]), shopQuote: { part: `fab/${id}.stl`, sha256: "a5707be7fcb55fdd63eac5350d24f23281fdeaa395ea42ee9587ca5b1876b078",
+        spec: { material: "aluminium 6061-T6" }, currency: eur ? "EUR" : "USD", ...(eur ? { usdPerEur: pick([1.08, 1.1]) } : {}),
+        vat: pick(["excluded", "included", "not stated"]), expires: pick(["2026-12-16", "not stated"]) } } as unknown as Offer;
+  });
+  offers.b0 = ["A", S[0], S[1]].map((s) => sold(s, "b0", cents(rnd() * 3)));
+  offers.b1 = ["B", S[2]].map((s) => sold(s, "b1", cents(rnd() * 3)));
+  const shipping: Record<string, number> = Object.fromEntries([...S, "A", "B"].map((s) => [s, cents(3 + rnd() * 12)]));
+  return { parts, offers, shipping };
+}
+
+/** `ex` with each made line's options in full, as explorer.json was written before 2026-12-01. */
+const inFull = (ex: Explorer): Explorer => ({ ...ex, lines: ex.lines.map((x) => (x.fabs ? { ...x, fabs: x.fabs.map((_, j) => fabOfTs(x, j)!) as ExplorerLine["fabs"] } : x)) });
+
+test("a made line's options whose words differ in more than their shop and price (an estimate, the days a quote holds, its VAT, a quote in euros, more pieces than the order needs) read back as the quote words them", () => {
+  // Each shop's quotes differ from the others' in what the quote's words say of them, so an option's words have other
+  // words than the first's, more or fewer, which explorer.json keeps as changes at their places.
+  const n = [0, 0, 0, 0, 0];
+  for (let k = 0; k < 30; k++) {
+    const { parts, offers, shipping } = wordedCatalog(k);
+    const t = quotedParts(`worded-${k}`, parts, ["b0", "b1"], offers, shipping, {});
+    const bom = JSON.parse(readFileSync(join(root, "products", `worded-${k}`, "bom.json"), "utf8")) as Bom;
+    checkFabs(`catalog ${k}`, t.ex, bom, offers, { ...loadRates(), shopQuotes: offers }, shipping, {}, n);
+  }
+  // 300 options of 87 made lines, 116 KB in full and 81 KB as kept, none past the first in full.
+  assert.deepEqual(n, [87, 213, 0, 80635, 115608]);
+});
+
+test("explorer.json, as sprue view writes it (two spaces a level) and as the page holds it, is no larger with made lines' options kept as differences than in full", () => {
+  // Measured only as the page holds it (with no spaces), an option kept as differences was larger in the file, each
+  // place, count and word of its changes on a line of its own: these catalogs' files came to 446 KB, where in full
+  // they take 367 KB.
+  for (let k = 0; k < 30; k++) {
+    const { parts, offers, shipping } = wordedCatalog(k);
+    const { ex } = quotedParts(`sized-${k}`, parts, ["b0", "b1"], offers, shipping, {});
+    const full = inFull(ex);
+    assert.ok(JSON.stringify(ex, null, 2).length <= JSON.stringify(full, null, 2).length, `catalog ${k}: ${JSON.stringify(ex, null, 2).length} > ${JSON.stringify(full, null, 2).length}`);
+    assert.ok(JSON.stringify(ex).length <= JSON.stringify(full).length, `catalog ${k}`);
+  }
+});
+
+test("a made option with no lead time reads back from explorer.json with none, not the first option's", () => {
+  // A shop's quote with no lead days (offers given to build() as they are, as the tests give them: catalog.json
+  // requires them) came back from the file with the first option's; and where the first had none either, with a lead
+  // time of undefined, where the file in full has none.
+  let seen = 0, neither = 0;
+  for (let k = 0; k < 30; k++) {
+    const { parts, offers, shipping } = wordedCatalog(k);
+    for (const id of parts) for (const o of offers[id]) if (o.supplier === "S1" || o.supplier === "S2") delete (o as Partial<Offer>).leadDays;
+    const { ex } = quotedParts(`nolead-${k}`, parts, ["b0", "b1"], offers, shipping, {});
+    const disk = JSON.parse(JSON.stringify(ex)) as Explorer, old = JSON.parse(JSON.stringify(inFull(ex))) as Explorer;
+    for (const [i, l] of disk.lines.entries()) for (const j of (l.fabs ?? []).keys()) {
+      assert.deepEqual([fabOfTs(l, j), fabOf(l, j)], [old.lines[i].fabs![j], old.lines[i].fabs![j]], `catalog ${k}, ${l.id} option ${j}`);
+      if (j > 0 && ["S1", "S2"].includes(fabOfTs(l, j)!.supplier)) {
+        seen++;
+        if (!Object.hasOwn(l.fabs![0], "leadDays")) neither++;
+      }
+    }
+  }
+  assert.ok(seen > 0 && neither > 0, `${seen} ${neither}`);
+});
+
+test("a made option kept as differences is read back once against its first, again against another, and an option that is no object does not stop the page", () => {
+  const first = { supplier: "A", sku: "A-1", orderQty: 1, orderUsd: 10, leadDays: 9, mode: "snapshot", basis: "A's quote A-1 for $10.00" };
+  const d = { supplier: "B", sku: "B-1", orderUsd: 12, words: ["0 1 B's", "2 1 B-1", "4 1 $12.00"] };
+  for (const read of [fabOfTs, fabOf]) {
+    const l = { fabs: [first, d] } as never, made = read(l, 1);
+    assert.deepEqual(made, { supplier: "B", sku: "B-1", orderQty: 1, orderUsd: 12, leadDays: 9, mode: "snapshot", basis: "B's quote B-1 for $12.00" });
+    assert.equal(read(l, 1), made);
+    assert.equal(read({ fabs: [{ ...first, leadDays: 4 }, d] } as never, 1)?.leadDays, 4);
+    // A WeakMap keeps only objects: a number there threw, and with it every pick on the page.
+    for (const bad of [7, "B", true]) assert.doesNotThrow(() => read({ fabs: [first, bad] } as never, 1));
+  }
+});
+
+test("an explorer.json with each made line's options in full, as it was written before 2026-12-01, prices each pick and words each made line as one that keeps them as differences", () => {
+  // And an option kept in full among those kept as differences reads as it is, one whose first is quoted and it is
+  // not (null) reads as not quoted, and changes that put in and leave out words read back in their places.
+  const first = { supplier: "A", sku: "A-1", orderQty: 1, orderUsd: 10, leadDays: 9, mode: "snapshot", basis: "A's quote A-1 for fab/x.stl: $10.00 for 1, VAT excluded", quoted: true };
+  const whole = { supplier: "C", sku: "C-1", orderQty: 1, orderUsd: 11, leadDays: 9, mode: "snapshot", basis: "C's own words" };
+  const l = { fabs: [first, { supplier: "B", sku: "B-1", orderQty: 5, orderUsd: 12, mode: "estimate", quoted: null,
+    words: ["0 3 estimate, not a firm quote: B's quote B-1", "5 3 $12.00 for 5, more than the 1 this order needs,", "9 1"] },
+  whole] } as unknown as ExplorerLine;
+  const want = [first, { supplier: "B", sku: "B-1", orderQty: 5, orderUsd: 12, leadDays: 9, mode: "estimate",
+    basis: "estimate, not a firm quote: B's quote B-1 for fab/x.stl: $12.00 for 5, more than the 1 this order needs, VAT" }, whole];
+  assert.deepEqual([0, 1, 2].map((j) => fabOfTs(l, j)), want);
+  assert.deepEqual([0, 1, 2].map((j) => fabOf(l, j)), want);
+  let picks = 0;
+  for (let k = 0; k < 20; k++) {
+    const { slug, shipping, shipsWith, rates, offers } = randomCatalog(26, k, true);
+    const ex = inRoot(() => build(slug, rates, { shipping, shipsWith, offers }, { quiet: true }));
+    const old = inFull(ex);
+    const bare = (e: { lines: { fabs?: unknown }[] }) => ({ ...e, lines: e.lines.map(({ fabs: _, ...x }) => x) });
+    ex.ways?.forEach((_, w) => {
+      assert.deepEqual(bare(withWayTs(old, w)), bare(withWayTs(ex, w)), `catalog ${k}, order ${w}`);
+      assert.deepEqual(bare(withWay(old, w)), bare(withWay(ex, w)), `catalog ${k}, order ${w}`);
+    });
+    for (const [i, x] of ex.lines.entries()) for (const j of x.made ? [] : x.options.keys()) {
+      const pins = new Map([[i, j]]);
+      assert.deepEqual([requoteTs(old, pins), requote(old, pins)], [requoteTs(ex, pins), requote(ex, pins)], `catalog ${k}, pick ${x.id} ${j}`);
+      picks++;
+    }
+  }
+  assert.equal(picks, 93);
+});
+
 test("with no order of the made lines the quote's own, explorer.json keeps the first's shipping in full and the others' as what differs, and the page puts them back as explore.ts does", () => {
   // A quotes.json older than catalog.json: it makes a line at a sku no shop quotes now, so no order kept is the
   // quote's (no quoteWay), and the others differ from the first.
@@ -1823,7 +1990,7 @@ test("with no order of the made lines the quote's own, explorer.json keeps the f
     const sells = new Set(ex.lines.flatMap((l) => l.options.map((o) => o.supplier)));
     ex.ways!.forEach((w, k) => {
       nulls += Object.values(w.shipping).filter((x) => x === null).length;
-      const here = new Set([...sells, ...ex.lines.flatMap((l, i) => (w.at[i] >= 0 ? [l.fabs![w.at[i]].supplier] : []))]);
+      const here = new Set([...sells, ...ex.lines.flatMap((l, i) => (w.at[i] >= 0 ? [fabOfTs(l, w.at[i])!.supplier] : []))]);
       assert.deepEqual(Object.keys(wayShipping(ex, k)).filter((s) => !here.has(s)), [], `catalog ${n}, order ${k}`);
       assert.deepEqual(withWay(ex, k).shipping, withWayTs(ex, k).shipping, `catalog ${n}, order ${k}`);
     });
@@ -2183,7 +2350,7 @@ test("a made line at a shop named as a property every object has gets no words o
     const q = priced({ ...bom, lines: lines.map((l) => (l.id === "b0" ? { ...l, pin: { supplier: "A", sku: "A-b0" } } : l)) });
     // The order `sprue pick` makes: the one of ex.ways with its made lines' shops.
     const made = ["L0", "L1", "L2", "P1"].map((id) => q.lines.find((l) => l.lineId === id)?.supplier);
-    const k = ex.ways?.findIndex((w) => w.at.every((j, i) => j < 0 || ex.lines[i].fabs?.[j]?.supplier === made[i])) ?? -1;
+    const k = ex.ways?.findIndex((w) => w.at.every((j, i) => j < 0 || fabOfTs(ex.lines[i], j)?.supplier === made[i])) ?? -1;
     const choice = ex.lines.map((l) => (l.id === "b0" ? l.options.findIndex((o) => o.supplier === "A") : l.chosen));
     assert.ok(k >= 0 && k !== ex.quoteWay, `${shop}: an order other than the quote's`);
     for (const on of [withWay, withWayTs])

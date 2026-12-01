@@ -2,6 +2,33 @@
 
 Newest entry first. Each run adds one entry; Tobias can reply inline.
 
+## 2026-12-01 (made options kept as what differs from the first)
+**Shipped:** the next part of PLAN's made-part quotes item. explorer.json now keeps each made line's options past
+the first as only what differs from the first: the figures that differ, and its words as a few changes of the first's
+words. explore.ts and the page read them back with `fabOf()`, each option once. On the 500 random catalogs past eight
+quoting shops in the tests, the options take 0.74 MB in the page where they took 1.27 MB, and 0.95 MB in the file
+where they took 1.47 (explorer.json 3.31 MB from 3.83, and 5.24 from 5.76). On forty catalogs of forty quoting shops
+they take 0.77 MB from 1.84 in the page and 1.05 from 2.11 in the file. An option stays in full where its differences
+would be longer in either, so no explorer.json of the 790 catalogs measured is larger, and each reads back exactly as
+before. An
+explorer.json written before today, with every option in full, still prices each pick and words each made line as it
+did. Keeping each line's first option smaller stays on PLAN.
+**Review:** three rounds, each finding checked by a refuter. Round one found that the file as `sprue view` writes it
+(two spaces a level) could grow: on thirty catalogs whose quotes' words differ more, 446 KB where in full it took 367
+KB, now 345 KB. It also found that an option with no lead time read back with the first option's. Both are fixed with
+tests. Round two found the page's picks about 30% slower, since each option's words were rebuilt on every look; each
+is now read back once, as fast as in full. It also found a figure that neither option has read back as a key set to
+undefined, and comments that left out options kept in full. All fixed. Round three found that a hand-edited file
+with a number among a line's options made every pick on the page throw; fixed, with a test.
+**Preview:** https://anatomy-2-git-claude-2026-12-01-smaller-fabs-b0tes-projects.vercel.app
+**PR:** #64, stacked on #63
+**Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product
+passes, seeded faults 11 of 11 caught with 0 false alarms, the board VERIFIED. Ponder not yet, unchanged ($5,371.43).
+Full suite 728 of 728 with KiCad and Chromium.
+**Needs Tobias:** nothing to unblock. Merge #32 to #63, then this one, when you are happy with them. Next on PLAN:
+looking past 600,000 looks where few orders are left, a JLC3DP shipping figure read at its checkout, and the search for
+a line riding in one pass.
+
 ## 2026-11-30 (the made-line search looks twice as far)
 **Shipped:** the first remaining part of PLAN's made-part quotes item. The search for the orders of the made lines a
 pick could make the cheapest now looks twice as far, 600,000 looks where it stopped at 300,000, in less time than
