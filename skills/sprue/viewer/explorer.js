@@ -23,11 +23,14 @@
  *   capturedAt: string }} ExplorerOption
  * @typedef {{ supplier: string, sku: string, orderQty: number, orderUsd: number, leadDays: number, mode: string,
  *   basis: string, quoted?: boolean }} ExplorerMade
+ * @typedef {ExplorerMade | { supplier?: string, sku?: string, orderQty?: number, orderUsd?: number, leadDays?: number,
+ *   mode?: string, quoted?: true | null, words?: [number, number, ...string[]][] }} ExplorerFab
+ *   (a made line's option past its first: in full, or what differs from the first, as fabOf() reads it)
  * @typedef {{ id: string, name: string, shortName?: string, role: string, process: string, qtyPerUnit: number,
  *   needQty?: number, spares?: number, qtyPerBatch?: number,
  *   spec: Record<string, string | number | undefined>, mpn?: string, notes?: string, file?: string,
  *   pin?: { supplier: string, sku?: string }, options: ExplorerOption[], chosen: number, offerOrder?: number[], made?: ExplorerMade,
- *   fabs?: ExplorerMade[], shipsFree?: boolean, sourceNote?: string }} ExplorerLine
+ *   fabs?: [ExplorerMade, ...ExplorerFab[]], shipsFree?: boolean, sourceNote?: string }} ExplorerLine
  * @typedef {{ at: number[], moves: number, needsRider?: string, riders?: string[], shipping: Record<string, number | null>,
  *   shipsWith?: Record<string, string>, ridesIfSells?: Record<string, string>, when?: string[] }} ExplorerWay
  *   (ways: each order of the made lines the quote weighs, as `sprue pick` quotes the whole order again; at: each line's
@@ -242,6 +245,28 @@ function wayShipping(ex, k) {
   return out;
 }
 
+/** A made option's figures past its words, which explorer.json keeps only where they differ from the first's. */
+const FAB_FIGURES = /** @type {const} */ (["supplier", "sku", "orderQty", "orderUsd", "leadDays", "mode"]);
+
+/**
+ * Option `j` of made line `l` in full, as fabOf() in explore.ts: its fabs' first as it is, and any other as
+ * explorer.json keeps it (one with its `basis`) or the first's figures and words with its own over them.
+ * @param {ExplorerLine} l @param {number} j @returns {ExplorerMade | undefined}
+ */
+export function fabOf(l, j) {
+  const fabs = l.fabs, f = fabs?.[j];
+  if (!fabs || !f || j === 0 || Object.hasOwn(f, "basis")) return /** @type {ExplorerMade | undefined} */ (f);
+  const first = fabs[0], d = /** @type {Exclude<ExplorerFab, ExplorerMade>} */ (f);
+  // The changes are in the order of their places, so each made from the last keeps the places of those before it.
+  const words = first.basis.split(" ");
+  for (const [at, cut, ...put] of [...(d.words ?? [])].reverse()) words.splice(at, cut, ...put);
+  /** @type {Record<string, unknown>} */
+  const fig = {};
+  for (const k of FAB_FIGURES) fig[k] = Object.hasOwn(d, k) ? d[k] : first[k];
+  const quoted = Object.hasOwn(d, "quoted") ? d.quoted === true : !!first.quoted;
+  return /** @type {ExplorerMade} */ ({ ...fig, basis: words.join(" "), ...(quoted ? { quoted: true } : {}) });
+}
+
 /**
  * The explorer as the quote would have it with order `k` of ex.ways (withWay() in explore.ts): its made lines, their
  * shops' shipping and the shops riding in a fab's parcel, each made line with the quote's words for it in that order
@@ -257,7 +282,7 @@ export function withWay(ex, k, choice) {
   const { ways, quoteWay, ...rest } = ex;
   const w = ways?.[k];
   if (!w || (k === quoteWay && !choice)) return rest;
-  const at = ex.lines.map((l, i) => (w.at[i] >= 0 ? l.fabs?.[w.at[i]] : undefined));
+  const at = ex.lines.map((l, i) => (w.at[i] >= 0 ? fabOf(l, w.at[i]) : undefined));
   // Each made line's words as quote() writes them for this order (madeWords()): the order's shops as it lists its
   // lines, the bought ones (at their offers in `choice`) then the made ones, riding as quote() labels them there (a
   // shop of ridesIfSells only where a bought line is bought from it).
@@ -345,7 +370,7 @@ function requoteEach(ex, pins) {
   const figure = (x) => typeof x === "number" && x >= 0 && Number.isFinite(x);
   // Each order's figures are the quote's own's or its own (null: none, wayShipping()).
   const floored = ways.every((w) => Object.values(w.shipping).every((x) => x === null || figure(x)))
-    && ex.lines.every((l) => l.options.every((o) => figure(o.orderUsd)) && (l.fabs ?? []).every((f) => figure(f.orderUsd)));
+    && ex.lines.every((l) => l.options.every((o) => figure(o.orderUsd)) && (l.fabs ?? []).every((_, j) => figure(fabOf(l, j)?.orderUsd)));
   const low = bought.reduce((t, i) => t + Math.min(...offered(i).map((o) => o.orderUsd)), 0);
   // The bought lines' shops: each order's search weighs only their shipping (none for one a made line pays) and, where
   // it needs a line riding, its riders, so orders alike in those choose alike.
