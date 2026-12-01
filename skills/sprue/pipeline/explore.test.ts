@@ -1929,6 +1929,19 @@ test("a made option with no lead time reads back from explorer.json with none, n
   assert.ok(seen > 0 && neither > 0, `${seen} ${neither}`);
 });
 
+test("a made option kept as differences is read back once against its first, again against another, and an option that is no object does not stop the page", () => {
+  const first = { supplier: "A", sku: "A-1", orderQty: 1, orderUsd: 10, leadDays: 9, mode: "snapshot", basis: "A's quote A-1 for $10.00" };
+  const d = { supplier: "B", sku: "B-1", orderUsd: 12, words: ["0 1 B's", "2 1 B-1", "4 1 $12.00"] };
+  for (const read of [fabOfTs, fabOf]) {
+    const l = { fabs: [first, d] } as never, made = read(l, 1);
+    assert.deepEqual(made, { supplier: "B", sku: "B-1", orderQty: 1, orderUsd: 12, leadDays: 9, mode: "snapshot", basis: "B's quote B-1 for $12.00" });
+    assert.equal(read(l, 1), made);
+    assert.equal(read({ fabs: [{ ...first, leadDays: 4 }, d] } as never, 1)?.leadDays, 4);
+    // A WeakMap keeps only objects: a number there threw, and with it every pick on the page.
+    for (const bad of [7, "B", true]) assert.doesNotThrow(() => read({ fabs: [first, bad] } as never, 1));
+  }
+});
+
 test("an explorer.json with each made line's options in full, as it was written before 2026-12-01, prices each pick and words each made line as one that keeps them as differences", () => {
   // And an option kept in full among those kept as differences reads as it is, one whose first is quoted and it is
   // not (null) reads as not quoted, and changes that put in and leave out words read back in their places.

@@ -265,7 +265,8 @@ export function fabOf(l, j) {
   const fabs = l.fabs, f = fabs?.[j];
   if (!fabs || !f || j === 0 || Object.hasOwn(f, "basis")) return /** @type {ExplorerMade | undefined} */ (f);
   const first = fabs[0], d = /** @type {Exclude<ExplorerFab, ExplorerMade>} */ (f);
-  const known = readBack.get(d);
+  // A file edited by hand may hold no object there, which a WeakMap cannot keep.
+  const kept = typeof d === "object", known = kept ? readBack.get(d) : undefined;
   if (known?.first === first) return known.made;
   // The changes are in the order of their places, so each made from the last keeps the places of those before it.
   const words = first.basis.split(" ");
@@ -282,7 +283,7 @@ export function fabOf(l, j) {
   }
   made.basis = words.join(" ");
   if (Object.hasOwn(d, "quoted") ? d.quoted === true : first.quoted) made.quoted = true;
-  readBack.set(d, { first, made: /** @type {ExplorerMade} */ (made) });
+  if (kept) readBack.set(d, { first, made: /** @type {ExplorerMade} */ (made) });
   return /** @type {ExplorerMade} */ (made);
 }
 
