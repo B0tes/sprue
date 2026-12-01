@@ -245,18 +245,28 @@ function wayShipping(ex, k) {
   return out;
 }
 
-/** A made option's figures past its words, which explorer.json keeps only where they differ from the first's. */
+/** A made option's figures past its words, which explorer.json keeps, of an option kept as differences, only where they
+ * differ from the first's. */
 const FAB_FIGURES = /** @type {const} */ (["supplier", "sku", "orderQty", "orderUsd", "leadDays", "mode"]);
 
 /**
+ * Options kept as differences, each read back (fabOf()) with the first it was read against.
+ * @type {WeakMap<object, { first: ExplorerMade, made: ExplorerMade }>}
+ */
+const readBack = new WeakMap();
+
+/**
  * Option `j` of made line `l` in full, as fabOf() in explore.ts: its fabs' first as it is, and any other as
- * explorer.json keeps it (one with its `basis`) or the first's figures and words with its own over them.
+ * explorer.json keeps it (one with its `basis`) or the first's figures and words with its own over them, a figure
+ * neither has left out. Each is read back once, as withWay() and a pick's requote ask for the same options again.
  * @param {ExplorerLine} l @param {number} j @returns {ExplorerMade | undefined}
  */
 export function fabOf(l, j) {
   const fabs = l.fabs, f = fabs?.[j];
   if (!fabs || !f || j === 0 || Object.hasOwn(f, "basis")) return /** @type {ExplorerMade | undefined} */ (f);
   const first = fabs[0], d = /** @type {Exclude<ExplorerFab, ExplorerMade>} */ (f);
+  const known = readBack.get(d);
+  if (known?.first === first) return known.made;
   // The changes are in the order of their places, so each made from the last keeps the places of those before it.
   const words = first.basis.split(" ");
   // Each change is its place, how many words go and the words that come, each after a space.
@@ -265,10 +275,15 @@ export function fabOf(l, j) {
     words.splice(+at, +cut, ...put);
   }
   /** @type {Record<string, unknown>} */
-  const fig = {};
-  for (const k of FAB_FIGURES) fig[k] = Object.hasOwn(d, k) ? d[k] : first[k];
-  const quoted = Object.hasOwn(d, "quoted") ? d.quoted === true : !!first.quoted;
-  return /** @type {ExplorerMade} */ ({ ...fig, basis: words.join(" "), ...(quoted ? { quoted: true } : {}) });
+  const made = {};
+  for (const k of FAB_FIGURES) {
+    const v = Object.hasOwn(d, k) ? d[k] : first[k];
+    if (v !== undefined) made[k] = v;
+  }
+  made.basis = words.join(" ");
+  if (Object.hasOwn(d, "quoted") ? d.quoted === true : first.quoted) made.quoted = true;
+  readBack.set(d, { first, made: /** @type {ExplorerMade} */ (made) });
+  return /** @type {ExplorerMade} */ (made);
 }
 
 /**

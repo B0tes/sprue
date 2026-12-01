@@ -1810,7 +1810,7 @@ test("past eight quoting shops, each of madeWays()' limits stops it short and sa
 /** Checks each made line's options in `ex` as explorer.json keeps them (each past the first as what differs from it):
  * explore.ts and the page read each back, from the explorer and from its JSON, as madeWays() has it, the first first and
  * the others in its order; and counts the lines, the options past the first, those kept in full, and the bytes of the
- * options as kept and in full. */
+ * options as kept and in full (UTF-8, as the file holds them). */
 function checkFabs(said: string, ex: Explorer, bom: Bom, offers: Record<string, Offer[]>, rates: ReturnType<typeof loadRates>, shipping: Record<string, number>,
   shipsWith: Record<string, string>, n: number[]) {
   const m = madeWays(bom, source(bom, offers), rates, shipping, undefined, { shipsWith });
@@ -1830,8 +1830,8 @@ function checkFabs(said: string, ex: Explorer, bom: Bom, offers: Record<string, 
     n[0]++;
     n[1] += l.fabs.length - 1;
     n[2] += l.fabs.slice(1).filter((f) => Object.hasOwn(f, "basis")).length;
-    n[3] += JSON.stringify(l.fabs).length;
-    n[4] += JSON.stringify(l.fabs.map((_, j) => fabOfTs(l, j))).length;
+    n[3] += Buffer.byteLength(JSON.stringify(l.fabs));
+    n[4] += Buffer.byteLength(JSON.stringify(l.fabs.map((_, j) => fabOfTs(l, j))));
   });
 }
 
@@ -1891,8 +1891,8 @@ test("a made line's options whose words differ in more than their shop and price
     const bom = JSON.parse(readFileSync(join(root, "products", `worded-${k}`, "bom.json"), "utf8")) as Bom;
     checkFabs(`catalog ${k}`, t.ex, bom, offers, { ...loadRates(), shopQuotes: offers }, shipping, {}, n);
   }
-  // 300 options of 87 made lines, 115 KB in full and 80 KB as kept, none past the first in full.
-  assert.deepEqual(n, [87, 213, 0, 80491, 115464]);
+  // 300 options of 87 made lines, 116 KB in full and 81 KB as kept, none past the first in full.
+  assert.deepEqual(n, [87, 213, 0, 80635, 115608]);
 });
 
 test("explorer.json, as sprue view writes it (two spaces a level) and as the page holds it, is no larger with made lines' options kept as differences than in full", () => {
@@ -1910,20 +1910,23 @@ test("explorer.json, as sprue view writes it (two spaces a level) and as the pag
 
 test("a made option with no lead time reads back from explorer.json with none, not the first option's", () => {
   // A shop's quote with no lead days (offers given to build() as they are, as the tests give them: catalog.json
-  // requires them) came back from the file with the first option's.
-  let seen = 0;
+  // requires them) came back from the file with the first option's; and where the first had none either, with a lead
+  // time of undefined, where the file in full has none.
+  let seen = 0, neither = 0;
   for (let k = 0; k < 30; k++) {
     const { parts, offers, shipping } = wordedCatalog(k);
-    for (const id of parts) for (const o of offers[id]) if (o.supplier === "S1") delete (o as Partial<Offer>).leadDays;
+    for (const id of parts) for (const o of offers[id]) if (o.supplier === "S1" || o.supplier === "S2") delete (o as Partial<Offer>).leadDays;
     const { ex } = quotedParts(`nolead-${k}`, parts, ["b0", "b1"], offers, shipping, {});
-    const disk = JSON.parse(JSON.stringify(ex)) as Explorer;
-    for (const l of disk.lines) for (const j of (l.fabs ?? []).keys()) {
-      if (fabOfTs(l, j)!.supplier !== "S1") continue;
-      seen++;
-      assert.deepEqual([fabOfTs(l, j)!.leadDays, fabOf(l, j)!.leadDays], [undefined, undefined], `catalog ${k}, ${l.id} option ${j}`);
+    const disk = JSON.parse(JSON.stringify(ex)) as Explorer, old = JSON.parse(JSON.stringify(inFull(ex))) as Explorer;
+    for (const [i, l] of disk.lines.entries()) for (const j of (l.fabs ?? []).keys()) {
+      assert.deepEqual([fabOfTs(l, j), fabOf(l, j)], [old.lines[i].fabs![j], old.lines[i].fabs![j]], `catalog ${k}, ${l.id} option ${j}`);
+      if (j > 0 && ["S1", "S2"].includes(fabOfTs(l, j)!.supplier)) {
+        seen++;
+        if (!Object.hasOwn(l.fabs![0], "leadDays")) neither++;
+      }
     }
   }
-  assert.ok(seen > 0);
+  assert.ok(seen > 0 && neither > 0, `${seen} ${neither}`);
 });
 
 test("an explorer.json with each made line's options in full, as it was written before 2026-12-01, prices each pick and words each made line as one that keeps them as differences", () => {

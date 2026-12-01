@@ -67,7 +67,7 @@ export type ExplorerLine = {
    * the shop quoted, not a minimum. */
   made?: ExplorerMade;
   /** Made lines, where a pick can move one (Explorer.ways): each option the quote weighs for the line, which a way's
-   * `at` points into, the first in full and each other as what differs from it (fabOf()). */
+   * `at` points into, the first in full and each other in full or as what differs from it (ExplorerFab, fabOf()). */
   fabs?: [ExplorerMade, ...ExplorerFab[]];
   /** Made lines whose price already includes shipping (PCBs), or that ship nowhere (printed at home). */
   shipsFree?: boolean;
@@ -76,10 +76,10 @@ export type ExplorerLine = {
 export type ExplorerMade = { supplier: string; sku: string; orderQty: number; orderUsd: number; leadDays: number; mode: string; basis: string; quoted?: boolean };
 
 /** A made line's option past its first, as explorer.json keeps it: in full (with its `basis`), or only the figures that
- * differ from the first's, `quoted` null where the first's is quoted and it is not, and its words as the first's with
- * some changed (`words`, none where they are the first's: each change one string, its place, how many of the first's
- * words go and the words that come, each after a space, the places counted in the first's words split at each space,
- * in order). */
+ * differ from the first's, `quoted` true where only it is quoted and null where only the first is, and its words as
+ * the first's with some changed (`words`, none where they are the first's: each change one string, its place, how many
+ * of the first's words go and the words that come, each after a space, the places counted in the first's words split
+ * at each space, in order). */
 export type ExplorerFab = ExplorerMade | (Partial<Omit<ExplorerMade, "basis" | "quoted">> & { quoted?: true | null; words?: string[] });
 
 const FAB_FIGURES = ["supplier", "sku", "orderQty", "orderUsd", "leadDays", "mode"] as const;
@@ -124,22 +124,33 @@ function written(x: unknown): number {
   return t.length + 8 * (t.split("\n").length - 1);
 }
 
+/** Options kept as differences, each read back (fabOf()) with the first it was read against. */
+const readBack = new WeakMap<object, { first: ExplorerMade; made: ExplorerMade }>();
+
 /** Option `j` of made line `l` in full: its fabs' first as it is, and any other as explorer.json keeps it (one with its
- * `basis`) or the first's figures and words with its own over them (lessFirst()). */
+ * `basis`) or the first's figures and words with its own over them (lessFirst()), a figure neither has left out. Each
+ * is read back once, as withWay() and a pick's requote ask for the same options again and again. */
 export function fabOf(l: ExplorerLine, j: number): ExplorerMade | undefined {
   const fabs = l.fabs, f = fabs?.[j];
   if (!fabs || !f || j === 0 || Object.hasOwn(f, "basis")) return f as ExplorerMade | undefined;
   const first = fabs[0], d = f as Exclude<ExplorerFab, ExplorerMade>;
+  const known = readBack.get(d);
+  if (known?.first === first) return known.made;
   // The changes are in the order of their places, so each made from the last keeps the places of those before it.
   const words = first.basis.split(" ");
   for (const e of [...(d.words ?? [])].reverse()) {
     const [at, cut, ...put] = e.split(" ");
     words.splice(+at, +cut, ...put);
   }
-  const own = <K extends (typeof FAB_FIGURES)[number]>(k: K) => (Object.hasOwn(d, k) ? d[k] : first[k]) as ExplorerMade[K];
-  const quoted = Object.hasOwn(d, "quoted") ? d.quoted === true : !!first.quoted;
-  return { supplier: own("supplier"), sku: own("sku"), orderQty: own("orderQty"), orderUsd: own("orderUsd"), leadDays: own("leadDays"),
-    mode: own("mode"), basis: words.join(" "), ...(quoted ? { quoted: true } : {}) };
+  const made: Record<string, unknown> = {};
+  for (const k of FAB_FIGURES) {
+    const v = Object.hasOwn(d, k) ? d[k] : first[k];
+    if (v !== undefined) made[k] = v;
+  }
+  made.basis = words.join(" ");
+  if (Object.hasOwn(d, "quoted") ? d.quoted === true : first.quoted) made.quoted = true;
+  readBack.set(d, { first, made: made as ExplorerMade });
+  return made as ExplorerMade;
 }
 
 /** An order of the made lines the quote weighs (quote.ts madeWays()), with what it changes about the bought lines'
