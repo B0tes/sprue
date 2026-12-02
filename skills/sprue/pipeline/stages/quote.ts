@@ -299,21 +299,22 @@ const QUOTE_SHOPS = 8;
 /** How far madeWays() looks, past QUOTE_SHOPS quoting shops, for the orders a pick could make the cheapest (quote()'s
  * second search): it stops after `ways` more orders it could not rule out, `sets` sets of quoting shops laid, `most`
  * looks at a branch or an order, or past `looks` looks at the first with no order kept in the last `pace`, whichever
- * comes first, and says so (`cut`, explorer.json `waysCut`), not knowing whether any was left. Where each carrier is cheap and the shop riding with it ships dear on its own and
- * sells a line another shop sells too, nearly every set of carriers, of no more of them than there are parts, is the
- * cheapest order for some pick: with sixteen quoting shops quoting as many parts as there are carriers, twelve of them
- * took a quarter of a minute and 4 MB of explorer.json, and fourteen three and a half minutes and 20 MB, where the cap
- * leaves under a second and under half a megabyte (each order adds where its made lines are and its shops' shipping,
- * 2 to 4 KB with forty quoting shops). With many quoting shops, the orders can come far apart: of forty catalogs of
- * forty shops quoting 24 parts at random prices (those above, seeds 1 to 40), one lists its 30 more orders over 1.6
- * million looks, as many as 162,000 apart, and 600,000 looks in all stopped it after 15 in eight seconds; it lists all
- * 30 in eight and a half (measured on 2026-12-02, where the whole search took 22 on 2026-12-01). Where the orders come
- * further apart, or none comes, it stops at 600,000 looks as before: of six catalogs as those but of eighty quoting
- * shops, four whose first order past the quote's own comes at 640,000 to 1.1 million looks, or none in 2.5 million, and
- * of six of sixty, two whose orders come up to 350,000 and 440,000 looks apart. A look takes 4 to 7 microseconds with
- * 24 parts and 10 to 40 with 96, so `most` stops it within ten to twenty seconds with 24 parts and about a minute with
- * 96. The page then prices a pick with the orders found, which can come to more than `sprue pick` finds, never more
- * than with only those the quote weighs unpinned. Tests lower them. */
+ * comes first, and says so (`cut`, explorer.json `waysCut`), not knowing whether any was left. Where each carrier is
+ * cheap and the shop riding with it ships dear on its own and sells a line another shop sells too, nearly every set of
+ * carriers, of no more of them than there are parts, is the cheapest order for some pick: with sixteen quoting shops
+ * quoting as many parts as there are carriers, twelve of them took a quarter of a minute and 4 MB of explorer.json, and
+ * fourteen three and a half minutes and 20 MB, where the cap leaves under a second and under half a megabyte (each
+ * order adds where its made lines are and its shops' shipping, 2 to 4 KB with forty quoting shops). With many quoting
+ * shops, the orders can come far apart: of forty catalogs of forty shops quoting 24 parts at random prices (those
+ * above, seeds 1 to 40), one lists its 30 more orders over 1.6 million looks, as many as 162,000 apart, where a limit
+ * of 600,000 looks in all stops it after 15, in under four seconds (eight on 2026-12-01); it lists all 30 in eight and
+ * a half to nine and a half (measured on 2026-12-02, where the whole search took 22 on 2026-12-01). Where no order
+ * comes for 250,000 looks, it stops there, and no sooner than 600,000: of six catalogs as those but of eighty quoting
+ * shops, four at 600,000 with none past the quote's own (the first comes at 640,000 to 1.1 million looks, or none in
+ * 2.5 million), and of six of sixty, two whose orders come up to 350,000 and 440,000 looks apart, at 600,000 with those
+ * found before. A look takes 4 to 7 microseconds with 24 parts and 10 to 40 with 96, so `most` stops it within ten to
+ * twenty seconds with 24 parts and about a minute with 96. The page then prices a pick with the orders found, which can
+ * come to more than `sprue pick` finds, never more than with only those the quote weighs unpinned. Tests lower them. */
 export const madeSearch = { ways: 256, sets: 1024, looks: 600_000, pace: 250_000, most: 2_400_000 };
 
 /** Whether quote() leaves out a try whose floor is above the total of an order it keeps: tests set `floors` to false to
@@ -973,21 +974,22 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
     };
     // Best first: the branch with the lowest bound (the first made of those that tie) is taken up next, each shop in
     // the set or out of it, and each set reached is visited, until every branch left is bound above `most`.
-    type Branch = { at: number; n: number; d: number; chosen: number[]; mins: Float64Array; firsts: Int32Array; low?: Float64Array; since: number };
+    type Branch = { at: number; n: number; d: number; chosen: number[]; low?: Float64Array; since: number };
     const heap: Branch[] = [];
     const less = (x: Branch, y: Branch) => x.at < y.at || (x.at === y.at && x.n < y.n);
     let made = 0;
-    // A branch with one more shop: its `mins` and kept()'s `firsts`, copied where the branch is made.
-    const more = new Float64Array(P), moreFirsts = new Int32Array(P);
-    const push = (chosen: number[], d: number, mins: Float64Array, firsts: Int32Array) => {
-      const at = bound(chosen, d, mins);
+    // The branch taken up: each part's cheapest quote from its shops (bound()'s `mins`) and kept()'s `firsts`, made from
+    // its shops in the order they were chosen, as each branch was made (kept with each branch, they took two and a half
+    // times the memory of a search of 700,000 branches); and those of the branch with one more shop.
+    const mins = new Float64Array(P), firsts = new Int32Array(P), more = new Float64Array(P), moreFirsts = new Int32Array(P);
+    const push = (chosen: number[], d: number, minsOf: Float64Array) => {
+      const at = bound(chosen, d, minsOf);
       if (left) {
         over?.look();
         return;
       }
       if (over ? over.look() || (at > safe && at > over.clear(at, weighed)) : at > most()) return;
-      const b: Branch = { at, n: made++, d, chosen, mins: mins === more ? more.slice() : mins, firsts: firsts === moreFirsts ? moreFirsts.slice() : firsts,
-        low: over ? weighed.slice() : undefined, since: over ? over.found() : 0 };
+      const b: Branch = { at, n: made++, d, chosen, low: over ? weighed.slice() : undefined, since: over ? over.found() : 0 };
       let i = heap.length;
       heap.push(b);
       for (; i > 0; ) {
@@ -1015,11 +1017,11 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
       }
       return top;
     };
-    push([], 0, new Float64Array(P).fill(Infinity), new Int32Array(P).fill(-1));
+    push([], 0, mins.fill(Infinity));
     while (heap.length) {
       // A branch made is clear of every O found before it (at the same bound and low): only those found since can leave
       // it.
-      const { at, d, chosen, mins, firsts, low: lows, since } = pop();
+      const { at, d, chosen, low: lows, since } = pop();
       if (over ? over.look() || at > over.clear(at, lows!, since) : at > most()) {
         if (over) continue;
         break;
@@ -1028,13 +1030,22 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
         if (chosen.length) visit(new Set(chosen.map((k) => quoteShops[k])));
         continue;
       }
+      mins.fill(Infinity);
+      firsts.fill(-1);
+      for (const c of chosen) {
+        const placed = place[c];
+        for (let j = 0; j < P; j++) {
+          if (byPart[j * K + c] < mins[j]) mins[j] = byPart[j * K + c];
+          if (firsts[j] < 0 || placed[j] < place[firsts[j]][j]) firsts[j] = c;
+        }
+      }
       const k = order[d], withK = [...chosen, k];
       for (let j = 0; j < P; j++) moreFirsts[j] = firsts[j] < 0 || place[k][j] < place[firsts[j]][j] ? k : firsts[j];
       if (kept(withK, moreFirsts)) {
         for (let j = 0; j < P; j++) more[j] = byPart[j * K + k] < mins[j] ? byPart[j * K + k] : mins[j];
-        push(withK, d + 1, more, moreFirsts);
+        push(withK, d + 1, more);
       }
-      push(chosen, d + 1, mins, firsts);
+      push(chosen, d + 1, mins);
     }
   };
   const floors = candidates.map((t) => (floored ? floor(t.made) : -Infinity));
