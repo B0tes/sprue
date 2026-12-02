@@ -772,8 +772,10 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
    * its ways (every carrier, and that shop, given a part at once: moveTo() with `exact`) cost no more than that way.
    * With `over`, the bound is of a way's fixedOf() alone (its made lines and their shipping, nothing bought), with the
    * least each shop selling a bought line could be weighed at by a way of the branch, and a branch is left
-   * where `over` says so of those, not by `most`. */
-  const bounded = (most: () => number, visit: (allowed: Set<string>) => void, over?: (at: number, low: Float64Array) => boolean) => {
+   * where `over` says so of those (bound above its clear(), with a look() counted for each branch made and each taken
+   * up), not by `most`. */
+  const bounded = (most: () => number, visit: (allowed: Set<string>) => void,
+    over?: { look: () => boolean; clear: (at: number, low: Float64Array, since?: number) => number; found: () => number }) => {
     const rideTo = new Map(Object.entries(notes.shipsWith ?? {}).filter(([s, f]) => s !== f));
     const printed = new Map<string, number>();
     const fromRates = (s: string) => {
@@ -781,45 +783,60 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
       return printed.get(s)!;
     };
     // For each try above, its made lines not priced from quotes (and the bought lines at their cheapest): their price,
-    // their shops and the shops they pay.
+    // their shops and the shops they pay. And each shop rest() charges or weighs, as the try has it (`shop`): its place
+    // among quoteShops and that of the fab it rides with (-1 for none), whether that fab makes a line of the try,
+    // whether the try pays it, and its own figure; those of the shops the try pays, of each quoting shop and of each
+    // shop selling a bought line.
+    const quoteIndex = new Map(quoteShops.map((s, k) => [s, k]));
+    type Shop = { s: string; q: number; fq: number; rides: boolean; paid: boolean; figure: number | undefined };
     const seen = new Set<string>();
     const per = plain.flatMap((t) => {
       const nq = t.made.filter((_, i) => !quotedAt[i].length);
       const key = t.made.map((q, i) => (quotedAt[i].length ? -1 : fabs[i].indexOf(q))).join(",");
       if (seen.has(key)) return [];
       seen.add(key);
-      return [{ usd: nq.reduce((x, q) => x + q.orderUsd, cheapest.reduce((x, y) => x + y, 0)), own: nq.reduce((x, q) => x + q.orderUsd, 0),
-        by: new Set(nq.map((q) => q.supplier)), paid: new Set(nq.filter((q) => !boards.has(q.lineId)).map((q) => q.supplier)) }];
-    });
-    // The least, over those tries, of an order's total but for the quoted parts' prices, as low as any set within
-    // `may` could make it, the shops of `inSet` paid: each shop riding where its fab may be in the order and paid where
-    // it may be. And of the bought lines no shop alone sells, lines no two of which share a seller (taken greedily,
-    // the most first): each buys from a shop of its own, so each adds at least the least, over its sellers, of the
-    // offer's price above the line's cheapest and the seller's shipping. With `over`, the made lines and their shops'
-    // shipping alone, and in `weighed` the least each shop selling a bought line is weighed at.
-    const weighed = new Float64Array(sellerShops.length);
-    const rest = (may: Set<string>, inSet: string[]) => {
-      let least = Infinity;
-      if (over) weighed.fill(Infinity);
-      for (const t of per) {
-        // The shipping as rideAlong() makes it with the shops of the try and of `may`.
-        const own = (s: string) => {
+      const by = new Set(nq.map((q) => q.supplier)), paid = new Set(nq.filter((q) => !boards.has(q.lineId)).map((q) => q.supplier));
+      const shops = new Map<string, Shop>();
+      const shop = (s: string) => {
+        let x = shops.get(s);
+        if (!x) {
           const f = rideTo.get(s);
-          return f !== undefined && (t.by.has(f) || may.has(f)) ? 0 : (figures[s] as number | undefined);
-        };
-        const charge = (s: string) => own(s) ?? (may.has(s) ? 0 : fromRates(s));
-        const weigh = (s: string) => (t.paid.has(s) || may.has(s) ? 0 : charge(s));
+          x = { s, q: quoteIndex.get(s) ?? -1, fq: f === undefined ? -1 : quoteIndex.get(f) ?? -1, rides: f !== undefined && by.has(f),
+            paid: paid.has(s), figure: figures[s] as number | undefined };
+          shops.set(s, x);
+        }
+        return x;
+      };
+      return [{ usd: nq.reduce((x, q) => x + q.orderUsd, cheapest.reduce((x, y) => x + y, 0)), own: nq.reduce((x, q) => x + q.orderUsd, 0), by, paid,
+        shop, paying: [...paid].map(shop), quoting: quoteShops.map(shop), selling: sellerShops.map(shop) }];
+    });
+    // The least, over those tries, of an order's total but for the quoted parts' prices, as low as any set within `may`
+    // (1 for each quoting shop that may be in it) could make it, the shops `chosen` paid: each shop riding where its fab
+    // may be in the order and paid where it may be. And of the bought lines no shop alone sells, lines no two of which
+    // share a seller (taken greedily, the most first): each buys from a shop of its own, so each adds at least the
+    // least, over its sellers, of the offer's price above the line's cheapest and the seller's shipping. With `over`,
+    // the made lines and their shops' shipping alone, and in `fresh` the least each shop selling a bought line is
+    // weighed at (`weighed` once bound() has a bound from it; as it was where bound() has none).
+    let weighed = new Float64Array(sellerShops.length), fresh = new Float64Array(sellerShops.length);
+    const may = new Uint8Array(quoteShops.length);
+    // The shipping as rideAlong() makes it with the shops of the try and of `may`.
+    const charge = (x: Shop) => (x.rides || (x.fq >= 0 && may[x.fq] === 1) ? 0 : x.figure) ?? (x.q >= 0 && may[x.q] === 1 ? 0 : fromRates(x.s));
+    const weigh = (x: Shop) => (x.paid || (x.q >= 0 && may[x.q] === 1) ? 0 : charge(x));
+    const rest = (chosen: number[]) => {
+      let least = Infinity;
+      if (over) fresh.fill(Infinity);
+      for (const t of per) {
         let sum = over ? t.own : t.usd;
-        for (const s of t.paid) sum += charge(s);
-        for (const s of inSet) if (!t.paid.has(s)) sum += charge(s);
+        for (const x of t.paying) sum += charge(x);
+        for (const k of chosen) if (!t.quoting[k].paid) sum += charge(t.quoting[k]);
         if (over) {
-          sellerShops.forEach((s, k) => { weighed[k] = Math.min(weighed[k], weigh(s)); });
+          for (let k = 0; k < fresh.length; k++) fresh[k] = Math.min(fresh[k], weigh(t.selling[k]));
           if (sum < least) least = sum;
           continue;
         }
-        for (const s of soleSellers) sum += weigh(s);
+        for (const s of soleSellers) sum += weigh(t.shop(s));
         const taken = new Set<string>();
-        for (const [w, l] of free.map((l) => [offered[l].reduce((m, x) => Math.min(m, round(x.orderUsd) + weigh(x.o.supplier)), Infinity) - cheapest[l], l] as const).sort((x, y) => y[0] - x[0]))
+        for (const [w, l] of free.map((l) => [offered[l].reduce((m, x) => Math.min(m, round(x.orderUsd) + weigh(t.shop(x.o.supplier))), Infinity) - cheapest[l], l] as const).sort((x, y) => y[0] - x[0]))
           if (offered[l].every((x) => !taken.has(x.o.supplier))) { sum += w; for (const x of offered[l]) taken.add(x.o.supplier); }
         if (sum < least) least = sum;
       }
@@ -839,11 +856,18 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
     const order = quoteShops.map((_, k) => k).sort((a, b) => Number(carrier[b]) - Number(carrier[a]) || place[b].filter((x) => x === 0).length - place[a].filter((x) => x === 0).length || ship[a] - ship[b] || a - b);
     // Whether a set is kept: each shop of it the first of the set for some part (its place among the part's quotes the
     // lowest), but carriers, and of the shops riding with a fab and carrying none, one at most (a way with two such
-    // shops first for no part costs no less with one of them, its parts moved to their first shops).
-    const kept = (chosen: number[]) => {
-      const first = parts.map((_, j) => chosen.reduce((f, k) => (f < 0 || place[k][j] < place[f][j] ? k : f), -1));
-      const idle = chosen.filter((k) => !first.includes(k));
-      return idle.every((k) => carrier[k] || rider[k]) && idle.filter((k) => !carrier[k]).length <= 1;
+    // shops first for no part costs no less with one of them, its parts moved to their first shops). `firsts`: each
+    // part's first shop of the set (the first chosen of those that tie, -1 for none).
+    const first = new Uint8Array(quoteShops.length);
+    const kept = (chosen: number[], firsts: Int32Array) => {
+      for (const k of chosen) first[k] = 0;
+      for (const f of firsts) if (f >= 0) first[f] = 1;
+      let idle = 0;
+      for (const k of chosen) {
+        if (first[k] || carrier[k]) continue;
+        if (!rider[k] || ++idle > 1) return false;
+      }
+      return true;
     };
     // A bound on the quoted parts and the shipping of the shops not yet decided, the more of two: each part's cheapest
     // quote from a shop that may be in the set, plus the least extra of giving each shop in the set a part of its own;
@@ -856,28 +880,57 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
     // Each part's quotes, a shop to a place (usd[k][j] at j * K + k), for the loops over the shops for a part.
     const byPart = new Float64Array(P * K);
     for (let k = 0; k < K; k++) for (let j = 0; j < P; j++) byPart[j * K + k] = usd[k][j];
-    const may: number[] = [];
-    const bound = (chosen: number[], d: number) => {
-      may.length = 0;
-      for (const k of chosen) may.push(k);
-      for (let i = d; i < order.length; i++) may.push(order[i]);
+    // Each part's cheapest quote from the shops from the i-th in `order` on, at i * P + j (the least of a branch's `may`
+    // with its cheapest from the shops `chosen`, which bound() gets as `mins`); and each part's quoting shops, cheapest
+    // first (those quoting it alike by place among quoteShops), which the dual ascent goes through up to the next quote.
+    const after = new Float64Array((K + 1) * P).fill(Infinity);
+    for (let i = K - 1; i >= 0; i--) for (let j = 0; j < P; j++) {
+      const x = byPart[j * K + order[i]], y = after[(i + 1) * P + j];
+      after[i * P + j] = x <= y ? x : y;
+    }
+    const byPrice = Array.from({ length: P }, (_, j) => Int32Array.from(quoteShops.map((_, k) => k)
+      .sort((a, b) => (byPart[j * K + a] < byPart[j * K + b] ? -1 : byPart[j * K + a] > byPart[j * K + b] ? 1 : a - b))));
+    // Whether a branch is left at `at` (by `over`, with no look counted, its `low` in `fresh`, and what it found clear
+    // kept in `safe` for the branch's bound), and whether bound() last found its branch left so.
+    let safe = -Infinity, left = false;
+    const gone = (at: number) => (over ? at > (safe = over.clear(at, fresh)) : at > most());
+    const bound = (chosen: number[], d: number, mins: Float64Array) => {
+      left = false;
+      safe = -Infinity;
+      for (let i = 0; i < K; i++) may[order[i]] = i < d ? 0 : 1;
+      for (const k of chosen) may[k] = 1;
       for (const k of chosen) lift[k] = 0;
       for (let i = d; i < order.length; i++) lift[order[i]] = ship[order[i]];
       for (let j = 0; j < P; j++) {
-        let m = Infinity;
-        const at = j * K;
-        for (const k of may) if (byPart[at + k] < m) m = byPart[at + k];
+        const m = after[d * P + j] < mins[j] ? after[d * P + j] : mins[j];
         if (m === Infinity) return Infinity;
         v[j] = low[j] = m;
       }
+      if (chosen.length > P) return Infinity;
+      // The rest and each part at its cheapest are no more than the bound, in floating point too (each figure of the
+      // dual ascent starts at the part's cheapest and rises, and assign()'s sum adds those cheapest, in the same order,
+      // to what is no less than 0), and a branch left at a bound is left at any higher one: so a branch left at them is
+      // left without the two.
+      const fixed = rest(chosen);
+      let sum = 0;
+      for (let j = 0; j < P; j++) sum += low[j];
+      if (gone(fixed + sum)) {
+        const w = weighed;
+        weighed = fresh;
+        fresh = w;
+        left = true;
+        return fixed + sum;
+      }
       let alt = -Infinity;
       if (chosen.length) {
-        if (chosen.length > P) return Infinity;
         for (let r = 0; r < chosen.length; r++) {
           const row = usd[chosen[r]];
           for (let j = 0; j < P; j++) cost[r * P + j] = row[j] - low[j];
         }
-        if (!assignFlat(cost, chosen.length, P, col)) return Infinity;
+        if (!assignFlat(cost, chosen.length, P, col)) {
+          safe = -Infinity;
+          return Infinity;
+        }
         alt = 0;
         for (let r = 0; r < chosen.length; r++) alt += cost[r * P + col[r]];
         for (let j = 0; j < P; j++) alt += low[j];
@@ -885,63 +938,84 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
       for (let pass = 0, rose = true; rose && pass < 4; pass++) {
         rose = false;
         for (let j = 0; j < P; j++) {
-          let next = Infinity, room = Infinity;
-          const at = j * K, top = v[j] + 1e-12;
-          for (const k of may) {
+          // The shops that may be in the set, cheapest first: those quoting the part at its figure or less (the first
+          // `i`), and the next quote.
+          let next = Infinity, room = Infinity, i = 0;
+          const at = j * K, top = v[j] + 1e-12, shops = byPrice[j];
+          for (; i < K; i++) {
+            const k = shops[i];
+            if (may[k] === 0) continue;
             const x = byPart[at + k];
-            if (x <= top) room = Math.min(room, lift[k]);
-            else if (x < next) next = x;
+            if (x > top) {
+              next = x;
+              break;
+            }
+            room = Math.min(room, lift[k]);
           }
           const by = Math.min(next - v[j], room);
           if (!(by > 1e-12) || by === Infinity) continue;
-          for (const k of may) if (byPart[at + k] <= top) lift[k] -= by;
+          for (let h = 0; h < i; h++) if (may[shops[h]] === 1) lift[shops[h]] -= by;
           v[j] += by;
           rose = true;
         }
       }
-      let sum = 0;
+      sum = 0;
       for (let j = 0; j < parts.length; j++) sum += v[j];
-      sum = Math.max(sum, alt);
-      const names = chosen.map((k) => quoteShops[k]);
-      return rest(new Set(may.map((k) => quoteShops[k])), names) + sum;
+      const w = weighed;
+      weighed = fresh;
+      fresh = w;
+      return fixed + Math.max(sum, alt);
     };
     // Best first: the branch with the lowest bound (the first made of those that tie) is taken up next, each shop in
     // the set or out of it, and each set reached is visited, until every branch left is bound above `most`.
-    type Branch = { at: number; n: number; d: number; chosen: number[]; low?: Float64Array };
+    type Branch = { at: number; n: number; d: number; chosen: number[]; mins: Float64Array; firsts: Int32Array; low?: Float64Array; since: number };
     const heap: Branch[] = [];
     const less = (x: Branch, y: Branch) => x.at < y.at || (x.at === y.at && x.n < y.n);
     let made = 0;
-    const push = (chosen: number[], d: number) => {
-      const at = bound(chosen, d);
-      if (over ? over(at, weighed) : at > most()) return;
-      heap.push({ at, n: made++, d, chosen, ...(over ? { low: weighed.slice() } : {}) });
-      for (let i = heap.length - 1; i > 0; ) {
+    // A branch with one more shop: its `mins` and kept()'s `firsts`, copied where the branch is made.
+    const more = new Float64Array(P), moreFirsts = new Int32Array(P);
+    const push = (chosen: number[], d: number, mins: Float64Array, firsts: Int32Array) => {
+      const at = bound(chosen, d, mins);
+      if (left) {
+        over?.look();
+        return;
+      }
+      if (over ? over.look() || (at > safe && at > over.clear(at, weighed)) : at > most()) return;
+      const b: Branch = { at, n: made++, d, chosen, mins: mins === more ? more.slice() : mins, firsts: firsts === moreFirsts ? moreFirsts.slice() : firsts,
+        low: over ? weighed.slice() : undefined, since: over ? over.found() : 0 };
+      let i = heap.length;
+      heap.push(b);
+      for (; i > 0; ) {
         const up = (i - 1) >> 1;
-        if (!less(heap[i], heap[up])) break;
-        [heap[i], heap[up]] = [heap[up], heap[i]];
+        if (!less(b, heap[up])) break;
+        heap[i] = heap[up];
         i = up;
       }
+      heap[i] = b;
     };
     const pop = () => {
       const top = heap[0], last = heap.pop()!;
       if (heap.length) {
-        heap[0] = last;
-        for (let i = 0; ; ) {
+        let i = 0;
+        for (;;) {
           const l = 2 * i + 1, r = l + 1;
           let m = i;
-          if (l < heap.length && less(heap[l], heap[m])) m = l;
-          if (r < heap.length && less(heap[r], heap[m])) m = r;
+          if (l < heap.length && less(heap[l], last)) m = l;
+          if (r < heap.length && less(heap[r], m === i ? last : heap[m])) m = r;
           if (m === i) break;
-          [heap[i], heap[m]] = [heap[m], heap[i]];
+          heap[i] = heap[m];
           i = m;
         }
+        heap[i] = last;
       }
       return top;
     };
-    push([], 0);
+    push([], 0, new Float64Array(P).fill(Infinity), new Int32Array(P).fill(-1));
     while (heap.length) {
-      const { at, d, chosen, low: lows } = pop();
-      if (over ? over(at, lows!) : at > most()) {
+      // A branch made is clear of every O found before it (at the same bound and low): only those found since can leave
+      // it.
+      const { at, d, chosen, mins, firsts, low: lows, since } = pop();
+      if (over ? over.look() || at > over.clear(at, lows!, since) : at > most()) {
         if (over) continue;
         break;
       }
@@ -949,9 +1023,13 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
         if (chosen.length) visit(new Set(chosen.map((k) => quoteShops[k])));
         continue;
       }
-      const k = order[d];
-      if (kept([...chosen, k])) push([...chosen, k], d + 1);
-      push(chosen, d + 1);
+      const k = order[d], withK = [...chosen, k];
+      for (let j = 0; j < P; j++) moreFirsts[j] = firsts[j] < 0 || place[k][j] < place[firsts[j]][j] ? k : firsts[j];
+      if (kept(withK, moreFirsts)) {
+        for (let j = 0; j < P; j++) more[j] = byPart[j * K + k] < mins[j] ? byPart[j * K + k] : mins[j];
+        push(withK, d + 1, more, moreFirsts);
+      }
+      push(chosen, d + 1, mins, firsts);
     }
   };
   const floors = candidates.map((t) => (floored ? floor(t.made) : -Infinity));
@@ -1016,37 +1094,50 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
     const sellersOf = offered.map((o) => [...new Set(o.map((x) => sellerShops.indexOf(x.o.supplier)))].filter((k) => !soleSellers.has(sellerShops[k])))
       .filter((ks) => ks.length);
     // Each O as over() weighs it: its usd with the shipping of the shops selling a line alone (`u`), and its weigh.
-    const front: { u: number; weigh: Float64Array }[] = [];
+    const front: { u: number; weigh: Float64Array; n: number }[] = [];
     const beat = (f: ReturnType<typeof fixedOf>) => ({ u: sole.reduce((t, k) => t + f.weigh[k], f.usd), weigh: f.weigh });
     const slack = 0.011 + 0.01 * boughtOpts.filter((o) => o.some((x) => Math.abs(round(x.orderUsd) - x.orderUsd) > 1e-9)).length;
     const gap = new Float64Array(sellerShops.length);
     // Past twenty shops selling the bought lines (as choose() counts them), each shop O weighs counts in full.
     const many = new Set(offered.flat().map((x) => x.o.supplier)).size > 20;
     let sets = 0, kept = 0, looks = 0;
-    const over = (at: number, low: Float64Array) => {
-      if (sets >= madeSearch.sets || kept >= madeSearch.ways || ++looks > madeSearch.looks) return (collecting!.cut = true);
-      let soleLow = 0;
+    // A look, counted: true (the search cut) once madeSearch stops it. And for a branch bound at `at` whose ways weigh
+    // each shop selling a bought line at `low` or more, a figure the Os found so far (from the `since`-th on) leave its
+    // bound clear up to: below `at` where one of them beats every way of it, as over() has it, else no less than `at`
+    // and no more than a bound one of them would beat it at (none beats it at `limit` or less).
+    const look = () => (sets >= madeSearch.sets || kept >= madeSearch.ways || ++looks > madeSearch.looks ? (collecting!.cut = true) : false);
+    const clear = (at: number, low: Float64Array, since = 0) => {
+      let soleLow = 0, upTo = Infinity;
       for (const k of sole) soleLow += low[k];
-      return front.some((o) => {
+      for (let i = front.length - 1; i >= 0 && front[i].n >= since; i--) {
+        const o = front[i];
         const limit = o.u + slack + 1e-9 * o.u - soleLow;
-        if (!(at > limit)) return false;
+        if (!(at > limit)) {
+          if (limit < upTo) upTo = limit;
+          continue;
+        }
         let any = 0;
         for (const k of others) any += (gap[k] = many ? o.weigh[k] : Math.max(0, o.weigh[k] - low[k]));
-        if (at > limit + any) return true;
+        if (at > limit + any) return limit + any;
         let each = 0;
         for (const ks of sellersOf) {
           let m = 0;
           for (const k of ks) if (gap[k] > m) m = gap[k];
           each += m;
         }
-        return at > limit + each;
-      });
+        if (at > limit + each) return limit + each;
+        if (limit + any < upTo) upTo = limit + any;
+        if (limit + each < upTo) upTo = limit + each;
+      }
+      return upTo;
     };
+    const over = (at: number, low: Float64Array) => look() || at > clear(at, low);
+    let found = 0;
     const add = (o: { u: number; weigh: Float64Array }) => {
       const under = (f: { u: number; weigh: Float64Array }, g: { u: number; weigh: Float64Array }) => f.u <= g.u && others.every((k) => f.weigh[k] <= g.weigh[k]);
       if (front.some((f) => under(f, o))) return;
       for (let i = front.length - 1; i >= 0; i--) if (under(o, front[i])) front.splice(i, 1);
-      front.push(o);
+      front.push({ ...o, n: found++ });
     };
     const wayOf = (t: (typeof tries)[number]) => JSON.stringify([keyOf(t.made), t.fab ?? null, t.when ?? null]), listed = new Set(candidates.map(wayOf));
     for (const t of candidates) if (t.fab === undefined && !t.when) add(beat(fixedOf(t.made)));
@@ -1062,7 +1153,7 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
         kept++;
       }
       sets++;
-    }, over);
+    }, { look, clear, found: () => found });
   }
   if (collecting) {
     collecting.lines = fabLines.map((l) => l.id);
