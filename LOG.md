@@ -2,6 +2,31 @@
 
 Newest entry first. Each run adds one entry; Tobias can reply inline.
 
+## 2026-12-02 (the made-line search looks on while orders keep coming)
+**Shipped:** the first remaining part of PLAN's made-part quotes item. The search for the orders of the made lines a
+pick could make the cheapest no longer stops at 600,000 looks while it keeps finding orders: it stops once none comes
+for 250,000 looks, and at 2.4 million in all. Each look also takes about half as long, by the same arithmetic: a branch
+is first bounded by its shipping and each part's cheapest quote, and dropped there where that already rules it out,
+and a branch taken up is checked only against the orders found since it was made. Of forty catalogs of forty quoting
+shops, the one that stopped after 15 of its 30 more orders now lists all 30 in eight and a half to nine and a half
+seconds, where 15 took eight and all 30 would have taken twenty-two. Where the orders come further apart, or none
+comes, it stops at 600,000 as before (two of six catalogs of sixty quoting shops, four of six of eighty). The quote
+itself is faster too: one catalog of eighty quoting shops takes forty seconds where it took 77.
+**Review:** a fuzz of the old search against the new on 2,201 random catalogs under eight limits each, and a trace of
+10.5 million search steps on 1,001 of them, found no difference. It found two comment sentences that were wrong (an
+old timing shown as current, and where the search stops) and that keeping each branch's part figures took two and a
+half times the memory on an eighty-shop search (1.24 GB against 0.51). The figures are now made again when a branch is
+taken up, back to 0.51 GB with the same results on all 74 measured catalogs and 1,101 fuzzed ones, and the comments
+are fixed.
+**Preview:** https://anatomy-2-git-claude-2026-12-02-made-sear-fea942-b0tes-projects.vercel.app
+**PR:** #65, stacked on #64
+**Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product
+passes, seeded faults 11 of 11 caught with 0 false alarms, the board VERIFIED. Ponder not yet, unchanged ($5,371.43).
+Full suite 728 of 728 with KiCad and Chromium.
+**Needs Tobias:** nothing to unblock. Merge #32 to #64, then this one, when you are happy with them. Next on PLAN: the
+quote's own search with eighty quoting shops (forty seconds on one catalog, with no limit), a JLC3DP shipping figure
+read at its checkout, and the search for a line riding in one pass.
+
 ## 2026-12-01 (made options kept as what differs from the first)
 **Shipped:** the next part of PLAN's made-part quotes item. explorer.json now keeps each made line's options past
 the first as only what differs from the first: the figures that differ, and its words as a few changes of the first's
