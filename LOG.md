@@ -18,11 +18,11 @@ old timing shown as current, and where the search stops) and that keeping each b
 half times the memory on an eighty-shop search (1.24 GB against 0.51). The figures are now made again when a branch is
 taken up, back to 0.51 GB with the same results on all 74 measured catalogs and 1,101 fuzzed ones, and the comments
 are fixed.
-**Preview:** PREVIEW
-**PR:** #PRNUM, stacked on #64
+**Preview:** https://anatomy-2-git-claude-2026-12-02-made-sear-fea942-b0tes-projects.vercel.app
+**PR:** #65, stacked on #64
 **Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product
 passes, seeded faults 11 of 11 caught with 0 false alarms, the board VERIFIED. Ponder not yet, unchanged ($5,371.43).
-Full suite SUITE with KiCad and Chromium.
+Full suite 728 of 728 with KiCad and Chromium.
 **Needs Tobias:** nothing to unblock. Merge #32 to #64, then this one, when you are happy with them. Next on PLAN: the
 quote's own search with eighty quoting shops (forty seconds on one catalog, with no limit), a JLC3DP shipping figure
 read at its checkout, and the search for a line riding in one pass.
