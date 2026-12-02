@@ -1769,13 +1769,18 @@ test("past eight quoting shops, each of madeWays()' limits stops it short and sa
   const was = { ...madeSearch };
   try {
     // With no limit it lists the 464 orders of the nine-carrier catalog; with ten more orders, five sets of quoting
-    // shops laid or two hundred looks, fewer, and says so.
+    // shops laid or two hundred looks in all, fewer, and says so. Past `looks` looks it looks on only while it kept an
+    // order within the last `pace`: past two hundred, with none, it stops there; with twenty, one order on; with fifty,
+    // to the end, or to three hundred looks in all. And where no order comes in the first sixty looks, it stops with
+    // none, the quote's own 21 orders alone, where in the first eighty one comes, and every other within eighty of it.
     const { bom, offers, rates, shipping, shipsWith } = carrierCatalog(1, 10, 6, 9);
-    assert.deepEqual([{ ways: Infinity, sets: Infinity, looks: Infinity }, { ways: 10 }, { sets: 5 }, { looks: 200 }].map((caps) => {
+    const all = { ways: Infinity, sets: Infinity, looks: Infinity, most: Infinity };
+    assert.deepEqual([all, { ways: 10 }, { sets: 5 }, { most: 200 }, { looks: 200, pace: 0 }, { looks: 200, pace: 20 },
+      { ...all, looks: 200, pace: 50 }, { ...all, looks: 200, pace: 50, most: 300 }, { looks: 0, pace: 60 }, { ...all, looks: 0, pace: 80 }].map((caps) => {
       Object.assign(madeSearch, was, caps);
       const m = madeWays(bom, source(bom, offers), rates, shipping, undefined, { shipsWith });
       return [m.cut ?? false, m.ways.length];
-    }), [[false, 464], [true, 31], [true, 23], [true, 28]]);
+    }), [[false, 464], [true, 31], [true, 23], [true, 28], [true, 28], [true, 29], [false, 464], [true, 33], [true, 21], [false, 464]]);
     // Where the page keeps one order of the made lines (each shop's quote for the one part is priced alike), explorer.json
     // has no ways but says the search stopped short.
     Object.assign(madeSearch, was, { ways: 0 });
@@ -1790,7 +1795,7 @@ test("past eight quoting shops, each of madeWays()' limits stops it short and sa
     const oneRates = { ...loadRates(), shopQuotes: oneOffers };
     const listed = () => JSON.stringify(madeWays(oneBom, source(oneBom, oneOffers), oneRates, oneShipping, undefined, { shipsWith: {} }).ways);
     const capped = listed();
-    Object.assign(madeSearch, was, { ways: Infinity, sets: Infinity, looks: Infinity });
+    Object.assign(madeSearch, was, all);
     assert.equal(listed(), capped);
     Object.assign(madeSearch, was, { ways: 0 });
     assert.match(waysCutNote(one.ex)!, /\. It weighs only the quote's, so a pick here may come to more than `\/sprue swap` quotes for it, never less\.$/);

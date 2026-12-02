@@ -288,28 +288,33 @@ export const quotingShops = (rates: FabRates) =>
  * cheapest at eleven or twelve of them, the carriers among them (as long as before); with 96 parts, about two thirds
  * of a second to two seconds, and four and a half (a half to one and a quarter, and four and a half, before). Of those
  * 24 catalogs, all but one cost less than before, by $2 to $36. madeWays(), which past eight also lays the orders a
- * pick could make the cheapest until madeSearch stops it, takes (measured on 2026-11-30, beside that of 2026-11-29 on
- * the same machine) a fifth of a second to four on the twelve with 24 parts where the prices are random (a quarter to
- * eight before), as long as before where they are cheapest at twelve shops (a half to one and a half), and three fifths
- * of a second to under two with 96 parts (four fifths to three and a half before); quote() itself a tenth of a second
- * to a half on the twelve at random (an eighth to nine tenths before), and about as long as before on the others. */
+ * pick could make the cheapest until madeSearch stops it, takes (measured on 2026-12-02, beside that of 2026-12-01 on
+ * the same machine) a seventh of a second to under two on the twelve with 24 parts where the prices are random (to
+ * three and a half before), a half to one and a quarter where they are cheapest at twelve shops (to one and a third),
+ * and two fifths of a second to under one with 96 parts (three fifths to one and a half before); quote() itself a
+ * tenth of a second to a quarter on the twelve at random (to two fifths before), and about as long as before on the
+ * others. */
 const QUOTE_SHOPS = 8;
 
 /** How far madeWays() looks, past QUOTE_SHOPS quoting shops, for the orders a pick could make the cheapest (quote()'s
- * second search): it stops after `ways` more orders it could not rule out, `sets` sets of quoting shops laid or
- * `looks` looks at a branch or an order, whichever comes first, and says so (`cut`, explorer.json `waysCut`), not
- * knowing whether any was left. Where each carrier is cheap and the shop riding with it ships dear on its own and
+ * second search): it stops after `ways` more orders it could not rule out, `sets` sets of quoting shops laid, `most`
+ * looks at a branch or an order, or past `looks` looks at the first with no order kept in the last `pace`, whichever
+ * comes first, and says so (`cut`, explorer.json `waysCut`), not knowing whether any was left. Where each carrier is cheap and the shop riding with it ships dear on its own and
  * sells a line another shop sells too, nearly every set of carriers, of no more of them than there are parts, is the
  * cheapest order for some pick: with sixteen quoting shops quoting as many parts as there are carriers, twelve of them
  * took a quarter of a minute and 4 MB of explorer.json, and fourteen three and a half minutes and 20 MB, where the cap
  * leaves under a second and under half a megabyte (each order adds where its made lines are and its shops' shipping,
- * 2 to 4 KB with forty quoting shops). With many quoting shops, the looks can run out after a few orders: of forty
- * catalogs of forty shops quoting 24 parts at random prices (those above, seeds 1 to 40), one stops there, after ten
- * seconds and 15 more orders of the 30 the whole search lists in 25 seconds (measured on 2026-11-30). With 300,000
- * looks, before bounded() was made twice as fast, two stopped there: one after 2 more orders of 3, the other after 8
- * of 30 and eleven seconds. The page then prices a pick with the orders found, which can come to more than `sprue pick`
- * finds, never more than with only those the quote weighs unpinned. Tests lower them. */
-export const madeSearch = { ways: 256, sets: 1024, looks: 600_000 };
+ * 2 to 4 KB with forty quoting shops). With many quoting shops, the orders can come far apart: of forty catalogs of
+ * forty shops quoting 24 parts at random prices (those above, seeds 1 to 40), one lists its 30 more orders over 1.6
+ * million looks, as many as 162,000 apart, and 600,000 looks in all stopped it after 15 in eight seconds; it lists all
+ * 30 in eight and a half (measured on 2026-12-02, where the whole search took 22 on 2026-12-01). Where the orders come
+ * further apart, or none comes, it stops at 600,000 looks as before: of six catalogs as those but of eighty quoting
+ * shops, four whose first order past the quote's own comes at 640,000 to 1.1 million looks, or none in 2.5 million, and
+ * of six of sixty, two whose orders come up to 350,000 and 440,000 looks apart. A look takes 4 to 7 microseconds with
+ * 24 parts and 10 to 40 with 96, so `most` stops it within ten to twenty seconds with 24 parts and about a minute with
+ * 96. The page then prices a pick with the orders found, which can come to more than `sprue pick` finds, never more
+ * than with only those the quote weighs unpinned. Tests lower them. */
+export const madeSearch = { ways: 256, sets: 1024, looks: 600_000, pace: 250_000, most: 2_400_000 };
 
 /** Whether quote() leaves out a try whose floor is above the total of an order it keeps: tests set `floors` to false to
  * price every try, and past QUOTE_SHOPS quoting shops to try every set of them, to check that the floors change no
@@ -1100,12 +1105,16 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
     const gap = new Float64Array(sellerShops.length);
     // Past twenty shops selling the bought lines (as choose() counts them), each shop O weighs counts in full.
     const many = new Set(offered.flat().map((x) => x.o.supplier)).size > 20;
-    let sets = 0, kept = 0, looks = 0;
-    // A look, counted: true (the search cut) once madeSearch stops it. And for a branch bound at `at` whose ways weigh
-    // each shop selling a bought line at `low` or more, a figure the Os found so far (from the `since`-th on) leave its
-    // bound clear up to: below `at` where one of them beats every way of it, as over() has it, else no less than `at`
-    // and no more than a bound one of them would beat it at (none beats it at `limit` or less).
-    const look = () => (sets >= madeSearch.sets || kept >= madeSearch.ways || ++looks > madeSearch.looks ? (collecting!.cut = true) : false);
+    // `lastKept`: the look at which the last order was kept (0 before any).
+    let sets = 0, kept = 0, looks = 0, lastKept = 0;
+    // A look, counted: true (the search cut) once madeSearch stops it, and from then on, so the search drains (sets,
+    // kept and looks only grow, and `lastKept` moves only with an order kept, which a look that is true keeps from
+    // happening). And for a branch bound at `at` whose ways weigh each shop selling a bought line at `low` or more, a
+    // figure the Os found so far (from the `since`-th on) leave its bound clear up to: below `at` where one of them beats
+    // every way of it, as over() has it, else no less than `at` and no more than a bound one of them would beat it at
+    // (none beats it at `limit` or less).
+    const look = () => (sets >= madeSearch.sets || kept >= madeSearch.ways || ++looks > madeSearch.most
+      || (looks > madeSearch.looks && looks - lastKept > madeSearch.pace) ? (collecting!.cut = true) : false);
     const clear = (at: number, low: Float64Array, since = 0) => {
       let soleLow = 0, upTo = Infinity;
       for (const k of sole) soleLow += low[k];
@@ -1151,6 +1160,7 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
         candidates.push(t);
         floors.push(floor(t.made));
         kept++;
+        lastKept = looks;
       }
       sets++;
     }, { look, clear, found: () => found });
