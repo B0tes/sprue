@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { catalogProblems } from "../catalog.ts";
 import { buildPlan } from "../stages/plan.ts";
-import { lapsedQuotes, quote, quoteSearch, rideAlong, whyUnpriced } from "../stages/quote.ts";
+import { lapsedQuotes, madeWays, quote, quoteSearch, rideAlong, whyUnpriced } from "../stages/quote.ts";
 import type { Bom, BomLine, Checks, Design, Offer, QuoteLine, Request, Sourcing } from "../types.ts";
 import { fabOptions, quotedFile, quotedPart, type FabRates } from "./fab.ts";
 
@@ -836,6 +836,12 @@ const everyTry = <T,>(f: () => T): T => {
   try { return f(); } finally { quoteSearch.floors = true; }
 };
 
+/** `f` run with the search past eight quoting shops stopping its quicker turn of the shops after `n` sets (0: at once). */
+const quickFor = <T,>(n: number, f: () => T): T => {
+  quoteSearch.quick = n;
+  try { return f(); } finally { quoteSearch.quick = Infinity; }
+};
+
 test("past eight quoting shops, every carrier of a set takes a part at once", () => {
   // Nine carriers each quote nine parts at $12, each carrying a shop that alone sells a screw ($1, and $10 of its own
   // shipping), and B quotes each at $10. A carrier taking a part costs $3 more with its own shipping and saves its
@@ -917,7 +923,10 @@ test("past eight quoting shops, the quote is the cheapest of every set: on rando
     const go = () => quote(b, { slug: "lid", unsourced: [], lines } as Sourcing, { ...rates, shopQuotes }, shipping, () => 1, { shipsWith });
     assert.equal(go().batchUsd, everyTry(go).batchUsd, `catalog ${n} (seed 71)`);
   }
-  // Then 180 more (those of nine to twelve shops) of the kinds above, a board, JLCMC and more sellers among them.
+  // Then 180 more (those of nine to twelve shops) of the kinds above, a board, JLCMC and more sellers among them. On
+  // these the search past eight takes the shops in its quicker turn (quick()) and visits the same sets as in its first,
+  // in the same order: the same quote and the same orders for madeWays() as with the first turn alone, or with the
+  // first after one or two sets of the quicker.
   let checked = 0;
   for (let n = 0; n < 180; n++) {
     seed = Math.imul(21, 1000003) ^ Math.imul(n + 1, 2654435761);
@@ -961,7 +970,14 @@ test("past eight quoting shops, the quote is the cheapest of every set: on rando
     const b: Bom = { slug: "lid", units: 1, lines: [...Object.keys(shopQuotes).map(part), ...prints, ...(board ? [board] : []), ...ids.map(buy)] };
     const lines = ids.map((id) => ({ lineId: id, offers: buys.filter(([, i]) => i === id).map(([s, , usd]) => sells(s, id, usd)) }));
     const go = () => quote(b, { slug: "lid", unsourced: [], lines } as Sourcing, { ...rates, shopQuotes }, shipping, () => 1, { shipsWith });
-    assert.equal(go().batchUsd, everyTry(go).batchUsd, `catalog ${n} (seed 21)`);
+    const q = go();
+    assert.equal(q.batchUsd, everyTry(go).batchUsd, `catalog ${n} (seed 21)`);
+    const made = () => madeWays(b, { slug: "lid", unsourced: [], lines } as Sourcing, { ...rates, shopQuotes }, shipping, () => 1, { shipsWith });
+    const m = JSON.stringify(made());
+    for (const k of [0, 1, 2]) {
+      assert.deepEqual(quickFor(k, go), q, `catalog ${n} (seed 21), the quicker turn stopped after ${k} sets`);
+      assert.equal(JSON.stringify(quickFor(k, made)), m, `catalog ${n} (seed 21), madeWays() with the quicker turn stopped after ${k} sets`);
+    }
     checked++;
   }
   assert.ok(checked > 120, `${checked} catalogs past eight`);
