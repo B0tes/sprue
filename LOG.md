@@ -2,6 +2,40 @@
 
 Newest entry first. Each run adds one entry; Tobias can reply inline.
 
+## 2026-12-03 (the quote's own search takes the shops in a quicker turn)
+**Shipped:** the next part of PLAN's made-part quotes item. Past eight quoting shops, the quote's own search for the
+cheapest set of shops now takes the shops in a better turn: by how many parts each is the cheapest for, then the
+second cheapest, and so on. Where no two bought lines that no shop alone sells share a seller, it still visits the same
+sets in the same order, each with the same total to beat. Where it cannot be sure of that, it starts again in the old
+turn. It also keeps what each try's bought lines add instead of working it out again. With eighty quoting shops
+quoting 24 parts, the quote takes a third of a second to six on thirty catalogs. Ten of those took half a second to
+three and a half minutes before. It also uses two fifths of the memory or less. madeWays() takes three to nine and a
+half seconds on eight of them, where it took six to 84. With sixty shops the quote takes at most seven tenths of a
+second, where it took up to two and two fifths. Forty is as fast as before, or faster.
+**Review:** four reviewers, with a verifier for each finding, upheld eight findings. None was a wrong quote; all were
+speed or test gaps, and all are fixed:
+- Where thousands of sets cost the same to the cent, sorting them into the old turn's order worked each set's
+  branches out again for every comparison. It took up to seven times as long as before (twenty seconds where it took
+  three). Each set's branches are now worked out once, so it takes up to twice as long.
+- Above about $20,000 the margin for floating point passed the search's own margin of $0.006, and the quicker turn gave
+  way at its first set. The margin is now at most a tenth of a cent, and the quicker turn runs only under
+  $100,000,000.
+- The tests never reached the places where the quicker turn gives way, the check that keeps it off where bought lines
+  share sellers, the margin, or the kept figures. A new test pins hand-made catalogs for each. In both tests, rest() now
+  checks each figure it keeps against one worked out afresh. Of seven planted faults, the tests catch four: dropping
+  the margin, ignoring a set left at it, taking the quicker turn where sellers are shared, and mixing up the tries'
+  kept figures. The other three changed no visit on any catalog tried.
+
+The 74 measured catalogs, and the tie-heavy ones, give the same quotes and orders as before the fixes.
+**Preview:** https://anatomy-2-git-claude-2026-12-03-quote-sea-31c29c-b0tes-projects.vercel.app
+**PR:** #66, stacked on #65
+**Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product
+passes, seeded faults 11 of 11 caught with 0 false alarms, the board VERIFIED. Ponder not yet, unchanged ($5,371.43).
+Full suite 729 of 729 with KiCad and Chromium.
+**Needs Tobias:** nothing to unblock. Merge #32 to #65, then this one, when you are happy with them. Next on PLAN: the
+same arithmetic in assignFlat() with a third of the work, a limit on the search counted in time rather than looks, a
+smaller first option for each made line in `fabs`, and a JLC3DP shipping figure read at its checkout.
+
 ## 2026-12-02 (the made-line search looks on while orders keep coming)
 **Shipped:** the first remaining part of PLAN's made-part quotes item. The search for the orders of the made lines a
 pick could make the cheapest no longer stops at 600,000 looks while it keeps finding orders: it stops once none comes
