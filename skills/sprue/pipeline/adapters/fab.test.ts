@@ -926,61 +926,139 @@ test("past eight quoting shops, the quote is the cheapest of every set: on rando
   // Then 180 more (those of nine to twelve shops) of the kinds above, a board, JLCMC and more sellers among them. On
   // these the search past eight takes the shops in its quicker turn (quick()) and visits the same sets as in its first,
   // in the same order: the same quote and the same orders for madeWays() as with the first turn alone, or with the
-  // first after one or two sets of the quicker.
+  // first after one or two sets of the quicker. And rest() keeps for each try only the figures it would work out.
   let checked = 0;
-  for (let n = 0; n < 180; n++) {
-    seed = Math.imul(21, 1000003) ^ Math.imul(n + 1, 2654435761);
-    const shuffle = <T,>(xs: T[]) => {
-      const a = [...xs];
-      for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
-      return a;
-    };
-    const ties = rnd() < 0.4;
-    let shops = Array.from({ length: rnd() < 0.15 ? 3 + Math.floor(rnd() * 6) : 9 + Math.floor(rnd() * 5) }, (_, k) => `S${k}`);
-    if (rnd() < 0.3) shops[0] = pick(["JLCCNC", "JLC3DP", "Craftcloud"]);
-    shops = [...new Set(shops)];
-    const nParts = 2 + Math.floor(rnd() * 4), order = shuffle(shops), shopQuotes: Record<string, Offer[]> = {};
-    for (let i = 0; i < nParts; i++) {
-      const own = order.filter((_, k) => k % nParts === i);
-      const by = shuffle([...own, ...shops.filter((s) => !own.includes(s) && rnd() < 0.15)]).slice(0, Math.max(1, Math.floor(Math.pow(400, 1 / nParts))));
-      shopQuotes[`L${i}`] = by.map((s) => at(s, `L${i}`, ties ? pick([10, 12, 15, 20]) : cents(5 + rnd() * 20)));
+  quoteSearch.checkKept = true;
+  try {
+    for (let n = 0; n < 180; n++) {
+      seed = Math.imul(21, 1000003) ^ Math.imul(n + 1, 2654435761);
+      const shuffle = <T,>(xs: T[]) => {
+        const a = [...xs];
+        for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+        return a;
+      };
+      const ties = rnd() < 0.4;
+      let shops = Array.from({ length: rnd() < 0.15 ? 3 + Math.floor(rnd() * 6) : 9 + Math.floor(rnd() * 5) }, (_, k) => `S${k}`);
+      if (rnd() < 0.3) shops[0] = pick(["JLCCNC", "JLC3DP", "Craftcloud"]);
+      shops = [...new Set(shops)];
+      const nParts = 2 + Math.floor(rnd() * 4), order = shuffle(shops), shopQuotes: Record<string, Offer[]> = {};
+      for (let i = 0; i < nParts; i++) {
+        const own = order.filter((_, k) => k % nParts === i);
+        const by = shuffle([...own, ...shops.filter((s) => !own.includes(s) && rnd() < 0.15)]).slice(0, Math.max(1, Math.floor(Math.pow(400, 1 / nParts))));
+        shopQuotes[`L${i}`] = by.map((s) => at(s, `L${i}`, ties ? pick([10, 12, 15, 20]) : cents(5 + rnd() * 20)));
+      }
+      const quoting = [...new Set(Object.values(shopQuotes).flat().map((o) => o.supplier))];
+      const prints = Array.from({ length: Math.floor(rnd() * 3) }, (_, i) => ({ id: `P${i}`, name: `P${i}`, role: `P${i}`, process: "print", qtyPerUnit: 1,
+        spec: { material: rnd() < 0.7 ? "PA12" : "PETG", volumeCm3: ties ? pick([5, 10, 20]) : Math.round(2 + rnd() * 45) }, file: `fab/P${i}.stl` }) as BomLine);
+      const board = rnd() < 0.3 ? { id: "pcb", name: "PCB", role: "pcb", process: "pcb", qtyPerUnit: 1,
+        spec: { layers: 2, widthMm: Math.round(20 + rnd() * 70), heightMm: Math.round(15 + rnd() * 60), thicknessMm: 1.6, finish: "HASL" } } as unknown as BomLine : undefined;
+      const pool = ["Z1", "Z2", "Z3", "R1", "R2", "R3", "R4", "JLCMC", ...shuffle(quoting).slice(0, 2)], buys: [string, string, number][] = [];
+      for (let i = 0, k = Math.floor(rnd() * 4); i < k; i++)
+        for (const s of shuffle(pool).slice(0, 1 + Math.floor(rnd() * 4))) buys.push([s, `b${i}`, ties ? pick([0.5, 1, 2]) : cents(rnd() * 5)]);
+      const shipsWith: Record<string, string> = {};
+      for (const r of ["R1", "R2", "R3", "R4"]) if (rnd() < 0.8) shipsWith[r] = rnd() < 0.7 ? pick(quoting) : pick(PRINTERS);
+      for (const q of quoting) if (!PRINTERS.includes(q) && rnd() < 0.25) shipsWith[q] = rnd() < 0.5 ? pick(PRINTERS) : pick(quoting.filter((x) => x !== q));
+      if (rnd() < 0.5) shipsWith.JLCMC = "JLCPCB";
+      for (const [s, f] of Object.entries(shipsWith)) if (shipsWith[f] === s) delete shipsWith[s];
+      const shipping: Record<string, number> = {};
+      for (const s of new Set([...quoting, ...PRINTERS, "JLCPCB", "OSH Park", ...buys.map(([s]) => s)])) {
+        const x = rnd();
+        if (x >= 0.08) shipping[s] = x < 0.18 ? 0 : ties ? pick([5, 10, 15]) : cents(rnd() * 25);
+      }
+      // A print service quoting a part with no figure in catalog.json, now and then: its quoted parts add none.
+      for (const s of PRINTERS) if (quoting.includes(s) && rnd() < 0.5) delete shipping[s];
+      if (quoting.length <= 8 || quoting.length > 12) continue;
+      const ids = [...new Set(buys.map(([, id]) => id))];
+      const b: Bom = { slug: "lid", units: 1, lines: [...Object.keys(shopQuotes).map(part), ...prints, ...(board ? [board] : []), ...ids.map(buy)] };
+      const lines = ids.map((id) => ({ lineId: id, offers: buys.filter(([, i]) => i === id).map(([s, , usd]) => sells(s, id, usd)) }));
+      const go = () => quote(b, { slug: "lid", unsourced: [], lines } as Sourcing, { ...rates, shopQuotes }, shipping, () => 1, { shipsWith });
+      const q = go();
+      assert.equal(q.batchUsd, everyTry(go).batchUsd, `catalog ${n} (seed 21)`);
+      const made = () => madeWays(b, { slug: "lid", unsourced: [], lines } as Sourcing, { ...rates, shopQuotes }, shipping, () => 1, { shipsWith });
+      const m = JSON.stringify(made());
+      for (const k of [0, 1, 2]) {
+        assert.deepEqual(quickFor(k, go), q, `catalog ${n} (seed 21), the quicker turn stopped after ${k} sets`);
+        assert.equal(JSON.stringify(quickFor(k, made)), m, `catalog ${n} (seed 21), madeWays() with the quicker turn stopped after ${k} sets`);
+      }
+      checked++;
     }
-    const quoting = [...new Set(Object.values(shopQuotes).flat().map((o) => o.supplier))];
-    const prints = Array.from({ length: Math.floor(rnd() * 3) }, (_, i) => ({ id: `P${i}`, name: `P${i}`, role: `P${i}`, process: "print", qtyPerUnit: 1,
-      spec: { material: rnd() < 0.7 ? "PA12" : "PETG", volumeCm3: ties ? pick([5, 10, 20]) : Math.round(2 + rnd() * 45) }, file: `fab/P${i}.stl` }) as BomLine);
-    const board = rnd() < 0.3 ? { id: "pcb", name: "PCB", role: "pcb", process: "pcb", qtyPerUnit: 1,
-      spec: { layers: 2, widthMm: Math.round(20 + rnd() * 70), heightMm: Math.round(15 + rnd() * 60), thicknessMm: 1.6, finish: "HASL" } } as unknown as BomLine : undefined;
-    const pool = ["Z1", "Z2", "Z3", "R1", "R2", "R3", "R4", "JLCMC", ...shuffle(quoting).slice(0, 2)], buys: [string, string, number][] = [];
-    for (let i = 0, k = Math.floor(rnd() * 4); i < k; i++)
-      for (const s of shuffle(pool).slice(0, 1 + Math.floor(rnd() * 4))) buys.push([s, `b${i}`, ties ? pick([0.5, 1, 2]) : cents(rnd() * 5)]);
-    const shipsWith: Record<string, string> = {};
-    for (const r of ["R1", "R2", "R3", "R4"]) if (rnd() < 0.8) shipsWith[r] = rnd() < 0.7 ? pick(quoting) : pick(PRINTERS);
-    for (const q of quoting) if (!PRINTERS.includes(q) && rnd() < 0.25) shipsWith[q] = rnd() < 0.5 ? pick(PRINTERS) : pick(quoting.filter((x) => x !== q));
-    if (rnd() < 0.5) shipsWith.JLCMC = "JLCPCB";
-    for (const [s, f] of Object.entries(shipsWith)) if (shipsWith[f] === s) delete shipsWith[s];
-    const shipping: Record<string, number> = {};
-    for (const s of new Set([...quoting, ...PRINTERS, "JLCPCB", "OSH Park", ...buys.map(([s]) => s)])) {
-      const x = rnd();
-      if (x >= 0.08) shipping[s] = x < 0.18 ? 0 : ties ? pick([5, 10, 15]) : cents(rnd() * 25);
-    }
-    // A print service quoting a part with no figure in catalog.json, now and then: its quoted parts add none.
-    for (const s of PRINTERS) if (quoting.includes(s) && rnd() < 0.5) delete shipping[s];
-    if (quoting.length <= 8 || quoting.length > 12) continue;
-    const ids = [...new Set(buys.map(([, id]) => id))];
-    const b: Bom = { slug: "lid", units: 1, lines: [...Object.keys(shopQuotes).map(part), ...prints, ...(board ? [board] : []), ...ids.map(buy)] };
-    const lines = ids.map((id) => ({ lineId: id, offers: buys.filter(([, i]) => i === id).map(([s, , usd]) => sells(s, id, usd)) }));
-    const go = () => quote(b, { slug: "lid", unsourced: [], lines } as Sourcing, { ...rates, shopQuotes }, shipping, () => 1, { shipsWith });
-    const q = go();
-    assert.equal(q.batchUsd, everyTry(go).batchUsd, `catalog ${n} (seed 21)`);
-    const made = () => madeWays(b, { slug: "lid", unsourced: [], lines } as Sourcing, { ...rates, shopQuotes }, shipping, () => 1, { shipsWith });
-    const m = JSON.stringify(made());
-    for (const k of [0, 1, 2]) {
-      assert.deepEqual(quickFor(k, go), q, `catalog ${n} (seed 21), the quicker turn stopped after ${k} sets`);
-      assert.equal(JSON.stringify(quickFor(k, made)), m, `catalog ${n} (seed 21), madeWays() with the quicker turn stopped after ${k} sets`);
-    }
-    checked++;
+  } finally {
+    quoteSearch.checkKept = false;
   }
   assert.ok(checked > 120, `${checked} catalogs past eight`);
+});
+
+test("past eight quoting shops, the quicker turn of the shops gives way to the first where it cannot be sure, and visits the sets in the first's order", () => {
+  const part = (id: string) => ({ id, name: id, role: id, process: "cnc", qtyPerUnit: 1, spec: SPEC, file: `fab/${id}.step` }) as BomLine;
+  const buy = (id: string) => ({ id, name: id, role: id, process: "buy", qtyPerUnit: 1, spec: {}, mpn: `M-${id}` }) as unknown as BomLine;
+  const at = (shop: string, id: string, usd: number) => weerg({ supplier: shop, sku: `${shop}-${id}`, priceBreaks: [{ qty: 1, shopTotal: usd, unitUsd: usd }] },
+    { part: `fab/${id}.stl`, currency: "USD", usdPerEur: undefined });
+  const sells = (supplier: string, id: string, unitUsd: number) => ({ supplier, sku: `${supplier}-${id}`, mpn: `M-${id}`, url: "https://example.com/s",
+    priceBreaks: [{ qty: 1, unitUsd }], stock: 1000, leadDays: 3, source: "snapshot", capturedAt: "2026-11-16" }) as Offer;
+  // Each part's quotes and each bought line's offers as "shop price", in the order catalog.json lists them.
+  const pairs = (row: string) => row.split(", ").map((x) => x.split(" ")).map(([s, usd]) => [s, Number(usd)] as const);
+  const quoted = (rows: Record<string, string>) => Object.fromEntries(Object.entries(rows).map(([id, row]) => [id, pairs(row).map(([s, usd]) => at(s, id, usd))]));
+  const offered = (rows: Record<string, string>) => Object.entries(rows).map(([id, row]) => ({ lineId: id, offers: pairs(row).map(([s, usd]) => sells(s, id, usd)) }));
+  const check = (what: string, b: Bom, shopQuotes: Record<string, Offer[]>, lines: { lineId: string; offers: Offer[] }[], shipping: Record<string, number>,
+    shipsWith: Record<string, string>) => {
+    const go = () => quote(b, { slug: "lid", unsourced: [], lines } as Sourcing, { ...rates, shopQuotes }, shipping, () => 1, { shipsWith });
+    const made = () => JSON.stringify(madeWays(b, { slug: "lid", unsourced: [], lines } as Sourcing, { ...rates, shopQuotes }, shipping, () => 1, { shipsWith }));
+    const q = go(), m = made();
+    for (const k of [0, 1, 2]) {
+      assert.deepEqual(quickFor(k, go), q, `${what}: the quicker turn stopped after ${k} sets`);
+      assert.equal(quickFor(k, made), m, `${what}: madeWays() with the quicker turn stopped after ${k} sets`);
+    }
+    return go;
+  };
+  const one = (...lines: BomLine[]): Bom => ({ slug: "lid", units: 1, lines });
+  quoteSearch.checkKept = true;
+  try {
+    // Nine shops quote two parts: Q0 and Q1 at $10 each (Q1's shipping $0.006 and a hair more, or $0.006), Q2 and Q3
+    // at $11 and $9 or $9 and $11 (shipping $1, Q3's a hair more), the rest at $12. The sets of Q1 or Q3 are bound at
+    // the margin over the least found or a hair past it: the quicker turn stops there, and the first visits the sets
+    // every set priced does.
+    for (const hair of [0.006001, 0.006]) {
+      const shops: [string, number, number, number][] = [["Q0", 10, 10, 0], ["Q1", 10, 10, hair], ["Q2", 11, 9, 1], ["Q3", 9, 11, 1 + hair],
+        ["Q4", 12, 12, 0], ["Q5", 12, 12, 0], ["Q6", 12, 12, 0], ["Q7", 12, 12, 0], ["Q8", 12, 12, 0]];
+      const shopQuotes = { L0: shops.map(([s, usd]) => at(s, "L0", usd)), L1: shops.map(([s, , usd]) => at(s, "L1", usd)) };
+      const go = check(`shipping $${hair}`, one(part("L0"), part("L1")), shopQuotes, [], Object.fromEntries(shops.map(([s, , , h]) => [s, h])), {});
+      assert.deepEqual(go(), everyTry(go), `shipping $${hair}`);
+    }
+    // Bought lines no shop alone sells that share sellers (V1 sells b1, b2 and b3, and rides with S9): rest() can take
+    // first a line a shop sells at less than the set's own, so a branch can be bound above a set it holds, and the
+    // quicker turn is not taken. Were it taken, madeWays() would give other orders.
+    check("bought lines sharing sellers", one(...["L0", "L1", "L2", "L3"].map(part), ...["b0", "b1", "b2", "b3", "b4"].map(buy)), quoted({
+      L0: "S9 12, S4 11, S6 14, S3 10, S0 14, S10 11, S7 12, S8 14, S5 14, S2 11",
+      L1: "S9 12, S10 11, S4 12, S2 11, S5 14, S0 14, S7 10.5, S8 10, S6 10.5",
+      L2: "S0 12, S4 14, S7 12, S1 10.5, S9 10, S2 11, S8 10, S10 10",
+      L3: "S0 14, S3 11, S8 10, S5 10.5, S10 10, S6 10.5, S2 10, S7 10",
+    }), offered({ b0: "V3 3, V2 1", b1: "V1 1, S1 1, V0 1", b2: "V1 2, S1 3, V3 3", b3: "V1 3, S10 1, V2 3", b4: "V0 2, S10 3" }),
+    { S0: 3, S1: 5, S2: 8, S3: 3, S4: 5, S5: 9, S6: 9, S7: 5, S8: 5, S9: 8, S10: 8, V0: 6, V1: 5, V2: 5, V3: 6 }, { V1: "S9" });
+    // Eleven shops quote six parts at one of two prices each ("+" the higher), with a print and a line two of whose
+    // offers are Q5's: two sets are bound within a few billionths of a dollar, the later one in the first turn bound
+    // lower in the quicker, and the quicker turn visits them in the first's order all the same.
+    const two = (low: number, high: number, row: string) => row.split(" ").map((x) => `Q${parseInt(x)} ${x.endsWith("+") ? high : low}`).join(", ");
+    const print = { id: "P0", name: "P0", role: "P0", process: "print", qtyPerUnit: 1, spec: { material: "PA12", volumeCm3: 20 }, file: "fab/P0.stl" } as BomLine;
+    const go = check("two prices a part", one(...["L0", "L1", "L2", "L3", "L4", "L5"].map(part), print, ...["b0", "b1", "b2"].map(buy)), quoted({
+      L0: two(11.76, 16.34, "0 3+ 7 9 1 5 10+ 8+ 2 6+ 4"),
+      L1: two(10.8, 18.5, "1+ 3+ 7+ 5+ 2 0 10+ 8 9+ 4+ 6+"),
+      L2: two(13.06, 19.82, "6 2+ 3+ 0 5+ 4 1 10+ 7 8+ 9+"),
+      L3: two(14.09, 18.71, "5+ 9+ 3 10+ 4 6+ 1+ 2+ 8+ 7+ 0"),
+      L4: two(14.28, 19.9, "1+ 10+ 4+ 5 7+ 9+ 8+ 2+ 6+ 3 0+"),
+      L5: two(11.35, 19.91, "5 1+ 2+ 7+ 9 6+ 4 3 10 8+ 0+"),
+    }), offered({ b0: "V24 0.58", b1: "Q5 2.48, V19 1.84, V13 1.591, Q5 2.06", b2: "V28 2.36, V7 1.41, V14 0.5" }),
+    { Q0: 8.83, Q1: 5, Q2: 0, Q3: 13.69, Q4: 5, Q5: 5.12, Q6: 3, Q7: 5, Q8: 5, Q9: 8, Q10: 15.22, V24: 3, V19: 3, V13: 3, V28: 0, V7: 0, V14: 5, JLC3DP: 3, Craftcloud: 10 },
+    { V28: "Q2", V14: "Q2", Q6: "Q4", V7: "Q10", Q4: "Q10", Q10: "Q7", Q0: "Craftcloud" });
+    const visits = (k: number) => {
+      const seen: string[][] = [];
+      quoteSearch.seen = seen;
+      try { quickFor(k, go); } finally { quoteSearch.seen = undefined; }
+      return seen;
+    };
+    assert.deepEqual(visits(Infinity), visits(0));
+  } finally {
+    quoteSearch.checkKept = false;
+  }
 });
 
 test("the set search prices each different set of picks once, and again with a try's fab only where nothing rides there without it", () => {

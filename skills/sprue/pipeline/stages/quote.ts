@@ -293,7 +293,14 @@ export const quotingShops = (rates: FabRates) =>
  * three and a half before), a half to one and a quarter where they are cheapest at twelve shops (to one and a third),
  * and two fifths of a second to under one with 96 parts (three fifths to one and a half before); quote() itself a
  * tenth of a second to a quarter on the twelve at random (to two fifths before), and about as long as before on the
- * others. */
+ * others. With sixty or eighty quoting shops quoting 24 parts at random prices, where that search takes the shops in
+ * its quicker turn (bounded()'s quick()), quote() takes (measured on 2026-12-03, beside that of 2026-12-02 on the same
+ * machine) a third of a second to seven tenths with sixty (to two and two fifths before) and a third of a second to
+ * six with eighty, on thirty catalogs (on ten of them, half a second to three and a half minutes before), in two
+ * fifths of the memory or less; madeWays() three to nine and a half seconds on eight of those (six to 84 before);
+ * about as long as before, or less, on the others; and where nearly every quote costs the same to the cent and ships
+ * free, so that thousands of sets cost the same, up to twice as long (four and a half seconds with eighty shops quoting
+ * three parts at $10 each, to three before). */
 const QUOTE_SHOPS = 8;
 
 /** How far madeWays() looks, past QUOTE_SHOPS quoting shops, for the orders a pick could make the cheapest (quote()'s
@@ -321,8 +328,10 @@ export const madeSearch = { ways: 256, sets: 1024, looks: 600_000, pace: 250_000
  * price every try, and past QUOTE_SHOPS quoting shops to try every set of them, to check that the floors change no
  * quote and that the search past QUOTE_SHOPS (bounded()) changes no total. And how many sets that search may visit
  * taking the shops in its quicker turn (quick()) before it stops and takes them in its first: tests set `quick` to 0
- * and to a few, to check that either turn, and the first after a few sets of the quicker, give the same quote. */
-export const quoteSearch = { floors: true, quick: Infinity };
+ * and to a few, to check that either turn, and the first after a few sets of the quicker, give the same quote. Tests
+ * set `checkKept` to have rest() check each figure it keeps for a try against those it works out afresh, and `seen` to
+ * a list to have that search add each set it visits to it, its shops' names in order. */
+export const quoteSearch: { floors: boolean; quick: number; checkKept: boolean; seen?: string[][] } = { floors: true, quick: Infinity, checkKept: false };
 
 /** While madeWays() runs quote(), where quote() leaves the made lines' options and each order of them it weighs. */
 let collecting: { lines: string[]; fabs: QuoteLine[][]; ways: MadeWay[]; cut?: true } | undefined;
@@ -863,6 +872,10 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
           continue;
         }
         let add = keep ? bought[i].get(state) : undefined;
+        if (add && quoteSearch.checkKept) {
+          const anew = adds(t);
+          if (anew.length !== add.length || anew.some((x, j) => !Object.is(x, add![j]))) throw new Error(`rest(): try ${i}'s kept figures are not those it adds`);
+        }
         if (!add) {
           add = adds(t);
           if (keep && keptBought < 65536) { bought[i].set(state, add); keptBought++; }
@@ -1094,40 +1107,47 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
     // taken up, and those of them that are sets in the turn byFirsts' heap takes them up (sooner()). Where it cannot be
     // sure (a set or a branch left near limit(), or sooner() unsure), it stops and says so, and the search in byFirsts'
     // turn runs from the start, as without it, visiting again each set quick() visited (to no effect, as ways() lays
-    // each set once) with limit() as it was then (`heard`).
+    // each set once) with limit() as it was then (`heard`). eps is a ten-millionth of the limit and no more than a tenth
+    // of a cent, so a set bound at the least found stays within the limit's margin of 0.006 (above about $20,000 the
+    // ten-millionth would pass it, and quick() would stop at the first set); quick() runs only where the limit is
+    // under $100,000,000, where the floating point loses far less than that.
     const heard: number[] = [];
-    const eps = 1e-7 * (1 + Math.abs(most()));
+    const eps = Math.min(1e-7 * (1 + Math.abs(most())), 1e-3);
     let quickly = false, stray = false, replay: number[] = [], again = 0;
     const limit = () => (again < replay.length ? replay[again] : most());
     // Of two sets bound within a few eps of each other, whether byFirsts' heap takes up `a` first: from the branch where
     // they part, the branches leading to each, one at a time (the one holding the shop they part on made first, and
     // each after that made when the one before it is taken up), go by the lower bound, the first made of those bound
     // alike, as in its heap; the first to reach its set is taken up first. Undefined where a branch on the way is bound
-    // above its set and eps (and so might not be made).
-    const sooner = (a: Branch, b: Branch) => {
-      const inA = new Uint8Array(K), inB = new Uint8Array(K);
-      for (const k of a.chosen) inA[k] = 1;
-      for (const k of b.chosen) inB[k] = 1;
-      let p = 0;
-      while (inA[byFirsts[p]] === inB[byFirsts[p]]) p++;
-      const was = [order, after] as const;
-      [order, after] = [byFirsts, firstsAfter];
-      const path = (has: Uint8Array, top: number) => {
-        const chosen: number[] = [], cheap = new Float64Array(P).fill(Infinity), at: number[] = [];
-        for (let d = 0; d < K; d++) {
-          const k = byFirsts[d];
-          if (has[k]) {
-            chosen.push(k);
-            for (let j = 0; j < P; j++) if (byPart[j * K + k] < cheap[j]) cheap[j] = byPart[j * K + k];
-          }
-          if (d >= p) at.push(bound(chosen, d + 1, cheap));
-          if (d >= p && (left || !(at[at.length - 1] <= top + eps))) return undefined;
+    // above its set and eps (and so might not be made). Each set's branches in byFirsts' turn are bound once for each
+    // group it is sorted in (`paths`; limit() holds while it is sorted): their bounds, its shops, and the deepest bound
+    // above the set and eps (`bad`).
+    const paths = new Map<Branch, { at: Float64Array; has: Uint8Array; bad: number }>();
+    const pathOf = (b: Branch) => {
+      let r = paths.get(b);
+      if (r) return r;
+      const has = new Uint8Array(K), chosen: number[] = [], cheap = new Float64Array(P).fill(Infinity), at = new Float64Array(K);
+      for (const k of b.chosen) has[k] = 1;
+      let bad = -1;
+      for (let d = 0; d < K; d++) {
+        const k = byFirsts[d];
+        if (has[k]) {
+          chosen.push(k);
+          for (let j = 0; j < P; j++) if (byPart[j * K + k] < cheap[j]) cheap[j] = byPart[j * K + k];
         }
-        return at;
-      };
-      const x = path(inA, a.at), y = path(inB, b.at);
-      [order, after] = was;
-      if (!x || !y || x[x.length - 1] !== a.at || y[y.length - 1] !== b.at) return undefined;
+        at[d] = bound(chosen, d + 1, cheap);
+        if (left || !(at[d] <= b.at + eps)) bad = d;
+      }
+      paths.set(b, (r = { at, has, bad }));
+      return r;
+    };
+    const sooner = (a: Branch, b: Branch) => {
+      const A = pathOf(a), B = pathOf(b), inA = A.has;
+      let p = 0;
+      while (inA[byFirsts[p]] === B.has[byFirsts[p]]) p++;
+      if (A.bad >= p || B.bad >= p) return undefined;
+      const x = A.at.subarray(p), y = B.at.subarray(p);
+      if (x[x.length - 1] !== a.at || y[y.length - 1] !== b.at) return undefined;
       let i = 0, j = 0, next = 2, nx = inA[byFirsts[p]] ? 0 : 1, ny = 1 - nx;
       for (;;) {
         if (x[i] < y[j] || (x[i] === y[j] && nx < ny)) {
@@ -1140,16 +1160,21 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
       }
     };
     const quick = () => {
-      [order, after, quickly] = [byPlaces, afterOf(byPlaces), true];
+      [order, after, quickly] = [byPlaces, placesAfter, true];
       push([], 0, mins.fill(Infinity));
       for (let held: Branch[] = [], top = -Infinity; !stray; ) {
         if (held.length && !(heap.length && heap[0].at <= top + 3 * eps)) {
+          if (heard.length >= quoteSearch.quick) return false;
           let lost = false;
+          [order, after] = [byFirsts, firstsAfter];
           held.sort((a, b) => {
+            if (lost) return 0;
             const first = sooner(a, b);
             if (first === undefined) lost = true;
             return first ? -1 : 1;
           });
+          [order, after] = [byPlaces, placesAfter];
+          paths.clear();
           if (lost) return false;
           for (const b of held) {
             if (!(b.at + 3 * eps <= most()) || heard.length >= quoteSearch.quick) return false;
@@ -1171,7 +1196,8 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
       }
       return false;
     };
-    if (!over && apart) {
+    const placesAfter = !over && apart && most() < 1e8 ? afterOf(byPlaces) : firstsAfter;
+    if (!over && apart && most() < 1e8) {
       if (quick()) return;
       [order, after, quickly, heap.length, made, replay] = [byFirsts, firstsAfter, false, 0, 0, heard];
     }
@@ -1223,6 +1249,7 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
   // finds them, and each set's ways (every carrier given a part at once) are laid on every try and priced as above.
   if (!everySet && floored && fabs.flat().every((q) => Number.isFinite(q.orderUsd)) && cheapest.every(Number.isFinite) && Number.isFinite(least)) {
     bounded(() => least + 0.006 + least * 1e-9, (allowed) => {
+      quoteSearch.seen?.push([...allowed].sort());
       const from = tries.length;
       lay(ways(allowed, true));
       const added = tries.slice(from);
