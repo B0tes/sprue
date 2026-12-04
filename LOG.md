@@ -26,8 +26,8 @@ deferred update dropped) each fail a test. Faults that only make the walk give u
 nothing but the time.
 **Review:** three reviewers with verifiers, on exactness, speed and the words, upheld one finding: a stray backup copy
 of `quote.ts` left by the patch, now removed. No wrong quote and no slowdown found.
-**Preview:** PREVIEW
-**PR:** #PRN, stacked on #66
+**Preview:** https://anatomy-2-git-claude-2026-12-04-quote-sea-e7dc7c-b0tes-projects.vercel.app
+**PR:** #67, stacked on #66
 **Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product
 passes, seeded faults 11 of 11 caught with 0 false alarms, the board VERIFIED. Ponder not yet, unchanged ($5,371.43).
 Full suite 731 of 731 with KiCad and Chromium.
