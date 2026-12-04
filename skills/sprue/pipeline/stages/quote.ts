@@ -211,36 +211,55 @@ export function assign(cost: number[][]): number[] | undefined {
 }
 
 /** assign() on `cost` laid row by row (n rows of m, n <= m), each row's column put in `col`: false where there is no
- * such way. Its buffers are kept between calls (bounded() calls it for each branch). */
-function assignFlat(cost: Float64Array, n: number, m: number, col: Int32Array): boolean {
-  // A cost no way giving each row a column it may take comes to, for those it may not.
-  let total = 0;
-  for (let i = 0; i < n * m; i++) if (Number.isFinite(cost[i])) total += Math.abs(cost[i]);
-  const big = (total + 1) * (n + 1);
-  if (hung.v.length < m + 1) hung = { u: new Float64Array(m + 1), v: new Float64Array(m + 1), p: new Int32Array(m + 1), way: new Int32Array(m + 1),
-    minv: new Float64Array(m + 1), used: new Uint8Array(m + 1) };
+ * such way. Its buffers are kept between calls (bounded() calls it for each branch). With `numbers`, the caller knows
+ * every cost is a number (it does not look). */
+function assignFlat(cost: Float64Array, n: number, m: number, col: Int32Array, numbers = false): boolean {
+  if (hung.v.length < m + 1) hung = { ...hung, v: new Float64Array(m + 1), p: new Int32Array(m + 1), way: new Int32Array(m + 1),
+    minv: new Float64Array(m + 1), used: new Uint8Array(m + 1), seen: new Int32Array(m + 1) };
   if (hung.u.length < n + 1) hung.u = new Float64Array(n + 1);
-  const { u, v, p, way, minv, used } = hung;
+  // A cost no way giving each row a column it may take comes to, for those it may not (`a`: the costs with it).
+  let a = cost;
+  if (!numbers) for (let i = 0; i < n * m; i++) if (!Number.isFinite(cost[i])) {
+    let total = 0;
+    for (let i = 0; i < n * m; i++) if (Number.isFinite(cost[i])) total += Math.abs(cost[i]);
+    const big = (total + 1) * (n + 1);
+    if (hung.big.length < n * m) hung.big = new Float64Array(n * m);
+    a = hung.big;
+    for (let i = 0; i < n * m; i++) a[i] = Number.isFinite(cost[i]) ? cost[i] : big;
+    break;
+  }
+  const { u, v, p, way, minv, used, seen } = hung;
   u.fill(0, 0, n + 1);
   v.fill(0, 0, m + 1);
   p.fill(0, 0, m + 1);
   way.fill(0, 0, m + 1);
   for (let i = 1; i <= n; i++) {
     p[0] = i;
-    let j0 = 0;
-    minv.fill(Infinity, 0, m + 1);
-    used.fill(0, 0, m + 1);
+    // `seen`: the columns taken, in turn (`taken` of them), each step's delta added to their rows' u and taken off
+    // their v. Each step reads every column not taken, so each takes the last step's delta (`owed`) off its minv as it
+    // is read: the same figure as taking it off every such column after the step, in one pass over the columns less.
+    let j0 = 0, taken = 0, owed = 0;
+    for (let j = 0; j <= m; j++) {
+      minv[j] = Infinity;
+      used[j] = 0;
+    }
     do {
-      used[j0] = 1;
-      const i0 = p[j0], row = (i0 - 1) * m;
+      // Column 0 comes again only where no column's figure was below Infinity (costs past the range of numbers).
+      if (!used[j0]) {
+        used[j0] = 1;
+        seen[taken++] = j0;
+      }
+      const i0 = p[j0], row = (i0 - 1) * m - 1, ui = u[i0];
       let delta = Infinity, j1 = 0;
       for (let j = 1; j <= m; j++) if (!used[j]) {
-        const c = cost[row + j - 1];
-        const cur = (Number.isFinite(c) ? c : big) - u[i0] - v[j];
-        if (cur < minv[j]) { minv[j] = cur; way[j] = j0; }
-        if (minv[j] < delta) { delta = minv[j]; j1 = j; }
+        let least = minv[j] - owed;
+        const cur = a[row + j] - ui - v[j];
+        if (cur < least) { least = cur; way[j] = j0; }
+        minv[j] = least;
+        if (least < delta) { delta = least; j1 = j; }
       }
-      for (let j = 0; j <= m; j++) if (used[j]) { u[p[j]] += delta; v[j] -= delta; } else minv[j] -= delta;
+      for (let h = 0; h < taken; h++) { const j = seen[h]; u[p[j]] += delta; v[j] -= delta; }
+      owed = delta;
       j0 = j1;
     } while (p[j0] !== 0);
     do { const j1 = way[j0]; p[j0] = p[j1]; j0 = j1; } while (j0);
@@ -249,7 +268,8 @@ function assignFlat(cost: Float64Array, n: number, m: number, col: Int32Array): 
   for (let r = 0; r < n; r++) if (!Number.isFinite(cost[r * m + col[r]])) return false;
   return true;
 }
-let hung = { u: new Float64Array(0), v: new Float64Array(0), p: new Int32Array(0), way: new Int32Array(0), minv: new Float64Array(0), used: new Uint8Array(0) };
+let hung = { u: new Float64Array(0), v: new Float64Array(0), p: new Int32Array(0), way: new Int32Array(0), minv: new Float64Array(0), used: new Uint8Array(0),
+  seen: new Int32Array(0), big: new Float64Array(0) };
 
 const round = (x: number) => Math.round(x * 100) / 100;
 /** The words for a shipping figure read at the checkout of a shop that quoted a made part (catalog.json shippingRead),
@@ -300,7 +320,14 @@ export const quotingShops = (rates: FabRates) =>
  * fifths of the memory or less; madeWays() three to nine and a half seconds on eight of those (six to 84 before);
  * about as long as before, or less, on the others; and where nearly every quote costs the same to the cent and ships
  * free, so that thousands of sets cost the same, up to twice as long (four and a half seconds with eighty shops quoting
- * three parts at $10 each, to three before). */
+ * three parts at $10 each, to three before). Since 2026-12-04, where it puts each group of sets that cost the same in
+ * the old turn's order in one walk and a branch without the next shop takes its parent's assignment (measured beside
+ * the code of 2026-12-03 and of 2026-12-02 on the same machine), madeWays() takes four fifths of the time with eighty
+ * quoting shops (three to five and a quarter seconds on six catalogs, three and a half to six and a fifth before) and
+ * three quarters with sixty, quote() about as long; and where thousands of sets cost the same, two thirds to nine
+ * tenths of the time of 2026-12-03 where it took over a second, and up to two fifths longer than on 2026-12-02 (eighty
+ * shops quoting three parts at $10 each: three and a half to four and three quarters seconds, five to seven on
+ * 2026-12-03 and three to three and a half on 2026-12-02). */
 const QUOTE_SHOPS = 8;
 
 /** How far madeWays() looks, past QUOTE_SHOPS quoting shops, for the orders a pick could make the cheapest (quote()'s
@@ -329,8 +356,9 @@ export const madeSearch = { ways: 256, sets: 1024, looks: 600_000, pace: 250_000
  * quote and that the search past QUOTE_SHOPS (bounded()) changes no total. And how many sets that search may visit
  * taking the shops in its quicker turn (quick()) before it stops and takes them in its first: tests set `quick` to 0
  * and to a few, to check that either turn, and the first after a few sets of the quicker, give the same quote. Tests
- * set `checkKept` to have rest() check each figure it keeps for a try against those it works out afresh, and `seen` to
- * a list to have that search add each set it visits to it, its shops' names in order. */
+ * set `checkKept` to have rest() check each figure it keeps for a try against those it works out afresh, and bound()
+ * each assignment's sum a branch takes from the one before it, and `seen` to a list to have that search add each set
+ * it visits to it, its shops' names in order. */
 export const quoteSearch: { floors: boolean; quick: number; checkKept: boolean; seen?: string[][] } = { floors: true, quick: Infinity, checkKept: false };
 
 /** While madeWays() runs quote(), where quote() leaves the made lines' options and each order of them it weighs. */
@@ -895,6 +923,11 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
     const usd = quoteShops.map((s) => parts.map((i) => quotedAt[i].find((q) => q.supplier === s)?.orderUsd ?? Infinity));
     const place = quoteShops.map((s) => parts.map((i) => { const k = quotedAt[i].findIndex((q) => q.supplier === s); return k < 0 ? Infinity : k; }));
     const carrier = quoteShops.map((s) => carriers.includes(s)), rider = quoteShops.map((s) => quotedRiders.some(([r]) => r === s));
+    // The shops whose row of bound()'s costs (each quote less the part's least) is all numbers, for assignFlat()'s
+    // `numbers`: those quoting every part, where every quote is a number no more than 2^1022 either way or none
+    // (Infinity), so that each part's least is such a number too and one of them less another is a number.
+    const tame = usd.every((row) => row.every((x) => x === Infinity || Math.abs(x) <= 2 ** 1022));
+    const whole = usd.map((row) => tame && row.every(Number.isFinite));
     // The shops in turn: the carriers, then those cheapest for most parts, then those with the least shipping.
     const byFirsts = quoteShops.map((_, k) => k).sort((a, b) => Number(carrier[b]) - Number(carrier[a]) || place[b].filter((x) => x === 0).length - place[a].filter((x) => x === 0).length || ship[a] - ship[b] || a - b);
     // And for quick() below: the carriers, then those cheapest for most parts, of those the second cheapest for most,
@@ -954,8 +987,11 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
     // kept in `safe` for the branch's bound), and whether bound() last found its branch left so.
     let safe = -Infinity, left = false;
     const gone = (at: number) => (over ? at > (safe = over.clear(at, fresh)) : at > limit());
-    const bound = (chosen: number[], d: number, mins: Float64Array) => {
+    // The assignment's sum bound() last came to (`alt`), undefined where it came to none.
+    let summed: number | undefined;
+    const bound = (chosen: number[], d: number, mins: Float64Array, given?: number) => {
       left = false;
+      summed = undefined;
       safe = -Infinity;
       for (let i = 0; i < K; i++) may[order[i]] = i < d ? 0 : 1;
       for (const k of chosen) may[k] = 1;
@@ -981,13 +1017,19 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
         left = true;
         return fixed + sum;
       }
+      // `given`: the sum of the assignment of these rows at these costs, as push() has it from the branch taken up (with
+      // quoteSearch.checkKept, worked out afresh all the same, and checked).
       let alt = -Infinity;
-      if (chosen.length) {
+      if (given !== undefined && !quoteSearch.checkKept) alt = given;
+      else if (chosen.length) {
+        let numbers = true;
         for (let r = 0; r < chosen.length; r++) {
           const row = usd[chosen[r]];
           for (let j = 0; j < P; j++) cost[r * P + j] = row[j] - low[j];
+          numbers &&= whole[chosen[r]];
         }
-        if (!assignFlat(cost, chosen.length, P, col)) {
+        if (!assignFlat(cost, chosen.length, P, col, numbers)) {
+          if (given !== undefined) throw new Error("bound(): a branch takes an assignment's sum where it has none");
           safe = -Infinity;
           return Infinity;
         }
@@ -995,6 +1037,7 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
         for (let r = 0; r < chosen.length; r++) alt += cost[r * P + col[r]];
         for (let j = 0; j < P; j++) alt += low[j];
       }
+      if (given !== undefined && !Object.is(alt, given)) throw new Error(`bound(): a branch takes an assignment's sum of ${given}, not its own ${alt}`);
       for (let pass = 0, rose = true; rose && pass < 4; pass++) {
         rose = false;
         for (let j = 0; j < P; j++) {
@@ -1024,11 +1067,16 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
       const w = weighed;
       weighed = fresh;
       fresh = w;
+      summed = alt;
       return fixed + Math.max(sum, alt);
     };
     // Best first: the branch with the lowest bound (the first made of those that tie) is taken up next, each shop in
-    // the set or out of it, and each set reached is visited, until every branch left is bound above `most`.
-    type Branch = { at: number; n: number; d: number; chosen: number[]; low?: Float64Array; since: number };
+    // the set or out of it, and each set reached is visited, until every branch left is bound above `most`. Each branch
+    // keeps its assignment's sum (`alt`) for the branch without the next shop, which takes it where it can (grow()). On
+    // six catalogs of eighty quoting shops quoting 24 parts at random prices (measured on 2026-12-04), that spares 0.8
+    // million of the 2.1 million assignments of madeWays() and 19,000 of the 185,000 of quote(); on two such catalogs
+    // it took about a twenty-fifth more memory at a search's peak, or less.
+    type Branch = { at: number; n: number; d: number; chosen: number[]; low?: Float64Array; since: number; alt: number | undefined };
     const heap: Branch[] = [];
     const less = (x: Branch, y: Branch) => x.at < y.at || (x.at === y.at && x.n < y.n);
     let made = 0;
@@ -1036,8 +1084,11 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
     // its shops in the order they were chosen, as each branch was made (kept with each branch, they took two and a half
     // times the memory of a search of 700,000 branches); and those of the branch with one more shop.
     const mins = new Float64Array(P), firsts = new Int32Array(P), more = new Float64Array(P), moreFirsts = new Int32Array(P);
-    const push = (chosen: number[], d: number, minsOf: Float64Array) => {
-      const at = bound(d === K && quickly ? [...chosen].sort((a, b) => rankOf[a] - rankOf[b]) : chosen, d, minsOf);
+    const push = (chosen: number[], d: number, minsOf: Float64Array, given?: number) => {
+      // A set quick() reaches is bound with its shops in byFirsts' turn, and the sum `given` holds for its rows only in
+      // the turn they had (the assignment's sum can differ in its last bits with the turn of its rows).
+      const rows = d === K && quickly ? [...chosen].sort((a, b) => rankOf[a] - rankOf[b]) : chosen;
+      const at = bound(rows, d, minsOf, rows === chosen || rows.every((k, r) => k === chosen[r]) ? given : undefined);
       if (left) {
         if (quickly && !(at > limit() + eps)) stray = true;
         over?.look();
@@ -1047,7 +1098,7 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
         if (quickly && !(at > limit() + eps)) stray = true;
         return;
       }
-      const b: Branch = { at, n: made++, d, chosen, low: over ? weighed.slice() : undefined, since: over ? over.found() : 0 };
+      const b: Branch = { at, n: made++, d, chosen, low: over ? weighed.slice() : undefined, since: over ? over.found() : 0, alt: summed };
       let i = heap.length;
       heap.push(b);
       for (; i > 0; ) {
@@ -1076,7 +1127,7 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
       return top;
     };
     // The branch with one more shop decided, in it (where the set is kept) and out of it.
-    const grow = (chosen: number[], d: number) => {
+    const grow = (chosen: number[], d: number, alt: number | undefined) => {
       mins.fill(Infinity);
       firsts.fill(-1);
       for (const c of chosen) {
@@ -1092,7 +1143,13 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
         for (let j = 0; j < P; j++) more[j] = byPart[j * K + k] < mins[j] ? byPart[j * K + k] : mins[j];
         push(withK, d + 1, more);
       }
-      push(chosen, d + 1, mins);
+      // The branch without the shop has this one's rows, and where each part's least is as this one had it (the less
+      // of its shops' cheapest and that of the shops from the d-th in `order` on), their costs and so the sum of their
+      // assignment.
+      let same = alt !== undefined;
+      for (let j = 0; same && j < P; j++)
+        same = Object.is(after[(d + 1) * P + j] < mins[j] ? after[(d + 1) * P + j] : mins[j], after[d * P + j] < mins[j] ? after[d * P + j] : mins[j]);
+      push(chosen, d + 1, mins, same ? alt : undefined);
     };
     // The first search (no `over`) can take the shops in byPlaces' turn (quick()) and visit the same sets, in the same
     // order, with limit() as it was at each, as in byFirsts' turn, where no two of the bought lines no shop alone sells
@@ -1104,8 +1161,8 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
     // within `eps`, far more than the floating point loses), each set bound alike in both (its shops in byFirsts' turn),
     // and visits each whose bound is no more than limit() as the sets before it leave it. Only the turn of sets bound
     // within a few eps of each other can differ: quick() visits a set once every branch bound within 3 eps of it is
-    // taken up, and those of them that are sets in the turn byFirsts' heap takes them up (sooner()). Where it cannot be
-    // sure (a set or a branch left near limit(), or sooner() unsure), it stops and says so, and the search in byFirsts'
+    // taken up, and those of them that are sets in the turn byFirsts' heap takes them up (inTurn()). Where it cannot be
+    // sure (a set or a branch left near limit(), or inTurn() unsure), it stops and says so, and the search in byFirsts'
     // turn runs from the start, as without it, visiting again each set quick() visited (to no effect, as ways() lays
     // each set once) with limit() as it was then (`heard`). eps is a ten-millionth of the limit and no more than a tenth
     // of a cent, so a set bound at the least found stays within the limit's margin of 0.006 (above about $20,000 the
@@ -1115,49 +1172,83 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
     const eps = Math.min(1e-7 * (1 + Math.abs(most())), 1e-3);
     let quickly = false, stray = false, replay: number[] = [], again = 0;
     const limit = () => (again < replay.length ? replay[again] : most());
-    // Of two sets bound within a few eps of each other, whether byFirsts' heap takes up `a` first: from the branch where
-    // they part, the branches leading to each, one at a time (the one holding the shop they part on made first, and
-    // each after that made when the one before it is taken up), go by the lower bound, the first made of those bound
-    // alike, as in its heap; the first to reach its set is taken up first. Undefined where a branch on the way is bound
-    // above its set and eps (and so might not be made). Each set's branches in byFirsts' turn are bound once for each
-    // group it is sorted in (`paths`; limit() holds while it is sorted): their bounds, its shops, and the deepest bound
-    // above the set and eps (`bad`).
-    const paths = new Map<Branch, { at: Float64Array; has: Uint8Array; bad: number }>();
-    const pathOf = (b: Branch) => {
-      let r = paths.get(b);
-      if (r) return r;
-      const has = new Uint8Array(K), chosen: number[] = [], cheap = new Float64Array(P).fill(Infinity), at = new Float64Array(K);
-      for (const k of b.chosen) has[k] = 1;
-      let bad = -1;
-      for (let d = 0; d < K; d++) {
+    // Sets bound within a few eps of each other, in the turn byFirsts' heap takes them up. From the deepest branch in its
+    // turn that holds them all, the branches leading to the sets are taken up as in its heap (the lowest bound first, the
+    // first made of those bound alike), each making those of its two that hold one of the sets, the one holding the next
+    // shop first. That heap makes each of them when it takes up the one above it, and takes up the least of those it
+    // holds, so it takes up these in the same turn, whatever else it holds. Each is bound once, as that heap bounds it
+    // (limit() holds while they are sorted), and the sets share most of them, so thousands of sets bound alike sort in
+    // about the time that heap takes to reach them. Undefined where a branch below the first is left or bound above the
+    // least of its sets and eps (and so might not be made), or a set's own branch is bound other than the set.
+    type Step = { at: number; n: number; d: number; lo: number; hi: number; chosen: number[]; cheap: Float64Array };
+    const inTurn = (held: Branch[]) => {
+      const N = held.length, has = new Uint8Array(N * K), ids = Int32Array.from(held, (_, i) => i), steps: Step[] = [], sorted: Branch[] = [];
+      held.forEach((b, i) => { for (const k of b.chosen) has[i * K + k] = 1; });
+      const before = (x: Step, y: Step) => x.at < y.at || (x.at === y.at && x.n < y.n);
+      let nth = 0;
+      // The branch at depth `d` holding the sets ids[lo] to ids[hi - 1], put in the heap: false where it leaves the turn unsure.
+      const make = (chosen: number[], d: number, cheap: Float64Array, lo: number, hi: number) => {
+        let least = Infinity;
+        for (let i = lo; i < hi; i++) if (held[ids[i]].at < least) least = held[ids[i]].at;
+        const at = bound(chosen, d, cheap);
+        if (left || !(at <= least + eps) || (d === K && at !== least)) return false;
+        const x: Step = { at, n: nth++, d, lo, hi, chosen, cheap };
+        let i = steps.length;
+        steps.push(x);
+        for (; i > 0; ) {
+          const up = (i - 1) >> 1;
+          if (!before(x, steps[up])) break;
+          steps[i] = steps[up];
+          i = up;
+        }
+        steps[i] = x;
+        return true;
+      };
+      // Those of the two below a branch at depth `d` that hold a set, the one holding byFirsts[d] first.
+      const split = (chosen: number[], d: number, cheap: Float64Array, lo: number, hi: number) => {
         const k = byFirsts[d];
-        if (has[k]) {
+        let m = lo;
+        for (let i = lo; i < hi; i++) if (has[ids[i] * K + k]) { const x = ids[i]; ids[i] = ids[m]; ids[m++] = x; }
+        if (m > lo) {
+          const withK = cheap.slice();
+          for (let j = 0; j < P; j++) if (byPart[j * K + k] < withK[j]) withK[j] = byPart[j * K + k];
+          if (!make([...chosen, k], d + 1, withK, lo, m)) return false;
+        }
+        return m === hi || make(chosen, d + 1, cheap, m, hi);
+      };
+      // The deepest branch holding every set: the shops in byFirsts' turn on which they all agree.
+      const chosen: number[] = [], cheap = new Float64Array(P).fill(Infinity);
+      let d = 0;
+      for (; d < K; d++) {
+        const k = byFirsts[d], h = has[k];
+        let i = 1;
+        while (i < N && has[i * K + k] === h) i++;
+        if (i < N) break;
+        if (h) {
           chosen.push(k);
           for (let j = 0; j < P; j++) if (byPart[j * K + k] < cheap[j]) cheap[j] = byPart[j * K + k];
         }
-        at[d] = bound(chosen, d + 1, cheap);
-        if (left || !(at[d] <= b.at + eps)) bad = d;
       }
-      paths.set(b, (r = { at, has, bad }));
-      return r;
-    };
-    const sooner = (a: Branch, b: Branch) => {
-      const A = pathOf(a), B = pathOf(b), inA = A.has;
-      let p = 0;
-      while (inA[byFirsts[p]] === B.has[byFirsts[p]]) p++;
-      if (A.bad >= p || B.bad >= p) return undefined;
-      const x = A.at.subarray(p), y = B.at.subarray(p);
-      if (x[x.length - 1] !== a.at || y[y.length - 1] !== b.at) return undefined;
-      let i = 0, j = 0, next = 2, nx = inA[byFirsts[p]] ? 0 : 1, ny = 1 - nx;
-      for (;;) {
-        if (x[i] < y[j] || (x[i] === y[j] && nx < ny)) {
-          if (++i === x.length) return true;
-          nx = next++;
-        } else {
-          if (++j === y.length) return false;
-          ny = next++;
+      if (d === K || !split(chosen, d, cheap, 0, N)) return undefined;
+      while (steps.length) {
+        const x = steps[0], last = steps.pop()!;
+        if (steps.length) {
+          let i = 0;
+          for (;;) {
+            const l = 2 * i + 1, r = l + 1;
+            let m = i;
+            if (l < steps.length && before(steps[l], last)) m = l;
+            if (r < steps.length && before(steps[r], m === i ? last : steps[m])) m = r;
+            if (m === i) break;
+            steps[i] = steps[m];
+            i = m;
+          }
+          steps[i] = last;
         }
+        if (x.d === K) sorted.push(held[ids[x.lo]]);
+        else if (!split(x.chosen, x.d, x.cheap, x.lo, x.hi)) return undefined;
       }
+      return sorted;
     };
     const quick = () => {
       [order, after, quickly] = [byPlaces, placesAfter, true];
@@ -1165,18 +1256,11 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
       for (let held: Branch[] = [], top = -Infinity; !stray; ) {
         if (held.length && !(heap.length && heap[0].at <= top + 3 * eps)) {
           if (heard.length >= quoteSearch.quick) return false;
-          let lost = false;
           [order, after] = [byFirsts, firstsAfter];
-          held.sort((a, b) => {
-            if (lost) return 0;
-            const first = sooner(a, b);
-            if (first === undefined) lost = true;
-            return first ? -1 : 1;
-          });
+          const sorted = held.length > 1 ? inTurn(held) : held;
           [order, after] = [byPlaces, placesAfter];
-          paths.clear();
-          if (lost) return false;
-          for (const b of held) {
+          if (!sorted) return false;
+          for (const b of sorted) {
             if (!(b.at + 3 * eps <= most()) || heard.length >= quoteSearch.quick) return false;
             heard.push(most());
             visit(new Set(b.chosen.map((k) => quoteShops[k])));
@@ -1187,7 +1271,7 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
         if (!heap.length) return true;
         const b = pop();
         if (b.at > most()) return !held.length && b.at > most() + eps;
-        if (b.d < K) grow(b.chosen, b.d);
+        if (b.d < K) grow(b.chosen, b.d, b.alt);
         else if (b.chosen.length) {
           if (!(b.at + 3 * eps <= most())) return false;
           held.push(b);
@@ -1205,7 +1289,7 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
     while (heap.length) {
       // A branch made is clear of every O found before it (at the same bound and low): only those found since can leave
       // it.
-      const { at, d, chosen, low: lows, since } = pop();
+      const { at, d, chosen, low: lows, since, alt } = pop();
       if (over ? over.look() || at > over.clear(at, lows!, since) : at > limit()) {
         if (over) continue;
         break;
@@ -1217,7 +1301,7 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
         }
         continue;
       }
-      grow(chosen, d);
+      grow(chosen, d, alt);
     }
   };
   const floors = candidates.map((t) => (floored ? floor(t.made) : -Infinity));
