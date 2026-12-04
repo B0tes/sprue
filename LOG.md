@@ -2,6 +2,36 @@
 
 Newest entry first. Each run adds one entry; Tobias can reply inline.
 
+## 2026-12-04 (the quote's search sorts sets that cost the same in one walk, and reuses assignments)
+**Shipped:** two more speedups from PLAN's made-part quotes item. Neither changes any result.
+- Where thousands of sets of quoting shops cost the same to the cent, the quote's own search past eight shops put them
+  in the old turn's order by comparing them two at a time, working each set's branches out again for every group. It
+  now walks the old turn's branches to all of them once. Eighty shops quoting three parts at $10 each take three and a
+  half to four and three quarters seconds, where they took five to seven yesterday. That is still up to two fifths
+  longer than before 2026-12-03: the quicker turn takes up every branch bound alike before it can sort them.
+- `assignFlat()`, which gives each chosen shop a part for a branch's bound, updates only the columns it has taken at
+  each step, and skips its look for missing prices where every row has them all. A branch without the next shop takes
+  its parent's assignment where each part's cheapest is unchanged. This spares 0.8 million of the 2.1 million
+  assignments of `madeWays()` on six catalogs of eighty quoting shops. `madeWays()` takes four fifths of the time there
+  (three to five and a quarter seconds, three and a half to six and a fifth before) and three quarters with sixty
+  shops. `quote()` takes about as long as before.
+
+**Checked:** on 74 measured catalogs each quote and each order is the one it was. On 4,309 random catalogs, the quote,
+the orders and the sets the search visits, in turn, are the same as yesterday's code. Two new tests: `assign()` against
+every way on 3,000 random tables, and 200 catalogs whose carriers cost far more than the other shops, where a set the
+quicker turn reaches takes its parent's sum only with its rows in the same turn. With `quoteSearch.checkKept`, bound()
+now checks each sum a branch takes against one worked out afresh. Planted faults that change a result (children made in
+the other order, ties broken the other way, a sum reused without its check or across re-sorted rows, the assignment's
+deferred update dropped) each fail a test. Faults that only make the walk give up, so the old turn runs again, change
+nothing but the time.
+**Review:** three reviewers with verifiers, on exactness, speed and the words, upheld one finding: a stray backup copy
+of `quote.ts` left by the patch, now removed. No wrong quote and no slowdown found.
+**Preview:** PREVIEW
+**PR:** #PRN, stacked on #66
+**Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product
+passes, seeded faults 11 of 11 caught with 0 false alarms, the board VERIFIED. Ponder not yet, unchanged ($5,371.43).
+Full suite 731 of 731 with KiCad and Chromium.
+
 ## 2026-12-03 (the quote's own search takes the shops in a quicker turn)
 **Shipped:** the next part of PLAN's made-part quotes item. Past eight quoting shops, the quote's own search for the
 cheapest set of shops now takes the shops in a better turn: by how many parts each is the cheapest for, then the

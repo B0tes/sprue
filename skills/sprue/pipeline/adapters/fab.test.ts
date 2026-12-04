@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { catalogProblems } from "../catalog.ts";
 import { buildPlan } from "../stages/plan.ts";
-import { lapsedQuotes, madeWays, quote, quoteSearch, rideAlong, whyUnpriced } from "../stages/quote.ts";
+import { assign, lapsedQuotes, madeWays, quote, quoteSearch, rideAlong, whyUnpriced } from "../stages/quote.ts";
 import type { Bom, BomLine, Checks, Design, Offer, QuoteLine, Request, Sourcing } from "../types.ts";
 import { fabOptions, quotedFile, quotedPart, type FabRates } from "./fab.ts";
 
@@ -926,7 +926,8 @@ test("past eight quoting shops, the quote is the cheapest of every set: on rando
   // Then 180 more (those of nine to twelve shops) of the kinds above, a board, JLCMC and more sellers among them. On
   // these the search past eight takes the shops in its quicker turn (quick()) and visits the same sets as in its first,
   // in the same order: the same quote and the same orders for madeWays() as with the first turn alone, or with the
-  // first after one or two sets of the quicker. And rest() keeps for each try only the figures it would work out.
+  // first after one or two sets of the quicker. And rest() keeps for each try only the figures it would work out, and a
+  // branch takes from the one before it only the assignment's sum it would work out.
   let checked = 0;
   quoteSearch.checkKept = true;
   try {
@@ -986,6 +987,93 @@ test("past eight quoting shops, the quote is the cheapest of every set: on rando
     quoteSearch.checkKept = false;
   }
   assert.ok(checked > 120, `${checked} catalogs past eight`);
+});
+
+test("assign() gives each row a column of its own at the least cost, or none where there is no way: against every way on random tables", () => {
+  // Whole-dollar costs, so that every sum is exact; gaps (Infinity), ties and rows with one column they may take.
+  let seed = 5;
+  const rnd = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const least = (cost: number[][], r: number, used: boolean[]): number => {
+    if (r === cost.length) return 0;
+    let best = Infinity;
+    for (let c = 0; c < used.length; c++) if (!used[c] && cost[r][c] < Infinity) {
+      used[c] = true;
+      best = Math.min(best, cost[r][c] + least(cost, r + 1, used));
+      used[c] = false;
+    }
+    return best;
+  };
+  let none = 0;
+  for (let n = 0; n < 3000; n++) {
+    const m = 1 + Math.floor(rnd() * 6), rows = 1 + Math.floor(rnd() * m), gaps = rnd() * 0.7, ties = rnd() < 0.5;
+    const cell = () => (rnd() < gaps ? Infinity : ties ? [10, 12][Math.floor(rnd() * 2)] : Math.floor(rnd() * 40));
+    const cost = Array.from({ length: rows }, () => Array.from({ length: m }, cell));
+    if (rnd() < 0.2) cost[0] = cost[0].map((_, c) => (c === 0 ? 7 : Infinity));
+    const want = least(cost, 0, new Array<boolean>(m).fill(false)), got = assign(cost);
+    if (want === Infinity) {
+      assert.equal(got, undefined, `table ${n}`);
+      none++;
+      continue;
+    }
+    assert.ok(got && new Set(got).size === rows, `table ${n}`);
+    assert.equal(got.reduce((t, c, r) => t + cost[r][c], 0), want, `table ${n}`);
+  }
+  assert.ok(none > 100 && none < 2900, `${none} tables with no way`);
+});
+
+test("past eight quoting shops, a set the quicker turn reaches takes the assignment's sum of the branch before it only with its rows in that turn", () => {
+  // Carriers far dearer than the other shops, at prices of many magnitudes: a set's carriers take parts they are not
+  // the cheapest for, and the sum of their assignment can round otherwise with its rows in byFirsts' turn, which bound()
+  // takes them in for a set quick() reaches. With quoteSearch.checkKept, bound() checks each sum a branch takes.
+  const part = (id: string) => ({ id, name: id, role: id, process: "cnc", qtyPerUnit: 1, spec: SPEC, file: `fab/${id}.step` }) as BomLine;
+  const buy = (id: string) => ({ id, name: id, role: id, process: "buy", qtyPerUnit: 1, spec: {}, mpn: `M-${id}` }) as unknown as BomLine;
+  const at = (shop: string, id: string, usd: number) => weerg({ supplier: shop, sku: `${shop}-${id}`, priceBreaks: [{ qty: 1, shopTotal: usd, unitUsd: usd }] },
+    { part: `fab/${id}.stl`, currency: "USD", usdPerEur: undefined });
+  const cents = (x: number) => Math.round(x * 100) / 100;
+  let seed = 17;
+  const rnd = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const shuffle = <T,>(xs: T[]) => {
+    for (let i = xs.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [xs[i], xs[j]] = [xs[j], xs[i]]; }
+    return xs;
+  };
+  let searched = 0;
+  quoteSearch.checkKept = true;
+  try {
+    for (let n = 0; n < 200; n++) {
+      const shops = shuffle(Array.from({ length: 9 + Math.floor(rnd() * 4) }, (_, k) => `S${k}`)), nParts = 4 + Math.floor(rnd() * 5);
+      const carriers = shops.slice(0, 3 + Math.floor(rnd() * (Math.min(7, shops.length - 2) - 2))), scale = 10 ** Math.floor(rnd() * 5);
+      const shopQuotes: Record<string, Offer[]> = {};
+      for (let i = 0; i < nParts; i++)
+        shopQuotes[`L${i}`] = shuffle(shops.filter((s) => carriers.includes(s) || rnd() < 0.8))
+          .map((s) => at(s, `L${i}`, cents(((carriers.includes(s) ? 50 + rnd() * 450 : 1 + rnd()) * scale * (1 + rnd())) / 3)));
+      const shipsWith: Record<string, string> = {}, shipping: Record<string, number> = {};
+      const lines = carriers.map((f, k) => {
+        shipsWith[`R${k}`] = f;
+        shipping[`R${k}`] = cents((scale * (1200 + rnd() * 800)) / 7);
+        return { lineId: `b${k}`, offers: [{ supplier: `R${k}`, sku: `R${k}-b${k}`, mpn: `M-b${k}`, url: "https://example.com/s",
+          priceBreaks: [{ qty: 1, unitUsd: cents(rnd() * 3) }], stock: 1000, leadDays: 3, source: "snapshot", capturedAt: "2026-11-16" } as Offer] };
+      });
+      for (const s of shops) shipping[s] = cents((scale * rnd()) / 9);
+      const b: Bom = { slug: "lid", units: 1, lines: [...Object.keys(shopQuotes).map(part), ...lines.map((l) => buy(l.lineId))] };
+      quoteSearch.seen = [];
+      quote(b, { slug: "lid", unsourced: [], lines } as Sourcing, { ...rates, shopQuotes }, shipping, () => 1, { shipsWith });
+      if (quoteSearch.seen.length) searched++;
+    }
+  } finally {
+    quoteSearch.checkKept = false;
+    quoteSearch.seen = undefined;
+  }
+  assert.ok(searched > 180, `${searched} catalogs searched past eight`);
 });
 
 test("past eight quoting shops, the quicker turn of the shops gives way to the first where it cannot be sure, and visits the sets in the first's order", () => {

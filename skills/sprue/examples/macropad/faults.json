@@ -1,7 +1,7 @@
 {
   "slug": "macropad",
   "ok": true,
-  "generatedAt": "2026-12-03T11:59:15Z",
+  "generatedAt": "2026-12-04T11:38:23Z",
   "ran": 11,
   "caught": 11,
   "pct": 100,
@@ -332,7 +332,7 @@
     "reference/faults.json": "e3c2b95b6be5f4ec7fd11205a9a9d44e0033f88f907aba8bd2b372ff77065fa4",
     "reference/reference.json": "68d5e87b29745fb215e66556f075c52d2361d455a299278cd10dcbb7a001c1c5",
     "request.json": "6b8e430c526298374e74c9c278eaaf7a75281cc28d78f616c1b08393ffabbf32",
-    "sprue:gates": "d2614886a96b5e969f500d6c701b1f22a1dec0a9851c40fa3b722d13e3b71321"
+    "sprue:gates": "5f3fde83382f7ac9976771dc8b32ed297908af2dd9ed73603e84eb23e7c39ac4"
   },
-  "seconds": 281
+  "seconds": 344.6
 }
