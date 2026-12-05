@@ -65,11 +65,12 @@ function shopsFor(ex: Explorer, choice: number[]) {
 /** One offer worth picking in the explorer: another shop for a bought line, where shipping moves the
  * total by more than the part's own price difference. The smallest such change wins. Worked out with the
  * explorer's own requote (the line pinned, the rest free to move, as `sprue pick` does), so it matches what the
- * page shows and what the swap would quote. */
+ * page shows and what the swap would quote (none past eight shops quoting made parts, where it may not). */
 export function tryIt(ex: Explorer): TryIt | undefined {
   // Where the search for the ways of making the made parts a pick could make the cheapest stopped short (explorer.json
-  // waysCut), a pick may come to more than the swap would quote: not one to show.
-  if (ex.waysCut) return undefined;
+  // waysCut), a pick may come to more than the swap would quote; and past eight shops quoting them (setsSearched), the
+  // swap's own search may stop at its limit and quote more: not one to show.
+  if (ex.waysCut || ex.setsSearched) return undefined;
   const base = quoteChoice(ex);
   const before = totalFor(ex, base);
   const { charging } = shopsFor(ex, base);

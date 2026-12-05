@@ -52,9 +52,9 @@
  * @typedef {{ slug: string, product: string, brief: string, units: number, region: string, budgetUsd?: number,
  *   summary: string, architecture: string[], params: Record<string, number | string | undefined>, assembly: string[],
  *   lines: ExplorerLine[], shipping: Record<string, number>, shippingRead?: string[], shippingAtCheckout?: string[], shipsWith?: Record<string, string>, needsRider?: string, riders?: string[],
- *   ways?: ExplorerWay[], quoteWay?: number, waysCut?: boolean, quoted?: boolean,
+ *   ways?: ExplorerWay[], quoteWay?: number, waysCut?: boolean, setsCut?: boolean, setsSearched?: boolean, quoted?: boolean,
  *   totals: { batchUsd: number, perUnitUsd: number, longestLeadDays: number, unquoted: string[] },
- *   phases?: { name: string, units: number, batchUsd: number, longestLeadDays: number, file: string }[],
+ *   phases?: { name: string, units: number, batchUsd: number, longestLeadDays: number, file: string, setsCut?: boolean }[],
  *   costNotes?: string[], estimates?: string[], limits?: { kind: string, title: string, detail: string, found: string[] }[], checks: ExplorerCheck[], inspect?: ExplorerInspect, score?: any,
  *   previews: { name: string, svg: string }[], designMd?: string, buildPlanMd?: string,
  *   figure?: { caption?: string, steps: { n: number, text: string, lines: string[], counts?: Record<string, number> }[], hidden?: Record<string, string>,
@@ -147,13 +147,38 @@ function unitUsd(x) {
 /**
  * Where the search for the ways of making the made parts that a pick could make the cheapest stopped short (explorer.json
  * waysCut: more than eight shops quote them, quote.ts madeSearch): the ways the page weighs, and that a pick may come to
- * more than /sprue swap quotes for it, never less (/sprue swap in backticks). None where it did not stop.
+ * more than /sprue swap quotes for it (/sprue swap in backticks), and less only where the swap's own search for the
+ * cheapest set of those shops stops at its limit (quote.ts setSearch), as it can with a line pinned whether or not the
+ * quote's did, and as it then says. None where it did not stop.
  * @param {Explorer} ex @returns {string | undefined}
  */
 export function waysCutNote(ex) {
   if (!ex.waysCut) return undefined;
   return "With this many shops quoting the made parts, the search for every way of making them that a pick could make the cheapest stopped at its limit, so the page may not weigh them all. "
-    + `It weighs ${ex.ways?.length ? plural(ex.ways.length, "way") : "only the quote's"}, so a pick here may come to more than \`/sprue swap\` quotes for it, never less.`;
+    + `It weighs ${ex.ways?.length ? plural(ex.ways.length, "way") : "only the quote's"}, so a pick here may come to more than \`/sprue swap\` quotes for it, and less only where the swap's own search for the cheapest set of those shops stops at its limit, as it then says.`;
+}
+
+/**
+ * Where the quote's search for the cheapest set of the shops quoting the made parts stopped at its limit (explorer.json
+ * setsCut: more than eight shops quote them, quote.ts setSearch): that the total is the cheapest of the sets it reached.
+ * None where it did not stop.
+ * @param {Explorer} ex @returns {string | undefined}
+ */
+export function setsCutNote(ex) {
+  if (!ex.setsCut) return undefined;
+  return "With this many shops quoting the made parts, the search for the cheapest set of them stopped at its limit, so the total is the cheapest "
+    + "of the sets it reached, and another set may cost less.";
+}
+
+/**
+ * The same for order A or B of a first-article run whose own search stopped so (explorer.json phases[].setsCut): that
+ * order's total alone. None where it did not stop.
+ * @param {{ name: string, setsCut?: boolean }} p @returns {string | undefined}
+ */
+export function phaseCutNote(p) {
+  if (!p.setsCut) return undefined;
+  return `With this many shops quoting the made parts, the search for the cheapest set of them for order ${p.name} stopped at its limit, so order ${p.name}'s total `
+    + "is the cheapest of the sets it reached, and another set may cost less.";
 }
 
 /** Pieces of a line the batch needs: explorer.json's needQty (spares and batch-level items included), or per unit × units. */
@@ -452,9 +477,10 @@ function requoteEach(ex, pins) {
  * line from one, as chooseRiding() in quote.ts does, which can cost more; with `riding` false, the cheapest mix
  * whatever rides, the made lines where the quote put them. Where a pick can move a made line (ex.ways, as `sprue pick`
  * quotes the whole order again), the same over each order of the made lines the quote weighs, the cheapest kept
- * (requoteWays()); where the search for those stopped short (waysCut), no less than `sprue pick` quotes and maybe
- * more. Returns the option per line (-1 for made and unpriced lines), the batch total and, with ways, the
- * order of made lines it is with (withWay() gives the explorer with it).
+ * (requoteWays()); where the search for those stopped short (waysCut), maybe more than `sprue pick` quotes; and where
+ * `sprue pick`'s own search for the cheapest set of quoting shops stops at its limit (setSearch, which a pin can make
+ * it reach where the quote's did not), maybe less. Returns the option per line (-1 for made and unpriced lines), the
+ * batch total and, with ways, the order of made lines it is with (withWay() gives the explorer with it).
  * @param {Explorer} ex @param {Map<number, number>} pins @param {boolean} [riding]
  * @returns {{ choice: number[], total: number, way?: number }}
  */
@@ -1614,8 +1640,13 @@ export function mount(element, data, options = {}) {
                 "Packs round the order up, and each shop's shipping is counted once",
                 readIn(quoted0.shipping).length ? `; only ${shippingReadNote(ex, readIn(quoted0.shipping))}, the rest are estimates` : ", as an estimate: no shop's rate was read",
                 ex.waysCut ? ". Picking another offer requotes the order. Nothing has been ordered."
-                  : [". Picking another offer requotes the order, as ", h("code", null, "/sprue swap"), " would. Nothing has been ordered."]),
+                  : [". Picking another offer requotes the order, as ", h("code", null, "/sprue swap"), " would",
+                    // Past eight shops quoting the made parts, the swap's own search, with a line pinned, can stop where
+                    // the quote's did not, and quote more.
+                    ex.setsSearched ? ", unless its own search for the cheapest set of the shops quoting the made parts stops at its limit, as it then says" : "",
+                    ". Nothing has been ordered."]),
               ex.waysCut ? h("p", { class: "ax-note ax-cut" }, ticks(waysCutNote(ex))) : null,
+              ex.setsCut ? h("p", { class: "ax-note ax-sets-cut" }, setsCutNote(ex)) : null,
               costNotesBlock("Not in this total")),
             sumBar, sumAside)),
         h("div", { class: "ax-wide" }, h3("suppliers", "Suppliers and shipping"),
@@ -1728,10 +1759,13 @@ export function mount(element, data, options = {}) {
   }
 
   // What the swap does with a line the requote moved: the same, but where the search for the ways of making the made
-  // parts stopped short (waysCut), the swap may move other lines instead.
+  // parts stopped short (waysCut), the swap may move other lines instead; and past eight shops quoting them
+  // (setsSearched), unless the swap's own search stops at its limit.
   const swapToo = ex.waysCut
     ? " The swap for the line you picked may move it too, or other lines instead: the page may not weigh every way of making the made parts."
-    : " The swap for the line you picked moves it too.";
+    : ex.setsSearched
+      ? " The swap for the line you picked moves it too, unless its own search for the cheapest set of the shops quoting the made parts stops at its limit, as it then says."
+      : " The swap for the line you picked moves it too.";
 
   function renderRow(i) {
     const r = rowRefs.get(i);
@@ -1865,8 +1899,9 @@ export function mount(element, data, options = {}) {
         h("div", { class: "ax-delta-head" }, h("strong", { class: "ax-num", "data-delta": d }, `${signed(d)} vs the quote`),
           h("span", { class: "ax-muted" }, `Quote ${usd(quoted0.total)}, ${plural(changedLines, "line")} changed`)),
         rows.length ? h("dl", { class: "ax-delta-rows" }, rows.map(([k, v]) => h("div", null, h("dt", null, k), h("dd", { class: "ax-num" }, signed(v))))) : null,
-        // Where the search for the ways of making the made parts stopped short, the total may be more than the swap's.
-        ex.waysCut ? h("p", { class: "ax-note ax-delta-cut" }, h("code", null, "/sprue swap"), " may quote these picks for less, and move other lines than these: the page may not weigh every way of making the made parts.") : null,
+        // Where the search for the ways of making the made parts stopped short, the total may be more than the swap's (or
+        // less, where the swap's own search for the cheapest set of the shops quoting them stops at its limit).
+        ex.waysCut ? h("p", { class: "ax-note ax-delta-cut" }, h("code", null, "/sprue swap"), " may quote these picks for less (or for more, where its own search for the cheapest set of the shops quoting the made parts stops at its limit, as it then says), and move other lines than these: the page may not weigh every way of making the made parts.") : null,
         h("button", { class: "ax-btn", type: "button", "data-reset": "" }, icon("reset"), "Reset to the quote")) : null,
       h("dl", { class: "ax-sum-rows" },
         h("div", null, h("dt", null, "Parts and fab"), h("dd", { class: "ax-num" }, usd(now.parts))),
@@ -2035,6 +2070,7 @@ export function mount(element, data, options = {}) {
         h("span", null, `Order ${p.name}: ${plural(p.units, "unit")}${p.name === "B" ? " and the spares" : ""}`),
         h("span", { class: "ax-num" }, ` ${usd(p.batchUsd)}`),
         h("span", { class: "ax-sub" }, `${plural(p.longestLeadDays, "day")} lead · `, h("code", null, p.file))))),
+      ...phases.map((p) => (p.setsCut ? h("p", { class: "ax-note ax-sets-cut" }, phaseCutNote(p)) : null)),
       h("p", { class: "ax-note" }, `Build and check the first units before order B. As quoted, two orders cost ${usd(both)}, ${vsOne(both, ex.totals.batchUsd)}; picks in the BOM don't change these.`)) : null;
     const notes = costNotesBlock("Not in the total");
 

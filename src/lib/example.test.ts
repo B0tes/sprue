@@ -379,6 +379,9 @@ test("the Try this card names a shop as leaving the order only where nothing is 
   // Where the search for the ways of making the made parts a pick could make the cheapest stopped short, the same pick
   // may come to more than `sprue pick` quotes for it: no card.
   assert.equal(tryIt({ ...rider, needsRider: undefined, riders: undefined, waysCut: true }), undefined);
+  // Nor past eight shops quoting the made parts, where the swap's own search for the cheapest set of them may stop at its
+  // limit and quote more.
+  assert.equal(tryIt({ ...rider, needsRider: undefined, riders: undefined, setsSearched: true }), undefined);
   // JLCMC's $0 coming off is no reason: the card said it saved its $0.00 shipping.
   assert.deepEqual(tryWhy(plain!), ["Z adds $9.00 of shipping"]);
   // Where Craftcloud prints the lid for $6 and $3 shipping (explorer.json ways), the pick of Z's nut makes it there, as

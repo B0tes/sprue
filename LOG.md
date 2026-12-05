@@ -2,6 +2,52 @@
 
 Newest entry first. Each run adds one entry; Tobias can reply inline.
 
+## 2026-12-05 (the quote's own search gets a limit, and both limits count work, not steps)
+**Shipped:** two items from PLAN's made-part quotes item.
+- Past eight quoting shops, the quote's own search for the cheapest set of them had no limit: eighty shops quoting 48
+  parts at random prices took up to half a minute on one catalog, and catalogs of whole-dollar prices ran on for many
+  minutes. It now stops past 8,000,000 bounds (`setSearch`) and says so: quotes.json and explorer.json carry `setsCut`,
+  `sprue quote` and `sprue pick` print a flag, and the page says so under the bill of materials. Order A's or B's
+  search has its own flag, named by that order. The quote is then the cheapest order of the sets it reached, a real
+  order, so it is a flag and not a fault. No measured random catalog reaches the limit (the most, eighty shops quoting
+  48 parts, bound 6.2 million weighed); the catalogs of whole-dollar prices of 24, 48 and 96 parts that ran on for
+  minutes reach it in 45 to 88 seconds.
+- A step of either search takes longer with more quoted parts: a look of the search for the orders about 4 to 6
+  microseconds with 24, 8 to 10 with 48 and about 20 with 96, and a bound of the quote's own about 6 to 9, 8 to 13 and
+  20 to 28 (about 6, 13 to 18 and 31 on whole-dollar catalogs). Both limits now weigh each step by the parts
+  (`searchWeight`): past 24 parts a step counts as (12 + parts) / 36 of one, so they stop after about as long whatever
+  the parts, and in the same place on any machine, as no clock is read. With 24 parts or fewer, as on both example
+  products, the search for the orders stops where it did.
+
+`sprue pick` runs the quote's search again with the line pinned, and a pin can take it past the limit where the quote's
+ended (eighty shops quoting 24 parts: 2,763 bounds unpinned, past 8,000,000 with one line pinned). So past eight shops
+quoting made parts, the page adds, beside its requote and by each line a pick moves, "unless its own search ... stops
+at its limit", `sprue bom <line>` says under a line's offers that the swap may then quote more, and the home page shows
+no "Try this" card. Where the search for the orders stopped short too, the page says the swap may quote a pick for more
+or for less.
+What it does not cover: the limit counts bounds, not the sets the search then visits. Where thousands of sets cost the
+same, visiting them can still take minutes (one catalog of thirty-two shops quoting 26 parts at whole-dollar prices ran
+over ten, as it did before). That is now on PLAN.
+
+**Checked:** on 4,394 random catalogs and the 74 measured ones, each quote, each order and the sets visited are as they
+were. On 57,265 runs forced to stop, each quote is a real order, no cheaper than the full search's, and the sets
+visited are the first of the full search's. On 120 catalogs of 25 to 60 quoted parts, each weighed search stops exactly
+where the unweighed one does at the scaled limit. New tests stop the search in each of its turns, run `sprue quote`
+with a limit where only order A's search stops and at 0, where each does, as `sprue pick` then says, and pin a page
+where `sprue pick` stops and the page does not ($56.03 on the page, $57.14 from the swap). Planted faults (the weight
+ignored or applied to every count, either limit hit one step early, bound() not stopping in either turn, the first
+turn rerun after a stop, the other search counted, A's flag folded into the quote's, a flag dropped from `sprue quote`,
+`sprue pick` or the page, a hedge dropped from the page, `sprue bom` or the home page's card) each fail a test.
+**Review:** three reviewers with verifiers, on exactness, speed and the words, upheld nine findings, in the words, the
+timings and the tests; no wrong quote. All are fixed, with tests. A check of the fixes found four more, and a last
+check of these notes and the PR against the code found a hedge `sprue bom` left out and some claims overstated; all
+fixed, with two more checks in the tests.
+**Preview:** https://anatomy-2-git-claude-2026-12-05-search-limits-b0tes-projects.vercel.app
+**PR:** #68, stacked on #67
+**Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product
+passes, seeded faults 11 of 11 caught with 0 false alarms, the board VERIFIED. Ponder not yet, unchanged ($5,371.43).
+Full suite 737 of 737 with KiCad and Chromium.
+
 ## 2026-12-04 (the quote's search sorts sets that cost the same in one walk, and reuses assignments)
 **Shipped:** two more speedups from PLAN's made-part quotes item. Neither changes any result.
 - Where thousands of sets of quoting shops cost the same to the cent, the quote's own search past eight shops put them
