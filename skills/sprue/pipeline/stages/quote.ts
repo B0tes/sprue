@@ -332,12 +332,13 @@ const QUOTE_SHOPS = 8;
 
 /** How far madeWays() looks, past QUOTE_SHOPS quoting shops, for the orders a pick could make the cheapest (quote()'s
  * second search): it stops after `ways` more orders it could not rule out, `sets` sets of quoting shops laid, `most`
- * looks at a branch or an order, or past `looks` looks at the first with no order kept in the last `pace`, whichever
- * comes first, and says so (`cut`, explorer.json `waysCut`), not knowing whether any was left. Where each carrier is
- * cheap and the shop riding with it ships dear on its own and sells a line another shop sells too, nearly every set of
+ * looks at a branch or an order, or past `looks` looks at the first with no order kept in the last `pace` (each look
+ * weighed by the parts quoted, searchWeight below: past 24 parts, each counts as more than one), whichever comes
+ * first, and says so (`cut`, explorer.json `waysCut`), not knowing whether any was left. Where each carrier is cheap
+ * and the shop riding with it ships dear on its own and sells a line another shop sells too, nearly every set of
  * carriers, of no more of them than there are parts, is the cheapest order for some pick: with sixteen quoting shops
- * quoting as many parts as there are carriers, twelve of them took a quarter of a minute and 4 MB of explorer.json, and
- * fourteen three and a half minutes and 20 MB, where the cap leaves under a second and under half a megabyte (each
+ * quoting as many parts as there are carriers, twelve of them took a quarter of a minute and 4 MB of explorer.json,
+ * and fourteen three and a half minutes and 20 MB, where the cap leaves under a second and under half a megabyte (each
  * order adds where its made lines are and its shops' shipping, 2 to 4 KB with forty quoting shops). With many quoting
  * shops, the orders can come far apart: of forty catalogs of forty shops quoting 24 parts at random prices (those
  * above, seeds 1 to 40), one lists its 30 more orders over 1.6 million looks, as many as 162,000 apart, where a limit
@@ -345,11 +346,64 @@ const QUOTE_SHOPS = 8;
  * a half to nine and a half (measured on 2026-12-02, where the whole search took 22 on 2026-12-01). Where no order
  * comes for 250,000 looks, it stops there, and no sooner than 600,000: of six catalogs as those but of eighty quoting
  * shops, four at 600,000 with none past the quote's own (the first comes at 640,000 to 1.1 million looks, or none in
- * 2.5 million), and of six of sixty, two whose orders come up to 350,000 and 440,000 looks apart, at 600,000 with those
- * found before. A look takes 4 to 7 microseconds with 24 parts and 10 to 40 with 96, so `most` stops it within ten to
- * twenty seconds with 24 parts and about a minute with 96. The page then prices a pick with the orders found, which can
- * come to more than `sprue pick` finds, never more than with only those the quote weighs unpinned. Tests lower them. */
+ * 2.5 million), and of six of sixty, two whose orders come up to 350,000 and 440,000 looks apart, at 600,000 with
+ * those found before. A look takes about 4 to 6 microseconds with 24 parts (measured on 2026-12-05 on long searches),
+ * and longer as the orders it is checked against grow (those found and not beaten by another: 7 to 9 on average where
+ * about sixty were, on the longest search, of 1.6 million looks, and 10 or 11 by its end), so `most` stops it within
+ * about a quarter of a minute where few are (12 to 14 seconds on one that reached it), and later where many are; with
+ * more parts a look takes longer, and counts for more (searchWeight), so that it stops within about as long. The page
+ * then prices a pick with the orders found, which can come to more than `sprue pick` finds, never more than with only
+ * those the quote weighs unpinned. Tests lower them. */
 export const madeSearch = { ways: 256, sets: 1024, looks: 600_000, pace: 250_000, most: 2_400_000 };
+
+/** What a look of madeWays()' search (madeSearch) and a bound of quote()'s own (setSearch), past QUOTE_SHOPS quoting
+ * shops, count towards their limits: one where `parts` parts or fewer are priced from shops' quotes, and past that
+ * (`base` + the parts) / (`base` + `parts`), as each takes longer with more parts. Measured on 2026-12-05 on long
+ * searches on one machine, a look took about 4 to 6 microseconds with 12 or 24 quoted parts (forty to eighty quoting
+ * shops: their number made little difference; 7 to 9 where many orders found stay unbeaten, as a look is checked
+ * against each), 8 to 10 with 48 and about 20 with 96, about in proportion to 12 more than the parts. So with 48 parts
+ * a look counts as 60/36 of one, with 96 as three, and the limits stop a search after about as long whatever the
+ * parts. No clock is read: the same inputs give the same quote and orders on any machine, however fast. With 24 parts
+ * or fewer, as on both example products, each counts as one: madeWays()' search stops where it did before 2026-12-05,
+ * and quote()'s own at setSearch.most bounds as they are, a limit it did not have before. Tests set `parts` to
+ * Infinity to count each as one. */
+export const searchWeight = { parts: 24, base: 12 };
+
+/** searchWeight for `parts` quoted parts as [n, d]: a look or a bound counts n / d of one, n and d whole numbers. */
+const weightOf = (parts: number): [number, number] =>
+  parts > searchWeight.parts ? [searchWeight.base + parts, searchWeight.base + searchWeight.parts] : [1, 1];
+
+/** How far quote()'s own search goes past QUOTE_SHOPS quoting shops (bounded() without `over`), for every set whose
+ * orders could cost no more than the cheapest found: past `most` bounds of a branch or a set, each weighed as
+ * searchWeight has it (in its quicker turn of the shops, in inTurn() and in its first turn alike), it stops at once,
+ * visiting no more sets and not starting again in its first turn. The quote is then the cheapest order of the sets it
+ * visited, and says so (quotes.json `setsCut`): another set may cost less. The limit is new on 2026-12-05, at any
+ * number of parts. Measured that day on one machine, with eighty quoting shops quoting 48 parts at random prices
+ * (seven carrying a shop, the others riding with a print service), the search bound 0.92 and 3.7 million branches on
+ * two catalogs, in 12 and 31 seconds (1.5 and 6.2 million weighed), and with 24 parts at most 0.12 million, in about a
+ * second: a bound took about 6 to 9 microseconds with 24 parts, 8 to 13 with 48 and 20 to 28 with 96, or 5 to 9.5
+ * weighed. With thirty-two to sixty-four quoting shops quoting at whole-dollar prices, most of them shipping free, a
+ * bound took about 6 microseconds with 24 parts, 13 to 18 with 48 and about 31 with 96 (up to 11 weighed), and the
+ * search reached the limit in 45 to 88 seconds, where before it ran on for minutes (past 21 million bounds in two
+ * minutes with 24 parts, and over seven minutes with 48 and 96). So 8,000,000 stops its bounds within about a minute
+ * and a half at any number of parts, past where any of the random catalogs stops; at 3,000,000 the second of those
+ * stopped after about 16 seconds, at the same total. It counts the branches bound, not the sets visited, each laid and
+ * priced: where thousands of sets cost the same, visiting them can take far longer, as it did before (thirty-two
+ * quoting shops quoting 26 parts at whole-dollar prices, most of them shipping free, bound 1.1 million branches in
+ * seven seconds, then visited sets at about fifty a second for over ten minutes). Tests lower it. */
+export const setSearch = { most: 8_000_000 };
+
+/** What `sprue quote`, `sprue pick` and the page's build say where that search stopped at its limit (quotes.json
+ * `setsCut`): a flag, not a fault, as the quote is still an order of real prices. */
+export const SETS_CUT = "past eight quoting shops, the search for the cheapest set of shops stopped at its limit, so the quote's total is the "
+  + "cheapest of the sets it reached and another set may cost less";
+/** The same for order A or B of a first-article run (quotes.json phases[].setsCut): that order's total alone. */
+export const phaseSetsCut = (name: string) => `past eight quoting shops, the search for the cheapest set of shops for order ${name} stopped `
+  + `at its limit, so order ${name}'s total is the cheapest of the sets it reached and another set may cost less`;
+/** Whether quote() may search for the cheapest set of quoting shops up to setSearch's limit with these rates: more
+ * than QUOTE_SHOPS shops quote made parts in rates.shopQuotes. It counts every quoting shop there, not only those
+ * quoting this bom's parts, so it can be true where the search does not run, never false where it does. */
+export const setsSearched = (rates: FabRates) => quotingShops(rates).size > QUOTE_SHOPS;
 
 /** Whether quote() leaves out a try whose floor is above the total of an order it keeps: tests set `floors` to false to
  * price every try, and past QUOTE_SHOPS quoting shops to try every set of them, to check that the floors change no
@@ -379,7 +433,8 @@ export type MadeWay = { at: number[]; fab?: string; when?: string[] };
  * bought line), so each of those is here too, with the shops a pin to which could make quote() weigh it (`when`: an
  * order also weighed unpinned has none); past QUOTE_SHOPS quoting shops, those it weighs unpinned and every other that
  * could be the cheapest with some lines pinned (quote() below), until madeSearch stops it (with `cut` where it stopped short).
- * The page prices a pick with each of them (explorer.json ways), as `sprue pick` would. */
+ * The page prices a pick with each of them (explorer.json ways), as `sprue pick` would, but where `sprue pick`'s own
+ * search with the pins stops at setSearch.most (its setsCut). */
 export function madeWays(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: Record<string, number>,
   need: (l: BomLine) => number = (l) => batchNeed(l, bom.units), notes: ShippingNotes = {}): { lines: string[]; fabs: QuoteLine[][]; ways: MadeWay[]; cut?: true } {
   const was = collecting;
@@ -517,9 +572,16 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
   // all of them (where they are up to QUOTE_SHOPS); then every set whose ways could cost no more than the cheapest
   // order found, each with all its carriers given a part at once (bounded(), below), so the quote is the cheapest of
   // every way there too (of orders that cost the same, not always the one trying every set keeps), where every price
-  // is a number and the floors hold (floored, below); elsewhere only the first sets, not always the cheapest. A set's
-  // try on a shipsWith try counts as that one does, only where a line rides with its fab.
+  // is a number, the floors hold (floored, below) and the search ends within its limit (setSearch, else `setsCut`);
+  // elsewhere only the first sets, not always the cheapest. A set's try on a shipsWith try counts as that one does,
+  // only where a line rides with its fab.
   const quotedAt = fabs.map((o, i) => (base[i].shopQuote ? o : []));
+  // What a look of madeWays()' search past QUOTE_SHOPS, and a bound of the quote's own, counts towards their limits:
+  // `weight[0] / weight[1]` of one, by the number of parts priced from quotes (searchWeight). A count is past a limit
+  // where the count times the first is more than the limit times the second, so with whole numbers the comparison is
+  // exact, and with a weight of 1 (24 parts or fewer) it is the count against the limit as it is.
+  const weight = weightOf(quotedAt.filter((o) => o.length).length);
+  const past = (count: number, limit: number) => count * weight[0] > limit * weight[1];
   const quoteShops = [...new Set(quotedAt.flat().map((q) => q.supplier))];
   const baseShops = quotedAt.flatMap((o, i) => (o.length ? [base[i].supplier] : []));
   // Every set up to QUOTE_SHOPS shops, and past it where a test prices every try (quoteSearch.floors off, on catalogs
@@ -819,9 +881,11 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
    * With `over`, the bound is of a way's fixedOf() alone (its made lines and their shipping, nothing bought), with the
    * least each shop selling a bought line could be weighed at by a way of the branch, and a branch is left
    * where `over` says so of those (bound above its clear(), with a look() counted for each branch made and each taken
-   * up), not by `most`. */
+   * up), not by `most`. Without `over`, it stops at once where its bounds, each weighed as a look is (searchWeight),
+   * pass setSearch.most, visiting no more sets, and returns true (else false): the sets it visited may then not
+   * be every set whose ways could cost `most` or less. */
   const bounded = (most: () => number, visit: (allowed: Set<string>) => void,
-    over?: { look: () => boolean; clear: (at: number, low: Float64Array, since?: number) => number; found: () => number }) => {
+    over?: { look: () => boolean; clear: (at: number, low: Float64Array, since?: number) => number; found: () => number }): boolean => {
     const rideTo = new Map(Object.entries(notes.shipsWith ?? {}).filter(([s, f]) => s !== f));
     const printed = new Map<string, number>();
     const fromRates = (s: string) => {
@@ -989,10 +1053,18 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
     const gone = (at: number) => (over ? at > (safe = over.clear(at, fresh)) : at > limit());
     // The assignment's sum bound() last came to (`alt`), undefined where it came to none.
     let summed: number | undefined;
+    // Without `over`, the bounds worked out so far, in either turn of the shops and in inTurn() alike, and whether they
+    // passed setSearch.most: from then on each branch is left at once (bound Infinity), and the search stops.
+    let bounds = 0, stopped = false;
     const bound = (chosen: number[], d: number, mins: Float64Array, given?: number) => {
       left = false;
       summed = undefined;
       safe = -Infinity;
+      if (!over && past(++bounds, setSearch.most)) stopped = true;
+      if (stopped) {
+        left = true;
+        return Infinity;
+      }
       for (let i = 0; i < K; i++) may[order[i]] = i < d ? 0 : 1;
       for (const k of chosen) may[k] = 1;
       for (const k of chosen) lift[k] = 0;
@@ -1161,13 +1233,14 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
     // within `eps`, far more than the floating point loses), each set bound alike in both (its shops in byFirsts' turn),
     // and visits each whose bound is no more than limit() as the sets before it leave it. Only the turn of sets bound
     // within a few eps of each other can differ: quick() visits a set once every branch bound within 3 eps of it is
-    // taken up, and those of them that are sets in the turn byFirsts' heap takes them up (inTurn()). Where it cannot be
-    // sure (a set or a branch left near limit(), or inTurn() unsure), it stops and says so, and the search in byFirsts'
-    // turn runs from the start, as without it, visiting again each set quick() visited (to no effect, as ways() lays
-    // each set once) with limit() as it was then (`heard`). eps is a ten-millionth of the limit and no more than a tenth
-    // of a cent, so a set bound at the least found stays within the limit's margin of 0.006 (above about $20,000 the
-    // ten-millionth would pass it, and quick() would stop at the first set); quick() runs only where the limit is
-    // under $100,000,000, where the floating point loses far less than that.
+    // taken up, and those of them that are sets in the turn byFirsts' heap takes them up (inTurn()). Where it cannot
+    // be sure (a set or a branch left near limit(), or inTurn() unsure), it stops and says so, and the search in
+    // byFirsts' turn runs from the start (but not where it stopped at setSearch.most, which stops the whole search),
+    // as without it, visiting again each set quick() visited (to no effect, as ways() lays each set once) with
+    // limit() as it was then (`heard`). eps is a ten-millionth of the limit and no more than a tenth of a cent, so a
+    // set bound at the least found stays within the limit's margin of 0.006 (above about $20,000 the ten-millionth
+    // would pass it, and quick() would stop at the first set); quick() runs only where the limit is under
+    // $100,000,000, where the floating point loses far less than that.
     const heard: number[] = [];
     const eps = Math.min(1e-7 * (1 + Math.abs(most())), 1e-3);
     let quickly = false, stray = false, replay: number[] = [], again = 0;
@@ -1253,7 +1326,7 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
     const quick = () => {
       [order, after, quickly] = [byPlaces, placesAfter, true];
       push([], 0, mins.fill(Infinity));
-      for (let held: Branch[] = [], top = -Infinity; !stray; ) {
+      for (let held: Branch[] = [], top = -Infinity; !stray && !stopped; ) {
         if (held.length && !(heap.length && heap[0].at <= top + 3 * eps)) {
           if (heard.length >= quoteSearch.quick) return false;
           [order, after] = [byFirsts, firstsAfter];
@@ -1282,11 +1355,12 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
     };
     const placesAfter = !over && apart && most() < 1e8 ? afterOf(byPlaces) : firstsAfter;
     if (!over && apart && most() < 1e8) {
-      if (quick()) return;
+      // Stopped at setSearch.most, it does not run again in the first turn.
+      if (quick() || stopped) return stopped;
       [order, after, quickly, heap.length, made, replay] = [byFirsts, firstsAfter, false, 0, 0, heard];
     }
     push([], 0, mins.fill(Infinity));
-    while (heap.length) {
+    while (heap.length && !stopped) {
       // A branch made is clear of every O found before it (at the same bound and low): only those found since can leave
       // it.
       const { at, d, chosen, low: lows, since, alt } = pop();
@@ -1303,6 +1377,7 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
       }
       grow(chosen, d, alt);
     }
+    return stopped;
   };
   const floors = candidates.map((t) => (floored ? floor(t.made) : -Infinity));
   const rank = (i: number) => (Number.isNaN(floors[i]) ? -Infinity : floors[i]);
@@ -1331,8 +1406,12 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
   search(0);
   // Past QUOTE_SHOPS quoting shops, every set whose ways could come to no more than the least total found: bounded()
   // finds them, and each set's ways (every carrier given a part at once) are laid on every try and priced as above.
+  // Where its bounds pass setSearch.most, it stops there (`setsCut`), and the quote is the cheapest order of the sets it
+  // visited: madeWays() then says it stopped short too (`cut`), as the orders a pick could make the cheapest may be
+  // more than those it lists.
+  let setsCut = false;
   if (!everySet && floored && fabs.flat().every((q) => Number.isFinite(q.orderUsd)) && cheapest.every(Number.isFinite) && Number.isFinite(least)) {
-    bounded(() => least + 0.006 + least * 1e-9, (allowed) => {
+    setsCut = bounded(() => least + 0.006 + least * 1e-9, (allowed) => {
       quoteSearch.seen?.push([...allowed].sort());
       const from = tries.length;
       lay(ways(allowed, true));
@@ -1342,6 +1421,7 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
       for (const t of added) if (t.fab === undefined || !plainMade.has(keyOf(t.made))) { candidates.push(t); floors.push(floor(t.made)); }
       if (candidates.length > start) search(start);
     });
+    if (setsCut && collecting) collecting.cut = true;
   }
   // For madeWays(), past QUOTE_SHOPS quoting shops, also every way that could be the cheapest with some bought lines
   // pinned, as `sprue pick` pins them, for the page to price a pick on each as `sprue pick` would. With any pins, a way
@@ -1375,14 +1455,14 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
     const many = new Set(offered.flat().map((x) => x.o.supplier)).size > 20;
     // `lastKept`: the look at which the last order was kept (0 before any).
     let sets = 0, kept = 0, looks = 0, lastKept = 0;
-    // A look, counted: true (the search cut) once madeSearch stops it, and from then on, so the search drains (sets,
-    // kept and looks only grow, and `lastKept` moves only with an order kept, which a look that is true keeps from
-    // happening). And for a branch bound at `at` whose ways weigh each shop selling a bought line at `low` or more, a
-    // figure the Os found so far (from the `since`-th on) leave its bound clear up to: below `at` where one of them beats
-    // every way of it, as over() has it, else no less than `at` and no more than a bound one of them would beat it at
-    // (none beats it at `limit` or less).
-    const look = () => (sets >= madeSearch.sets || kept >= madeSearch.ways || ++looks > madeSearch.most
-      || (looks > madeSearch.looks && looks - lastKept > madeSearch.pace) ? (collecting!.cut = true) : false);
+    // A look, counted, and weighed against the limits by the parts quoted (past()): true (the search cut) once
+    // madeSearch stops it, and from then on, so the search drains (sets, kept and looks only grow, and `lastKept` moves
+    // only with an order kept, which a look that is true keeps from happening). And for a branch bound at `at` whose
+    // ways weigh each shop selling a bought line at `low` or more, a figure the Os found so far (from the `since`-th on)
+    // leave its bound clear up to: below `at` where one of them beats every way of it, as over() has it, else no less
+    // than `at` and no more than a bound one of them would beat it at (none beats it at `limit` or less).
+    const look = () => (sets >= madeSearch.sets || kept >= madeSearch.ways || past(++looks, madeSearch.most)
+      || (past(looks, madeSearch.looks) && past(looks - lastKept, madeSearch.pace)) ? (collecting!.cut = true) : false);
     const clear = (at: number, low: Float64Array, since = 0) => {
       let soleLow = 0, upTo = Infinity;
       for (const k of sole) soleLow += low[k];
@@ -1474,6 +1554,7 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
     unquoted: [...best.unquoted, ...unmade],
     ...(best.noShipping.length ? { noShipping: best.noShipping } : {}),
     ...(best.needs ? { needsRider: best.fab } : {}),
+    ...(setsCut ? { setsCut: true as const } : {}),
   };
 
   /** The order with these made-line picks: the cheapest mix of shops for the bought lines, and one shipping charge

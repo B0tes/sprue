@@ -338,7 +338,9 @@ alternate bought in place of the line's part, offers it could not hold to a part
 unknown stock, offers dropped for short stock or an estimated price or shipping. With orders A and B, show both and
 the extra cost. Say any shop's quote that ran out (the ⚑ from `A quote`, `A status` or `A accept`: the day its page
 said it holds is past), and that the shop may price the part otherwise now: the user asks it to quote again and you
-record the new totals before they order. For made parts, say each part's shop and price from `fab/order/README.md` (or what `A handoff`
+record the new totals before they order. Past eight shops quoting made parts, say any ⚑ that the search for the
+cheapest set of them stopped at its limit (quotes.json `setsCut`, or a phase's for order A or B): that total is a real
+order, but another set of shops may cost less. For made parts, say each part's shop and price from `fab/order/README.md` (or what `A handoff`
 refused on), its cart's euro figures landed in Italy as a range, low and high, where the README gives one, and where
 it gives one figure or none (a shop with no rule, a parcel over €150 from outside the EU or one that may be, a shop with no partner in the
 EU, a shop's quote from inside the EU, which clears no customs), say so and why, and that `fab/order/README.md` is where to start ordering them by hand. If it says the rate is

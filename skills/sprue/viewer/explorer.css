@@ -914,7 +914,8 @@
 .ax-bom-main > .ax-note {
   margin-top: 1rem;
 }
-.ax-bom-main > .ax-cut {
+.ax-bom-main > .ax-cut,
+.ax-bom-main > .ax-sets-cut {
   margin-top: 0.5rem;
 }
 

@@ -11,15 +11,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { isDeepStrictEqual } from "node:util";
-import { build, fabOf as fabOfTs, loadCatalog, loadRates, printBom, requote as requoteTs, wayShipping, withWay as withWayTs, type Explorer, type ExplorerLine, type InspectSummary } from "./explore.ts";
+import { build, fabOf as fabOfTs, loadCatalog, loadRates, PICK_MAY_STOP, printBom, requote as requoteTs, wayShipping, withWay as withWayTs, type Explorer, type ExplorerLine, type InspectSummary } from "./explore.ts";
 import { reportUrl } from "./gallery.ts";
 import { writePage } from "./page.ts";
-import { madeSearch, madeWays, quote } from "./stages/quote.ts";
+import { madeSearch, madeWays, phaseSetsCut, quote, SETS_CUT, setSearch } from "./stages/quote.ts";
 import { systemInputs } from "./stages/score.ts";
 import { source } from "./stages/source.ts";
 import type { State } from "./state.ts";
-import type { Bom, BomLine, Checks, Offer, SystemCheck } from "./types.ts";
-import { fabOf, faultsWord, inspectVerdict, mount, movedWhy, notCheapestWhy, probeText, requote, scopeOf, shippingReadNote, STAGES, TABS, waysCutNote, withWay } from "../viewer/explorer.js";
+import type { Bom, BomLine, Checks, Offer, Quotes, SystemCheck } from "./types.ts";
+import { fabOf, faultsWord, inspectVerdict, mount, movedWhy, notCheapestWhy, phaseCutNote, probeText, requote, scopeOf, setsCutNote, shippingReadNote, STAGES, TABS, waysCutNote, withWay } from "../viewer/explorer.js";
 
 const root = mkdtempSync(join(tmpdir(), "sprue-explore-"));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -1455,15 +1455,17 @@ function carrierCatalog(seed: number, shops: number, parts: number, carriers: nu
 /** What the page says the swap does with a line the requote moved, where the search stopped short. */
 const HEDGE = "The swap for the line you picked may move it too, or other lines instead: the page may not weigh every way of making the made parts.";
 /** The page's note by the total, once a line is picked, where the search for the orders of the made lines stopped short. */
-const CUT = "/sprue swap may quote these picks for less, and move other lines than these: the page may not weigh every way of making the made parts.";
+const CUT = "/sprue swap may quote these picks for less (or for more, where its own search for the cheapest set of the shops quoting the made parts stops at its "
+  + "limit, as it then says), and move other lines than these: the page may not weigh every way of making the made parts.";
 
 test("past eight quoting shops, where nearly every set of carriers could be the cheapest with some pick, the page weighs a few hundred orders, and explorer.json and the page say the search stopped short", () => {
   // Nine carriers and six parts: 458 of the 466 sets of up to six carriers are the cheapest order for some pick of
   // the riders' lines, and the whole search lists 464 (with fourteen carriers and parts nearly all 2^14, which took
   // three and a half minutes and wrote 20 MB of explorer.json). madeWays() stops after 256 more orders than the quote
-  // weighs unpinned, and explorer.json says it stopped: a pick is priced no lower than `sprue pick` prices it, and here
-  // some come to more. Each pick takes the page about a twentieth of a second, as each order's search weighs the sets
-  // of shops the first one kept (two and a half to three seconds before, each order's searching every set).
+  // weighs unpinned, and explorer.json says it stopped: a pick is priced no lower than `sprue pick` prices it where
+  // `sprue pick`'s own search ends within its limit, as here, and here some come to more. Each pick takes the page about
+  // a twentieth of a second, as each order's search weighs the sets of shops the first one kept (two and a half to three
+  // seconds before, each order's searching every set).
   const { slug, bom, offers, shipping, shipsWith, rates, priced, rnd } = carrierCatalog(1, 10, 6, 9);
   const ex = inRoot(() => build(slug, rates, { shipping, shipsWith, offers }, { quiet: true }));
   const m = madeWays(bom, source(bom, offers), rates, shipping, undefined, { shipsWith });
@@ -1496,7 +1498,7 @@ test("past eight quoting shops, where nearly every set of carriers could be the 
     const text = (sel: string) => el.querySelectorAll(sel).map((e) => e.textContent);
     assert.deepEqual(text(".ax-cut"), ["With this many shops quoting the made parts, the search for every way of making them that a pick could make the "
       + "cheapest stopped at its limit, so the page may not weigh them all. It weighs 277 ways, so a pick here may come to more than /sprue swap quotes "
-      + "for it, never less."]);
+      + "for it, and less only where the swap's own search for the cheapest set of those shops stops at its limit, as it then says."]);
     assert.deepEqual(text(".ax-delta-cut"), []);
     assert.deepEqual(text(".ax-note").filter((t) => t.includes("Picking another offer")).map((t) => t.replace(/^.*\. Picking/, "Picking")),
       ["Picking another offer requotes the order. Nothing has been ordered."]);
@@ -1508,6 +1510,16 @@ test("past eight quoting shops, where nearly every set of carriers could be the 
       "Moved from S5 to S1 by the requote (of the ways of making the made parts the page weighs): with your pick, the order costs least with it made there. " + HEDGE]);
     click("[data-reset]");
     assert.deepEqual(text(".ax-delta-cut"), []);
+  });
+  // Had that search ended within its limit, the page would say the swap moves each such line too, unless the swap's own
+  // search for the cheapest set of the shops quoting the made parts, past eight of them, stops at its limit.
+  assert.equal(ex.setsSearched, true);
+  onPage({ ...ex, waysCut: undefined }, ({ el, pick }) => {
+    const b0 = ex.lines.findIndex((l) => l.id === "b0");
+    pick(b0, ex.lines[b0].options.findIndex((o) => o.supplier === "A0"));
+    const moved = el.querySelectorAll(".ax-linechange").map((e) => e.textContent).filter((t) => t.startsWith("Moved from"));
+    assert.ok(moved.length && moved.every((t) => t.endsWith(" The swap for the line you picked moves it too, unless its own "
+      + "search for the cheapest set of the shops quoting the made parts stops at its limit, as it then says.")), moved.join("\n"));
   });
 });
 
@@ -1718,7 +1730,8 @@ function quotedParts(slug: string, parts: string[], buys: string[], offers: Reco
     const q = priced({ ...bom, lines: lines.map((l) => (want[l.id] ? { ...l, pin: { supplier: want[l.id], sku: `${want[l.id]}-${l.id}` } } : l)) });
     const made = (r: { way?: number }, on: typeof withWay) => parts.map((id) => on(ex, r.way ?? -1).lines[at(id)].made?.supplier).join(",");
     const page = requote(ex, pins), ts = requoteTs(ex, pins);
-    return { page: [page.total, made(page, withWay)], ts: [ts.total, made(ts, withWayTs)], pick: [q.batchUsd, parts.map((id) => q.lines.find((l) => l.lineId === id)?.supplier).join(",")] };
+    return { page: [page.total, made(page, withWay)], ts: [ts.total, made(ts, withWayTs)], pick: [q.batchUsd, parts.map((id) => q.lines.find((l) => l.lineId === id)?.supplier).join(",")],
+      pickCut: q.setsCut };
   };
   return { ex, both };
 }
@@ -1798,7 +1811,7 @@ test("past eight quoting shops, each of madeWays()' limits stops it short and sa
     Object.assign(madeSearch, was, all);
     assert.equal(listed(), capped);
     Object.assign(madeSearch, was, { ways: 0 });
-    assert.match(waysCutNote(one.ex)!, /\. It weighs only the quote's, so a pick here may come to more than `\/sprue swap` quotes for it, never less\.$/);
+    assert.ok(waysCutNote(one.ex)!.endsWith(". It weighs only the quote's, so a pick here may come to more than `/sprue swap` quotes for it, and less only where the swap's own search for the cheapest set of those shops stops at its limit, as it then says."));
     // And the page says so, under the bill of materials and once b is picked.
     onPage(one.ex, ({ el, pick }) => {
       const text = (sel: string) => el.querySelectorAll(sel).map((e) => e.textContent);
@@ -1809,6 +1822,125 @@ test("past eight quoting shops, each of madeWays()' limits stops it short and sa
     });
   } finally {
     Object.assign(madeSearch, was);
+  }
+});
+
+test("past eight quoting shops, where the quote's search for the cheapest set of shops stopped at its limit, explorer.json, build() and the page say so", () => {
+  // Nine shops quote the one part, each at its own price: with setSearch.most at 0, the search past eight stops at its
+  // first bound, and the quote is the cheapest order of the sets it tried first (here the cheapest of all, as it
+  // happens). quotes.json says so (setsCut), explorer.json takes it from there, and madeWays() says it stopped short too.
+  const Q = Array.from({ length: 9 }, (_, k) => `Q${k}`);
+  const offers = { L0: Q.map((s, k) => quoteOf(s, "L0", 10 + k)), b: [sold("A", "b", 1), sold("B", "b", 2)] };
+  const shipping = { ...Object.fromEntries(Q.map((s) => [s, 2])), A: 3, B: 1 };
+  const was = setSearch.most;
+  try {
+    setSearch.most = 0;
+    const cut = quotedParts("sets-cut", ["L0"], ["b"], offers, shipping, {});
+    const quotes = JSON.parse(readFileSync(join(root, "products", "sets-cut", "quotes.json"), "utf8")) as Quotes;
+    assert.deepEqual([quotes.setsCut, quotes.batchUsd, cut.ex.setsCut, cut.ex.waysCut, cut.ex.totals.batchUsd], [true, 15, true, true, 15]);
+    // build() warns of it, as it does where the search for the orders a pick could make the cheapest stopped short.
+    const warned: string[] = [];
+    const warn = console.warn;
+    console.warn = (...x: unknown[]) => { warned.push(x.join(" ")); };
+    try {
+      inRoot(() => build("sets-cut", { ...loadRates(), shopQuotes: offers }, { shipping, shipsWith: {}, offers }));
+    } finally {
+      console.warn = warn;
+    }
+    assert.deepEqual(warned.filter((w) => !w.includes("the search for every one a pick could make the cheapest stopped short")), [`sets-cut: ${SETS_CUT}`]);
+    assert.equal(setsCutNote(cut.ex), "With this many shops quoting the made parts, the search for the cheapest set of them stopped at its limit, so the "
+      + "total is the cheapest of the sets it reached, and another set may cost less.");
+    // The page says so under the bill of materials, beside the note that the search for the orders stopped short.
+    onPage(cut.ex, ({ el }) => {
+      const text = (sel: string) => el.querySelectorAll(sel).map((e) => e.textContent);
+      assert.deepEqual([text(".ax-sets-cut"), text(".ax-cut")], [[setsCutNote(cut.ex)], [waysCutNote(cut.ex)!.replaceAll("`", "")]]);
+    });
+    // Where the quote's own search stopped, `sprue pick`'s can stop as well (at a limit of 0, as here, it does), so a pick
+    // on the page, weighing the orders madeWays() found past it, can come to less than `sprue pick` quotes, and the page
+    // does not say never less. Three
+    // parts, X cheapest for one and Y for two but each shipping for $100; A cheap for two and B for one, each shipping for
+    // $1: stopped at its first bound, the quote is A's alone, $66, and A with B is among the page's orders, so with b
+    // picked at V the page comes to $41 where `sprue pick` quotes $69.
+    const parts = ["L0", "L1", "L2"], dear = { X: [10, 40, 40], Y: [40, 10, 10], A: [11, 11, 40], B: [40, 40, 11], F0: [30, 30, 30], F1: [31, 31, 31],
+      F2: [32, 32, 32], F3: [33, 33, 33], F4: [34, 34, 34] } as Record<string, number[]>;
+    const three = { ...Object.fromEntries(parts.map((id, j) => [id, Object.entries(dear).map(([s, usd]) => quoteOf(s, id, usd[j]))])), b: [sold("A", "b", 3), sold("V", "b", 1)] };
+    const apart = quotedParts("sets-apart", parts, ["b"], three, { X: 100, Y: 100, A: 1, B: 1, F0: 50, F1: 50, F2: 50, F3: 50, F4: 50, V: 5 }, {});
+    assert.deepEqual([apart.ex.setsCut, apart.ex.waysCut, apart.ex.totals.batchUsd], [true, true, 66]);
+    const atV = apart.both({ b: "V" });
+    assert.deepEqual([atV.page[0], atV.pick[0], atV.pickCut], [41, 69, true]);
+    assert.ok(waysCutNote(apart.ex)!.endsWith(", so a pick here may come to more than `/sprue swap` quotes for it, and less only where the swap's own search for the cheapest set of those shops stops at its limit, as it then says."));
+    // With the limit as it is, the search goes on to its end: the same total, and none of it said.
+    setSearch.most = was;
+    const whole = quotedParts("sets-whole", ["L0"], ["b"], offers, shipping, {});
+    const wholeQuotes = JSON.parse(readFileSync(join(root, "products", "sets-whole", "quotes.json"), "utf8")) as Quotes;
+    assert.deepEqual([wholeQuotes.setsCut, wholeQuotes.batchUsd, whole.ex.setsCut, whole.ex.waysCut, setsCutNote(whole.ex)], [undefined, 15, undefined, undefined, undefined]);
+    // Past eight quoting shops, the page says beside the requote that the swap's own search can stop at its limit.
+    assert.equal(whole.ex.setsSearched, true);
+    onPage(whole.ex, ({ el }) => {
+      assert.deepEqual(el.querySelectorAll(".ax-sets-cut").map((e) => e.textContent), []);
+      assert.ok(el.querySelectorAll(".ax-note").some((t) => t.textContent.endsWith(". Picking another offer requotes the order, as /sprue swap would, unless its own search "
+        + "for the cheapest set of the shops quoting the made parts stops at its limit, as it then says. Nothing has been ordered.")));
+    });
+    // Where only order A's search stopped (quotes.json phases), it is A's flag alone: explorer.json keeps it on A, build()
+    // warns of A, and the page says it by the orders, not of the total under the bill of materials.
+    writeFileSync(join(root, "products", "sets-whole", "quotes.json"), JSON.stringify({ ...wholeQuotes, phases: [
+      { name: "A", units: 1, lines: wholeQuotes.lines, batchUsd: 16, longestLeadDays: 9, unquoted: [], setsCut: true },
+      { name: "B", units: 1, lines: wholeQuotes.lines, batchUsd: 15, longestLeadDays: 9, unquoted: [] }] }));
+    const phased: string[] = [];
+    const warn2 = console.warn;
+    console.warn = (...x: unknown[]) => { phased.push(x.join(" ")); };
+    let split: Explorer;
+    try {
+      split = inRoot(() => build("sets-whole", { ...loadRates(), shopQuotes: offers }, { shipping, shipsWith: {}, offers }));
+    } finally {
+      console.warn = warn2;
+    }
+    assert.deepEqual([split.setsCut, split.phases?.map((p) => p.setsCut)], [undefined, [true, undefined]]);
+    assert.deepEqual(phased, [`sets-whole: ${phaseSetsCut("A")}`]);
+    assert.equal(phaseCutNote(split.phases![0]), "With this many shops quoting the made parts, the search for the cheapest set of them for order A stopped at its "
+      + "limit, so order A's total is the cheapest of the sets it reached, and another set may cost less.");
+    // The orders show with the build plan, A's note beside them.
+    onPage({ ...split, buildPlanMd: "# Build plan" }, ({ el }) => assert.deepEqual(el.querySelectorAll(".ax-sets-cut").map((e) => e.textContent), [phaseCutNote(split.phases![0])]));
+    onPage(split, ({ el }) => assert.deepEqual(el.querySelectorAll(".ax-sets-cut").map((e) => e.textContent), []));
+  } finally {
+    setSearch.most = was;
+  }
+});
+
+test("past eight quoting shops, a pin can make `sprue pick`'s search for the cheapest set of shops stop at its limit where the quote's did not, and the page says so", () => {
+  // Twelve shops quote two parts, and three of them sell b0, as V does. Unpinned, the quote's search ends within 28
+  // bounds; with b0 pinned to Q3 it takes more, so at a limit of 28 `sprue pick` stops short and quotes $57.14 (L1 at
+  // Q11), where the page's requote, and `sprue pick` with no limit, come to $56.03 (L1 at Q5): a pick on the page can come
+  // to less than the swap quotes, though neither the quote's search nor the search for the orders stopped.
+  const L0: Record<string, number> = { Q0: 32.3, Q1: 22.65, Q2: 24.71, Q3: 32.08, Q5: 37.92, Q6: 39.39, Q7: 24.14, Q8: 20.44, Q9: 33.64, Q11: 18.08 };
+  const L1: Record<string, number> = { Q0: 26.42, Q1: 11.82, Q2: 28.71, Q3: 18.35, Q4: 26.7, Q5: 14.4, Q6: 38.61, Q7: 35.58, Q8: 37.64, Q10: 20.5, Q11: 15.59 };
+  const offers = { L0: Object.entries(L0).map(([s, t]) => quoteOf(s, "L0", t)), L1: Object.entries(L1).map(([s, t]) => quoteOf(s, "L1", t)),
+    b0: Object.entries({ Q2: 5.12, Q3: 2.35, Q7: 6.23, V: 5.14 }).map(([s, t]) => sold(s, "b0", t)) };
+  const shipping = { Q0: 13.17, Q1: 9.97, Q2: 1.35, Q3: 15.34, Q4: 19.13, Q5: 0.08, Q6: 9.63, Q7: 18.1, Q8: 13.76, Q9: 11.1, Q10: 19.66, Q11: 5.78, V: 6.14, W: 2.89 };
+  const was = setSearch.most;
+  try {
+    setSearch.most = 28;
+    const w = quotedParts("pin-cut", ["L0", "L1"], ["b0"], offers, shipping, {});
+    assert.deepEqual([w.ex.setsCut, w.ex.waysCut, w.ex.setsSearched, w.ex.totals.batchUsd], [undefined, undefined, true, 44.81]);
+    const atQ3 = w.both({ b0: "Q3" });
+    assert.deepEqual([atQ3.page, atQ3.pick, atQ3.pickCut], [[56.03, "Q11,Q5"], [57.14, "Q11,Q11"], true]);
+    setSearch.most = was;
+    assert.deepEqual([w.both({ b0: "Q3" }).pick, w.both({ b0: "Q3" }).pickCut], [[56.03, "Q11,Q5"], undefined]);
+    // The page says the swap's own search can stop at its limit beside the requote, and, where the search for the orders
+    // stopped short as well, that a pick may then come to less than the swap quotes.
+    onPage(w.ex, ({ el }) => assert.ok(el.querySelectorAll(".ax-note").some((e) => e.textContent.includes(", as /sprue swap would, unless its own search for the cheapest set of the shops quoting the made parts stops at its limit, as it then says."))));
+    assert.ok(waysCutNote({ ...w.ex, waysCut: true })!.endsWith(", and less only where the swap's own search for the cheapest set of those shops stops at its limit, as it then says."));
+    // `sprue bom` says so under the offers of a line one can pick, where the search for the orders stopped short too, but
+    // not with eight quoting shops or fewer.
+    const bomSays = (e: Explorer) => {
+      const out: string[] = [], log = console.log;
+      console.log = (...a: unknown[]) => void out.push(a.join(" "));
+      try { printBom(e, "b0"); } finally { console.log = log; }
+      return out.some((x) => x.trim() === PICK_MAY_STOP);
+    };
+    assert.deepEqual([bomSays(w.ex), bomSays({ ...w.ex, waysCut: true }), bomSays({ ...w.ex, setsSearched: undefined })], [true, true, false]);
+  } finally {
+    setSearch.most = was;
   }
 });
 

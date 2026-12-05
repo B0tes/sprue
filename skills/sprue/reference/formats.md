@@ -100,8 +100,8 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
     shops, and each with them for the parts it did not quote (each one and each two of those fabs given a part), then
     every set whose orders could cost no more than the cheapest found, each found by a branch and bound search and
     given all of its fabs' parts at once (where a price or a shipping figure is not a number of 0 or more, only those
-    first sets). So with quoting shops each with a `shipping` figure, and up to
-    twenty shops selling the bought lines (past that, the search for their shops drops one at a time while it helps),
+    first sets). So with quoting shops each with a `shipping` figure, that search ending within its limit (else
+    quotes.json's `setsCut`), and up to twenty shops selling the bought lines (past that, the search for their shops drops one at a time while it helps),
     the quote is the cheapest, to within a cent a line, of every way to give each such part to a shop
     that quoted it, each plastic print to a service that prints it and each bought line one of its offers, its boards placed as the quote places them (at the fab cheapest for
     each, or moved to such a fab): ways are compared on their totals with each line rounded to the cent, and the
@@ -336,10 +336,10 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   the note `reopened: inspect changed the parts (<first problem>)`, and a line is printed for it. Never write it by
   hand. It is not part of the cost history, so `sprue diff` never shows it; `explorer.json` may carry a copy as
   `state`.
-- `quotes.json`: `{ units, lines, batchUsd, perUnitUsd, longestLeadDays, unquoted, phases?, noShipping?, needsRider?, inputs }`. Each line has
+- `quotes.json`: `{ units, lines, batchUsd, perUnitUsd, longestLeadDays, unquoted, phases?, noShipping?, needsRider?, setsCut?, inputs }`. Each line has
   `needQty` (pieces the batch needs), `orderQty` (pieces bought), and `packSize` and `packs` when the shop sells
   packs. The quote rounds up to whole packs and buys up to a higher price break when that costs less in total.
-  `phases` is orders A and B, each `{ name, units, lines, batchUsd, longestLeadDays }`, when `firstArticleUnits` is set.
+  `phases` is orders A and B, each `{ name, units, lines, batchUsd, longestLeadDays, setsCut? }`, when `firstArticleUnits` is set.
   `unquoted` is the lines it found no price for, which `batchUsd` leaves out, and `sprue quote` exits 1 while there
   are any; `sprue score` fails on any line the batch needs that has no quote line (`score.json` `cost.unpriced`), so
   an unpriced part never counts as $0. A line bought as an alternate (`sourcing.json`) carries `alternate`, the
@@ -350,18 +350,34 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   with a bought line it sells; of orders that cost the same and move as many lines, the quote keeps one that holds
   without). `sprue pick` quotes the whole order again, made lines too: it may buy a line riding there, give a part
   priced from shops' quotes to a quoting shop riding there, or move the print or board elsewhere, whichever order
-  costs least; so does the page's requote of a pick (and `sprue bom`'s "if picked"), over each order of the made lines
+  costs least (or, where its search for the cheapest set of quoting shops stops at its limit, the cheapest it reached:
+  `setsCut`, below); so does the page's requote of a pick (and `sprue bom`'s "if picked"), over each order of the made lines
   the quote weighs (`explorer.json`'s `ways`), buying a line riding in a fab's parcel where an order needs one, from
   any shop riding there whose own shipping is not a known 0 (`riders`). Its total is `sprue pick`'s, past eight shops
-  quoting made parts too, but where the search for the other orders a pick could make the cheapest stops short: after
+  quoting made parts too, but where `sprue pick`'s own search for the cheapest set of them stops at its limit (with a
+  line pinned it can, where the quote's did not; it then says so, and its total can be more than the page's), or where
+  the search for the other orders a pick could make the cheapest stops short: after
   256 more it could not rule out, 1,024 sets of quoting shops, or 600,000 looks once it has found no order in the last
   250,000, and 2,400,000 at most, whichever comes first (many cheap shops that each carry one that ships dear on its
   own and sells a line another shop sells too can make thousands of orders the cheapest with some pick, and with many
-  quoting shops the orders can come far apart, or none at all). It then weighs
-  those it found, `explorer.json` has `waysCut`, `sprue view`, `all`, `pick` and `bom <line>` say so, as the page does
+  quoting shops the orders can come far apart, or none at all). A look counts as one up to 24 parts priced from shops'
+  quotes, and past that as (12 + the parts) / 36 looks, as a look takes longer with more parts (about 4 to 6
+  microseconds with 24, or 7 to 9 where many orders found stay unbeaten, 8 to 10 with 48 and 20 with 96, measured on
+  2026-12-05): so the search stops after about as long whatever the parts, and, as no clock is read, at the same place on any machine. It then weighs those it found,
+  `explorer.json` has `waysCut`, `sprue view`, `all`, `pick` and `bom <line>` say so, as the page does
   under the bill of materials and by the total once a line is picked (the website's Try this card then shows no
   pick), and a pick can come to more than `sprue pick`'s, never more than with only the orders the quote weighs with
   nothing picked.
+  `setsCut` is true where, past eight quoting shops, the quote's own search for the cheapest set of them stopped at its
+  limit, new on 2026-12-05 at any number of parts: 8,000,000 bounds of a set or a branch, each weighed as a look is
+  above (within about a minute and a half of bounds at any number of parts, measured on 2026-12-05; eighty quoting
+  shops quoting 48 parts at random prices needed up to 6.2 million weighed). It counts no sets visited, so where
+  thousands of sets cost the same, visiting them can still take far longer. The total is then the cheapest of the sets
+  it reached, a real order, its lines priced as for any other, and another set may cost less: a flag, not a fault, so
+  `sprue quote` and `sprue pick` say so but exit as they would, and the gates pass it. It is of the one order only:
+  where order A's or B's search stopped so, that order's `phases` entry has its own `setsCut`, and they say it of that
+  order. Where the one order's search stopped, the search for the orders a pick could make the cheapest says it
+  stopped short too (`waysCut`).
   `inputs` is what it was priced from: the sha256 of bom.json, catalog.json, offers.digikey.json and Sprue's
   rates.json, and design.json's `firstArticleUnits`. The source and build gates and `sprue package` refuse a quote
   of other inputs, one with no `inputs` (an earlier Sprue's), and one with an unpriced line (naming why: no offer
@@ -964,8 +980,13 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   the first's words, how many words go and the words that come, each after a space, in the order of their places, as
   `"5 3 $12.00 for 5,"`; kept in full with its `basis` where that would be longer in the page or in the file, or where
   it lacks a figure the first has, as all of them are in an explorer.json written before 2026-12-01); `waysCut` where
-  the search for those orders stopped short (quotes.json's paragraph above), with `ways` or none; orders A and B as
-  `phases`, `costNotes`, the figure's caption,
+  the search for those orders stopped short (quotes.json's paragraph above), with `ways` or none; `setsCut` where
+  quotes.json has it, which the page says under the bill of materials; `setsSearched` past eight shops quoting made
+  parts in catalog.json, where `sprue pick` may search for the cheapest set of them up to its limit too (a pin can make
+  it stop where the quote's did not), which the page says beside the requote and by each line a pick moves, and
+  `sprue bom <line>` under a line's offers (the website's Try this card then shows no pick); orders A and B as
+  `phases`, each with `setsCut` where its quotes.json phase has it, which the page says by the order, `costNotes`, the
+  figure's caption,
   steps and coverage as `figure`, and the whole-product check as `inspect`: `system.json` as `systemAudit` judges it
   (`verdict`), with `system` current, stale, unwritten, missing, unreadable or none, the command to `run` while it is
   not current and what it found as `report`, `faults.json` as `faultsAudit` judges it (`faults`), and the rules.ts

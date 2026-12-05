@@ -8,7 +8,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { batchNeed, exists, productDir, readJson, usd, writeJson } from "./io.ts";
-import { chooseRiding, madeWays, options, readQuotes, type Option } from "./stages/quote.ts";
+import { chooseRiding, madeWays, options, phaseSetsCut, readQuotes, SETS_CUT, setsSearched, type Option } from "./stages/quote.ts";
 import { faultsAudit, isMade, systemAudit, systemInputs, withSystem } from "./stages/score.ts";
 import { source } from "./stages/source.ts";
 import { catalogError, catalogProblems } from "./catalog.ts";
@@ -221,11 +221,18 @@ export type Explorer = {
    * madeSearch), with `ways` or none: a pick's requote can then come to more than `sprue pick` finds, never more than
    * with only the orders the quote weighs unpinned. */
   waysCut?: true;
+  /** Past eight quoting shops, where the quote's search for the cheapest set of them stopped at its limit (quotes.json
+   * setsCut, quote.ts setSearch): the total is the cheapest of the sets it reached, and another set may cost less. */
+  setsCut?: true;
+  /** Past eight quoting shops (quote.ts setsSearched(): more than eight shops quote made parts in the catalog), where
+   * `sprue pick` may search for the cheapest set of them up to its limit as well: with a line pinned, its search can stop
+   * where the quote's did not, and its quote can then come to more than a pick's requote here. */
+  setsSearched?: true;
   /** false until quotes.json exists (stage 3): then no line has offers or a fab price yet, and totals are 0. */
   quoted?: false;
   totals: { batchUsd: number; perUnitUsd: number; longestLeadDays: number; unquoted: string[] };
   /** A first-article run (design param firstArticleUnits): order A, then order B, each in production/order-<x>.csv. */
-  phases?: { name: string; units: number; batchUsd: number; longestLeadDays: number; file: string }[];
+  phases?: { name: string; units: number; batchUsd: number; longestLeadDays: number; file: string; setsCut?: true }[];
   /** The made parts' hand-off once there is a quote (handoff.ts handoffView): what `sprue handoff` would write in
    * fab/order/ now, with the checks as checks.json has them, or why it would write nothing. It reads the part files in
    * fab/ (and pcb/, through the whole-product check), so, as Inspect, it is what the machine that wrote it found.
@@ -406,13 +413,18 @@ function madeWords(l: ExplorerLine, f: ExplorerMade, w: ExplorerWay, shops: stri
 const buysRider = (ex: Explorer, choice: number[]) =>
   ex.lines.some((l, i) => !l.made && !!l.options[choice[i]] && (ex.riders ?? []).includes(l.options[choice[i]].supplier));
 
-/** What `sprue pick` would quote with some bought lines pinned to one offer each (line index -> option index): the
- * same search as quote.ts over every other line's offers, so a pick that brings in a shop can move other lines to
- * it; and where a pick can move a made line (ex.ways), the same over each order of the made lines the quote weighs
- * (requoteWays()), where the search for those stopped short (waysCut) no less than `sprue pick` and maybe more. Returns
- * the option chosen for every line (-1 for made and unpriced lines), the batch total, and
- * with ways, the order of made lines it is with (withWay()). With `riding` false, the cheapest mix whatever rides in
- * a fab's parcel, the made lines where the quote put them. */
+/** What `sprue bom <line>` says under a line's offers past eight shops quoting made parts (explorer.json setsSearched). */
+export const PICK_MAY_STOP = "Past eight shops quoting the made parts, `sprue pick`'s own search for the cheapest set of them can stop at its limit, "
+  + "as it then says: it may then quote more than \"if picked\" says, and move other lines.";
+
+/** What `sprue pick` would quote with some bought lines pinned to one offer each (line index -> option index): the same
+ * search as quote.ts over every other line's offers, so a pick that brings in a shop can move other lines to it; and
+ * where a pick can move a made line (ex.ways), the same over each order of the made lines the quote weighs
+ * (requoteWays()), where the search for those stopped short (waysCut) maybe more than `sprue pick`; and where `sprue
+ * pick`'s own search for the cheapest set of quoting shops stops at its limit (setSearch, which a pin can make it
+ * reach where the quote's did not: its setsCut), maybe less. Returns the option chosen for every line (-1 for made and
+ * unpriced lines), the batch total, and with ways, the order of made lines it is with (withWay()). With `riding`
+ * false, the cheapest mix whatever rides in a fab's parcel, the made lines where the quote put them. */
 export function requote(ex: Explorer, pins: Map<number, number>, riding = true): { choice: number[]; total: number; way?: number } {
   if (riding && ex.ways?.length) {
     const r = requoteWays(ex, pins);
@@ -778,6 +790,8 @@ export function build(slug: string, rates: FabRates,
     ...(need ? { needsRider: need, riders } : {}),
     ...(ways?.ways.length ? { ways: ways.ways, ...(ways.quoteWay >= 0 ? { quoteWay: ways.quoteWay } : {}) } : {}),
     ...(ways?.cut ? { waysCut: true as const } : {}),
+    ...(quotes?.setsCut === true ? { setsCut: true as const } : {}),
+    ...(quotes && setsSearched({ ...rates, shopQuotes: { ...catalog.offers, ...rates.shopQuotes } }) ? { setsSearched: true as const } : {}),
     shippingRead: read.length ? read : undefined,
     ...(atCheckout.length ? { shippingAtCheckout: atCheckout } : {}),
     ...(quotes ? {} : { quoted: false as const }),
@@ -785,7 +799,7 @@ export function build(slug: string, rates: FabRates,
       ? { batchUsd: quotes.batchUsd, perUnitUsd: quotes.perUnitUsd, longestLeadDays: quotes.longestLeadDays, unquoted: quotes.unquoted }
       : { batchUsd: 0, perUnitUsd: 0, longestLeadDays: 0, unquoted: [] },
     phases: quotes?.phases?.map((p) => ({ name: p.name, units: p.units, batchUsd: p.batchUsd, longestLeadDays: p.longestLeadDays,
-      file: `production/order-${p.name.toLowerCase()}.csv` })),
+      file: `production/order-${p.name.toLowerCase()}.csv`, ...(p.setsCut === true ? { setsCut: true as const } : {}) })),
     handoff: quotes && handoff ? handoffView(dir, bom, exists(slug, "checks.json") ? checks as Checks : undefined) : undefined,
     costNotes: design?.costNotes?.length ? design.costNotes : undefined,
     estimates: design?.estimates?.length ? design.estimates : undefined,
@@ -800,6 +814,8 @@ export function build(slug: string, rates: FabRates,
     generatedAt: new Date().toISOString(),
   };
   if (quotes && !quiet) {
+    if (ex.setsCut) console.warn(`${slug}: ${SETS_CUT}`);
+    for (const p of ex.phases ?? []) if (p.setsCut) console.warn(`${slug}: ${phaseSetsCut(p.name)}`);
     if (ex.waysCut) console.warn(`${slug}: past eight quoting shops, the page weighs ${ex.ways?.length ? `${ex.ways.length} orders` : "one order"} of the made lines, but the search for every one a pick could make the cheapest stopped short: a pick on the page, or an "if picked" line of \`sprue bom <line>\`, may come to more than \`sprue pick\` quotes for it, and move other lines than \`sprue pick\` does`);
     const recomputed = totalFor(ex, lines.map((l) => Math.max(0, l.chosen)));
     if (Math.abs(recomputed - quotes.batchUsd) > 0.011)
@@ -867,8 +883,8 @@ function printLine(ex: Explorer, id: string) {
     const mark = i === l.chosen ? "●" : "○";
     const pack = o.packSize ? `, packs of ${o.packSize}` : "";
     console.log(`  ${mark} ${pad(o.supplier, 18)} ${pad(o.sku, 26)} ${o.orderQty} x ${usd(o.unitUsd)} = ${usd(o.orderUsd).padStart(9)}${pack}, stock ${o.stock}, ${o.leadDays} d`);
-    // All in: what `sprue pick` would quote, shipping and any line that follows this shop included (where waysCut, no
-    // less, and maybe more, with other lines moved: requote()).
+    // All in: what `sprue pick` would quote, shipping and any line that follows this shop included (where waysCut, maybe
+    // more, with other lines moved, and where `sprue pick`'s own search stops at its limit, maybe less: requote()).
     if (i !== l.chosen && l.chosen >= 0) {
       const r = requote(ex, new Map([[at, i]]));
       const d = Math.round((r.total - base) * 100) / 100;
@@ -893,6 +909,10 @@ function printLine(ex: Explorer, id: string) {
     }
     console.log(`      ${o.url}  (${o.source}, ${o.capturedAt})`);
   });
+  // Past eight quoting shops, `sprue pick`'s own search, with the line pinned, can stop where the quote's did not, and
+  // quote more than "if picked" (where the search for the orders stopped short too, build() has said "if picked" may
+  // also come to more than `sprue pick`).
+  if (ex.setsSearched && l.chosen >= 0 && l.options.length > 1) console.log(`\n  ${PICK_MAY_STOP}`);
   if (l.sourceNote) console.log(`  ${l.sourceNote}`);
   if (!l.options.length) console.log("  none yet: add offers to catalog.json");
   else if (l.chosen > 0 && l.options[l.chosen].orderUsd > l.options[0].orderUsd + 0.005)

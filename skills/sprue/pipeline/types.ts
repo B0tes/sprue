@@ -156,13 +156,20 @@ export type Quotes = {
    * again, made lines too: it may buy a line riding there as well, give a part priced from shops' quotes to a quoting
    * shop riding there, or move the print or board elsewhere, whichever order costs least. */
   needsRider?: string;
+  /** Past eight shops quoting made parts, where the search for the cheapest set of them stopped at its limit (quote.ts
+   * setSearch): the total is the cheapest of the sets it reached, and another set may cost less. A flag, not a fault:
+   * the quote is a real order, its lines each priced as for any other. Of this order only: order A's or B's is on its
+   * phase. */
+  setsCut?: true;
   /** Set when design.params.firstArticleUnits is: order A builds that many units first, order B the rest. */
   phases?: Phase[];
   /** What it was priced from (quoteInputs): the sha256 of bom.json, catalog.json, offers.digikey.json and Sprue's
    * rates.json, and firstArticleUnits. A gate and `sprue package` refuse a quote of earlier ones. */
   inputs?: Record<string, string>;
 };
-export type Phase = { name: string; units: number; lines: QuoteLine[]; batchUsd: number; longestLeadDays: number; unquoted: string[] };
+export type Phase = { name: string; units: number; lines: QuoteLine[]; batchUsd: number; longestLeadDays: number; unquoted: string[];
+  /** As Quotes.setsCut, of this order's own search: its batchUsd is the cheapest of the sets it reached. */
+  setsCut?: true };
 
 /** The answer key for a reference product. */
 export type Reference = {

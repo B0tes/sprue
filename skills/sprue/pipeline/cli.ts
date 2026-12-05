@@ -54,7 +54,7 @@ import { batchNeed, errorText, exists, productDir, readJson, renamedEnv, today, 
 import { build, loadCatalog, loadRates, printBom, printDiff, printSuppliers, record, writeExplorer, type Explorer } from "./explore.ts";
 import { runChecks, type Rule } from "./stages/check.ts";
 import { partOf, source, type Catalog } from "./stages/source.ts";
-import { CHECKOUT_READ, lapsedQuotes, lapsedText, quote, whyUnpriced, type ShippingNotes } from "./stages/quote.ts";
+import { CHECKOUT_READ, lapsedQuotes, lapsedText, phaseSetsCut, quote, SETS_CUT, whyUnpriced, type ShippingNotes } from "./stages/quote.ts";
 import { buildPlan, type FigureStep } from "./stages/plan.ts";
 import { bomForOneUnit, designParams, firmwareShips, gerbersAudit, isBoardLine, score, systemAudit } from "./stages/score.ts";
 import { acceptProblems, bomShapeProblems, FIRMWARE, fileProblems, gateProblems as gateProblemsOf, meshProblem, orderLists, planProblem, planRecord, pricingProblems, quoteInputs, quotedFileHolds, quotedFileProblems, wholeProduct } from "./gates.ts";
@@ -478,7 +478,8 @@ function quoteStage(): Quotes {
     const got = (id: string) => a.lines.filter((q) => q.lineId === id).reduce((s, q) => s + q.orderQty, 0);
     const b = quote(bom, sourcing, rates(), ship, (l) => Math.max(0, batchNeed(l, bom.units) - got(l.id)), notes);
     const phase = (name: string, units: number, q: Quotes): Phase =>
-      ({ name, units, lines: q.lines, batchUsd: q.batchUsd, longestLeadDays: q.longestLeadDays, unquoted: q.unquoted });
+      ({ name, units, lines: q.lines, batchUsd: q.batchUsd, longestLeadDays: q.longestLeadDays, unquoted: q.unquoted,
+        ...(q.setsCut ? { setsCut: true as const } : {}) });
     quotes.phases = [phase("A", fa, a), phase("B", bom.units - fa, b)];
     const noShipping = [...new Set([...quotes.noShipping ?? [], ...a.noShipping ?? [], ...b.noShipping ?? []])];
     if (noShipping.length) quotes.noShipping = noShipping;
@@ -510,8 +511,13 @@ function quoteStage(): Quotes {
   // A shop's quote past its last day still prices the part, as the files are the same: say so, as the shop may not.
   // One held to an earlier part file is said above, to be taken out.
   for (const x of lapsedQuotes(quotes, today(), (l) => quotedFileHolds(productDir(slug), l))) console.log(`  ⚑ ${lapsedText(x)}`);
-  for (const p of quotes.phases ?? [])
+  // Past eight quoting shops, the search for the cheapest set of them can stop at its limit: the total is then still a
+  // real order's, so it is a flag, not a fault.
+  if (quotes.setsCut) console.log(`  ⚑ ${SETS_CUT}`);
+  for (const p of quotes.phases ?? []) {
     console.log(`  order ${p.name} (${p.units} unit(s)${p.name === "B" ? " and the spares" : ""}): ${usd(p.batchUsd)}, longest lead ${p.longestLeadDays} d`);
+    if (p.setsCut) console.log(`    ⚑ ${phaseSetsCut(p.name)}`);
+  }
   if (quotes.phases) {
     const both = quotes.phases.reduce((s, p) => s + p.batchUsd, 0);
     console.log(`  two orders: ${usd(both)}, ${vsOne(both, quotes.batchUsd)} order`);
@@ -820,6 +826,8 @@ switch (cmd) {
         console.log(`  ✗ not priced: ${l.name} (${id}): ${whyUnpriced(l, rates(), { dir: productDir(slug), bom })}`);
       }
       if (q.noShipping?.length) console.log(`  ✗ no shipping figure in catalog.json for ${q.noShipping.join(", ")}, which the order buys from`);
+      if (q.setsCut) console.log(`  ⚑ ${SETS_CUT}`);
+      for (const p of q.phases ?? []) if (p.setsCut) console.log(`  ⚑ ${phaseSetsCut(p.name)}`);
       for (const p of [...unkeptPins(bom, s, q), ...quotedFileProblems(productDir(slug), bom, q)]) console.log(`  ✗ ${p}`);
     }
     writePage(slug, { ex: snapshot() });

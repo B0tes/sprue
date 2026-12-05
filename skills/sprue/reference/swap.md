@@ -2,14 +2,16 @@
 
 `A` means the sprue command named in SKILL.md. Run `A bom <slug> <line>`: once the run has a quote it shows the
 line's spec and every offer priced for the batch, with the chosen one marked. Under each other offer an "if
-picked" line gives what picking it does to the whole order, shipping included. Until stage 3 has a quote it shows
-the spec only. When there is a quote, first run `A diff <slug>`; if it says no run is recorded yet (a copied
-example has no history), run `A view <slug>` once, so the swap has a before to compare with.
+picked" line gives what picking it does to the whole order, shipping included (past eight shops quoting made parts,
+`A pick` can come to more, and move other lines, where its search for the cheapest set of them stops at its limit,
+which it says). Until stage 3 has a quote it shows the spec only. When there is a quote, first run `A diff <slug>`; if it says no run is
+recorded yet (a copied example has no history), run `A view <slug>` once, so the swap has a before to compare with.
 
 **Another shop for the same part** ("get the camera from Adafruit", "swap ctrl to SparkFun"), from stage 3 on:
 run `A pick <slug> <line> '<supplier>' [sku]`, with the shop's name in single quotes ('Bolt Depot'). It pins the
 line, requotes and prints what moved. Shipping often makes the cheapest offer the wrong one, so say what the pin
-costs overall (the "if picked" line), not only on that line. It refuses an offer the source stage drops (out of
+costs overall (the "if picked" line, or, where `A pick` printed a ⚑ that its search stopped at its limit, the total it
+quoted), not only on that line. It refuses an offer the source stage drops (out of
 stock, too few for the batch, or another part than the line's `mpn` and `alternates`) and says why: an offer of
 another part is bought only once that part is added to the line's `alternates`, if the design works with it.
 `A pick <slug> <line> auto` removes the pin. The figure doesn't change, and a pick never reopens Inspect: it

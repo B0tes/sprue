@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { catalogProblems } from "../catalog.ts";
 import { buildPlan } from "../stages/plan.ts";
-import { assign, lapsedQuotes, madeWays, quote, quoteSearch, rideAlong, whyUnpriced } from "../stages/quote.ts";
+import { assign, lapsedQuotes, madeSearch, madeWays, quote, quoteSearch, rideAlong, searchWeight, setSearch, whyUnpriced } from "../stages/quote.ts";
 import type { Bom, BomLine, Checks, Design, Offer, QuoteLine, Request, Sourcing } from "../types.ts";
 import { fabOptions, quotedFile, quotedPart, type FabRates } from "./fab.ts";
 
@@ -921,7 +921,9 @@ test("past eight quoting shops, the quote is the cheapest of every set: on rando
     const b: Bom = { slug: "lid", units: 1, lines: [...Object.keys(shopQuotes).map(part), ...prints,
       ...lines.map((l) => ({ id: l.lineId, name: l.lineId, role: l.lineId, process: "buy", qtyPerUnit: 1, spec: {}, mpn: `M-${l.lineId}` }) as unknown as BomLine)] };
     const go = () => quote(b, { slug: "lid", unsourced: [], lines } as Sourcing, { ...rates, shopQuotes }, shipping, () => 1, { shipsWith });
-    assert.equal(go().batchUsd, everyTry(go).batchUsd, `catalog ${n} (seed 71)`);
+    const q = go();
+    assert.equal(q.batchUsd, everyTry(go).batchUsd, `catalog ${n} (seed 71)`);
+    assert.equal(q.setsCut, undefined, `catalog ${n} (seed 71)`);
   }
   // Then 180 more (those of nine to twelve shops) of the kinds above, a board, JLCMC and more sellers among them. On
   // these the search past eight takes the shops in its quicker turn (quick()) and visits the same sets as in its first,
@@ -975,6 +977,7 @@ test("past eight quoting shops, the quote is the cheapest of every set: on rando
       const go = () => quote(b, { slug: "lid", unsourced: [], lines } as Sourcing, { ...rates, shopQuotes }, shipping, () => 1, { shipsWith });
       const q = go();
       assert.equal(q.batchUsd, everyTry(go).batchUsd, `catalog ${n} (seed 21)`);
+      assert.equal(q.setsCut, undefined, `catalog ${n} (seed 21)`);
       const made = () => madeWays(b, { slug: "lid", unsourced: [], lines } as Sourcing, { ...rates, shopQuotes }, shipping, () => 1, { shipsWith });
       const m = JSON.stringify(made());
       for (const k of [0, 1, 2]) {
@@ -1146,6 +1149,203 @@ test("past eight quoting shops, the quicker turn of the shops gives way to the f
     assert.deepEqual(visits(Infinity), visits(0));
   } finally {
     quoteSearch.checkKept = false;
+  }
+});
+
+/** A catalog of `shops` shops each quoting `parts` CNC parts at random prices from $10 to $30 (with `flat`, each at $10
+ * and every shop's shipping $5), the first `carriers` of them each carrying a shop that sells a bought line another shop
+ * sells too, with its quote and madeWays(). */
+const quotedCatalog = (seedArg: number, parts: number, shops: number, { carriers = 7, flat = false, share = false } = {}) => {
+  let seed = seedArg;
+  const rnd = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const cents = (x: number) => Math.round(x * 100) / 100;
+  const S = Array.from({ length: shops }, (_, k) => `S${k}`), ids = Array.from({ length: parts }, (_, i) => `L${i}`);
+  const at = (shop: string, id: string, usd: number) => weerg({ supplier: shop, sku: `${shop}-${id}`, priceBreaks: [{ qty: 1, shopTotal: usd, unitUsd: usd }] },
+    { part: `fab/${id}.stl`, currency: "USD", usdPerEur: undefined });
+  const shopQuotes = Object.fromEntries(ids.map((id) => [id, S.map((s) => at(s, id, flat ? 10 : cents(10 + rnd() * 20)))]));
+  const sells = (supplier: string, id: string, unitUsd: number) => ({ supplier, sku: `${supplier}-${id}`, mpn: `M-${id}`, url: "https://example.com/s",
+    priceBreaks: [{ qty: 1, unitUsd }], stock: 1000, leadDays: 3, source: "snapshot", capturedAt: "2026-11-16" }) as Offer;
+  const lines = Array.from({ length: carriers }, (_, k) => ({ lineId: `b${k}`, offers: [`R${k}`, `Z${k}`].map((s) => sells(s, `b${k}`, cents(rnd() * 3))) }));
+  // With `share`, Z0 sells b1 too: two bought lines no shop alone sells share a seller, so the quote's search takes the
+  // shops in byFirsts' turn alone (no quick()).
+  if (share) lines[1].offers.push(sells("Z0", "b1", cents(rnd() * 3)));
+  const shipping = Object.fromEntries([...S, ...lines.flatMap((l) => l.offers.map((o) => o.supplier))].map((s) => [s, flat ? 5 : cents(3 + rnd() * 15)]));
+  const shipsWith = Object.fromEntries(lines.map((_, k) => [`R${k}`, S[k]]));
+  const b: Bom = { slug: "lid", units: 1, lines: [
+    ...ids.map((id) => ({ id, name: id, role: id, process: "cnc", qtyPerUnit: 1, spec: SPEC, file: `fab/${id}.step` }) as BomLine),
+    ...lines.map((l) => ({ id: l.lineId, name: l.lineId, role: l.lineId, process: "buy", qtyPerUnit: 1, spec: {}, mpn: `M-${l.lineId}` }) as unknown as BomLine)] };
+  const sourcing = { slug: "lid", unsourced: [], lines } as Sourcing, r = { ...rates, shopQuotes };
+  return { bom: b, quote: () => quote(b, sourcing, r, shipping, () => 1, { shipsWith }), made: () => madeWays(b, sourcing, r, shipping, () => 1, { shipsWith }) };
+};
+
+/** `f` run with madeSearch's limits `caps` (the rest as they are) and searchWeight's `parts`, both put back after. */
+const limited = <T,>(caps: Partial<typeof madeSearch>, parts: number, f: () => T): T => {
+  const was = { ...madeSearch }, weighed = { ...searchWeight };
+  Object.assign(madeSearch, caps);
+  searchWeight.parts = parts;
+  try { return f(); } finally { Object.assign(madeSearch, was); Object.assign(searchWeight, weighed); }
+};
+
+test("past eight quoting shops, madeWays()' search counts a look for more past 24 quoted parts: its limits stop it where 36 / (12 + parts) of them would count each as one, and up to 24 parts where they always did", () => {
+  // A look takes longer with more parts, so past 24 each counts as (12 + parts) / 36 looks (searchWeight), and the
+  // limits stop the search after about as long whatever the parts, with no clock read. With 48 parts, a look counts as
+  // 60/36 of one: each limit stops it exactly where three fifths of it stops it with each look counted as one (`parts`
+  // Infinity), never where the limit itself would, which lists more orders.
+  const c48 = quotedCatalog(2, 48, 10);
+  const made = (c: typeof c48, caps: Partial<typeof madeSearch>, parts: number) => limited(caps, parts, () => JSON.stringify(c.made()));
+  const counts = (m: string) => { const o = JSON.parse(m) as ReturnType<typeof madeWays>; return [o.ways.length, o.cut ?? false]; };
+  const caps: Partial<typeof madeSearch>[] = [{ most: 150 }, { looks: 50, pace: 25 }, { looks: 100, pace: 20 }];
+  const three = (x: Partial<typeof madeSearch>) => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, (v as number) * 3 / 5]));
+  assert.deepEqual(caps.map((x) => {
+    const weighed = made(c48, x, 24), scaled = made(c48, three(x), Infinity), each = made(c48, x, Infinity);
+    assert.equal(weighed, scaled, JSON.stringify(x));
+    return [counts(weighed), counts(each)];
+  }), [[[15, true], [18, true]], [[12, true], [16, true]], [[14, true], [16, true]]]);
+  // With no limit reached, it lists every order whatever the weight.
+  assert.equal(made(c48, {}, 24), made(c48, {}, Infinity));
+  assert.deepEqual(counts(made(c48, {}, 24)), [23, false]);
+  // With 24 parts each look counts as one: the weight changes nothing, where weighing every look (`parts` 0, three
+  // looks each) stops it sooner.
+  const c24 = quotedCatalog(2, 24, 10);
+  assert.deepEqual(caps.map((x) => {
+    const weighed = made(c24, x, 24);
+    assert.equal(weighed, made(c24, x, Infinity), JSON.stringify(x));
+    return [counts(weighed), counts(made(c24, x, 0))];
+  }), [[[16, true], [15, true]], [[15, true], [14, true]], [[16, true], [15, true]]]);
+});
+
+test("past eight quoting shops, the quote's search for the cheapest set stops at once past setSearch.most bounds: the cheapest of the sets it reached, setsCut, and madeWays() cut", () => {
+  // Twelve shops each quoting three parts at $10 and shipping for $5: the cheapest order is the three at one shop, and
+  // every one of the twelve such sets is bound alike, so the search takes them up together (inTurn()) at its end. Two
+  // catalogs of 48 parts at random prices, where a bound counts as 60/36 of one (searchWeight). And fifteen shops
+  // quoting two parts (found among random catalogs), where the search visits a set after 26 bounds and goes on to
+  // another, its last, before 36. Past `most` bounds the search stops: the quote is the cheapest order of the tries
+  // priced so far, a real order of every line, never less than the search's own, with setsCut, and madeWays() says it
+  // stopped short. The sets it visited are those the search visits with no limit up to there, each once: it never
+  // started again in its first turn of the shops.
+  const was = setSearch.most;
+  const visits = <T,>(f: () => T): [T, string[][]] => {
+    const seen: string[][] = [];
+    quoteSearch.seen = seen;
+    try { return [f(), seen]; } finally { quoteSearch.seen = undefined; }
+  };
+  const at = (shop: string, id: string, usd: number) => weerg({ supplier: shop, sku: `${shop}-${id}`, priceBreaks: [{ qty: 1, shopTotal: usd, unitUsd: usd }] },
+    { part: `fab/${id}.stl`, currency: "USD", usdPerEur: undefined });
+  const sells = (supplier: string, sku: string, id: string, unitUsd: number) => ({ supplier, sku, mpn: `M-${id}`, url: "https://example.com/s",
+    priceBreaks: [{ qty: 1, unitUsd }], stock: 1000, leadDays: 3, source: "snapshot", capturedAt: "2026-11-16" }) as Offer;
+  // Each part's quotes and each bought line's offers as "shop price", in the order catalog.json lists them.
+  const pairs = (row: string) => row.split(", ").map((x) => x.split(" ")).map(([s, usd]) => [s, Number(usd)] as const);
+  const two = { L0: "Q11 24.45, Q13 17.15, Q5 13.56, Q12 19.65, Q7 12.43, Q8 23.92, Q6 18.27, Q4 28", L1: "Q3 20.85, Q0 27.46, Q1 17.2, Q2 14.96, Q9 8.16, Q14 17.66, Q10 13.11" };
+  const bought = { b0: "V14 2, V19 1", b1: "V3 1, V3 0.5", b2: "V6 1", b3: "V0 1.64", b4: "V22 2", b5: "V9 0.74, V22 2, V2 2" };
+  const twoBom: Bom = { slug: "lid", units: 1, lines: [
+    ...Object.keys(two).map((id) => ({ id, name: id, role: id, process: "cnc", qtyPerUnit: 1, spec: SPEC, file: `fab/${id}.step` }) as BomLine),
+    ...Object.keys(bought).map((id) => ({ id, name: id, role: id, process: "buy", qtyPerUnit: 1, spec: {}, mpn: `M-${id}` }) as unknown as BomLine)] };
+  const twoArgs = [twoBom, { slug: "lid", unsourced: [], lines: Object.entries(bought).map(([id, row]) => ({ lineId: id,
+    offers: pairs(row).map(([s, usd], n) => sells(s, `${s}-${id}-${n}`, id, usd)) })) } as Sourcing,
+  { ...rates, shopQuotes: Object.fromEntries(Object.entries(two).map(([id, row]) => [id, pairs(row).map(([s, usd]) => at(s, id, usd))])) },
+  { Q0: 5, Q1: 4.4, Q2: 11.47, Q3: 3, Q4: 8.32, Q5: 10.67, Q7: 7.88, Q8: 5.09, Q9: 3, Q10: 0, Q11: 15.38, Q12: 5, V14: 3, V19: 8, V3: 9.28, V6: 3, V0: 8,
+    V22: 6.56, V9: 14.72, V2: 8, JLC3DP: 3 }, () => 1, { shipsWith: { V19: "Q1", Q6: "Q3", Q12: "Q14", Q3: "JLC3DP", Q11: "JLC3DP", Q14: "Craftcloud" } }] as const;
+  const catalogs = [quotedCatalog(1, 3, 12, { carriers: 0, flat: true }), quotedCatalog(1, 3, 12, { carriers: 2, flat: true }),
+    quotedCatalog(1, 48, 10), quotedCatalog(3, 48, 10), { bom: twoBom, quote: () => quote(...twoArgs), made: () => madeWays(...twoArgs) },
+    quotedCatalog(2, 48, 10, { share: true })];
+  const tally: number[][] = [];
+  try {
+    for (const [n, c] of catalogs.entries()) {
+      const [q0, seen0] = visits(c.quote);
+      assert.equal(q0.setsCut, undefined, `catalog ${n}`);
+      const made0 = JSON.stringify(c.made());
+      assert.equal(JSON.parse(made0).cut, undefined, `catalog ${n}`);
+      let before: string[][] = [], cut = 0, dearer = 0, after = 0;
+      for (const most of [0, 1, 2, 3, 5, 10, 15, 20, 25, 26, 28, 30, 33, 35, 40, 50, 75, 100, 150, 200, 300]) {
+        setSearch.most = most;
+        const [q, seen] = visits(c.quote);
+        if (!q.setsCut) {
+          assert.deepEqual([q, seen], [q0, seen0], `catalog ${n}, ${most} bounds`);
+          // Nor does the limit stop madeWays()' own search, whose bounds it does not count.
+          assert.equal(JSON.stringify(c.made()), made0, `catalog ${n}, ${most} bounds`);
+          after++;
+          continue;
+        }
+        assert.equal(after, 0, `catalog ${n}, ${most} bounds: cut past a limit that was not`);
+        cut++;
+        // Never less than the quote with no limit, and a real order: every line once, each at a price, and the total theirs.
+        assert.ok(q.batchUsd >= q0.batchUsd - 1e-9, `catalog ${n}, ${most} bounds: ${q.batchUsd} against ${q0.batchUsd}`);
+        if (q.batchUsd > q0.batchUsd + 1e-9) dearer++;
+        const lines = q.lines.filter((l) => !l.lineId.startsWith("ship:"));
+        assert.deepEqual(lines.map((l) => l.lineId).sort(), c.bom.lines.map((l) => l.id).sort(), `catalog ${n}, ${most} bounds`);
+        assert.ok(q.lines.every((l) => Number.isFinite(l.orderUsd)) && !q.unquoted.length);
+        const ships = q.lines.filter((l) => l.lineId.startsWith("ship:")).map((l) => l.supplier);
+        assert.equal(new Set(ships).size, ships.length);
+        assert.equal(Math.round(q.lines.reduce((s, l) => s + l.orderUsd, 0) * 100) / 100, q.batchUsd);
+        // The sets it visited: those it visits with no limit, up to where it stopped, each once and no fewer than at a
+        // lower limit.
+        assert.deepEqual(seen, seen0.slice(0, seen.length), `catalog ${n}, ${most} bounds`);
+        assert.deepEqual(before, seen.slice(0, before.length), `catalog ${n}, ${most} bounds`);
+        assert.equal(new Set(seen.map((s) => JSON.stringify(s))).size, seen.length, `catalog ${n}, ${most} bounds`);
+        before = seen;
+        assert.equal(c.made().cut, true, `catalog ${n}, ${most} bounds`);
+        // Past 24 parts, as madeSearch's looks, each bound counts as 60/36 of one: as three fifths of the limit with
+        // each counted as one.
+        if (c.bom.lines.length > 24 && most % 5 === 0) {
+          searchWeight.parts = Infinity;
+          setSearch.most = most * 3 / 5;
+          try { assert.deepEqual(visits(c.quote), [q, seen], `catalog ${n}, ${most} bounds`); } finally { searchWeight.parts = 24; }
+        }
+      }
+      assert.ok(after > 0, `catalog ${n}: cut at every limit`);
+      tally.push([cut, dearer, before.length, seen0.length]);
+    }
+  } finally {
+    setSearch.most = was;
+  }
+  // At how many of the limits each stopped, how many of those quotes cost more than the search's own, how many sets it
+  // had visited at the last of them, and how many it visits with no limit: the fifteen shops' after visiting one.
+  assert.deepEqual(tally, [[19, 0, 0, 12], [7, 0, 0, 1], [16, 16, 0, 1], [15, 15, 0, 1], [14, 0, 1, 2], [16, 16, 0, 1]]);
+});
+
+test("past eight quoting shops, each limit stops a search past it, never at it, and past 24 quoted parts at (12 + parts) / 36 of a look or a bound each", () => {
+  // The least limit at which a search is not cut (found by halving): madeWays()' `most`, with its other limits off, and
+  // setSearch.most. With each look or bound counted as one, it is as many as the search takes; with 48 parts, where
+  // each counts as 60/36 of one, it is the least whole number no less than 60/36 of that; with 12 parts each counts as
+  // one either way. A search that stopped at its limit rather than past it would be off by one here, which a few
+  // limits' outputs, as the tests above compare them, can miss; and one that did so whether weighed or not would keep
+  // those ratios, so the limits found are as they are measured here (madeWays()' and the quote's, weighed and not, on
+  // each catalog), where such a search would find one more.
+  const least = (cut: (x: number) => boolean) => {
+    if (!cut(0)) return 0;
+    let lo = 0, hi = 1;
+    for (; cut(hi); hi *= 2) lo = hi;
+    while (hi - lo > 1) {
+      const m = Math.floor((lo + hi) / 2);
+      if (cut(m)) lo = m;
+      else hi = m;
+    }
+    return hi;
+  };
+  const off = { ways: Infinity, sets: Infinity, looks: Infinity, pace: Infinity };
+  const was = setSearch.most;
+  try {
+    const found = [[48, false], [12, false], [48, true]].map(([parts, share]) => {
+      const c = quotedCatalog(2, parts as number, 10, { share: share as boolean });
+      return [24, Infinity].flatMap((weigh) => [
+        least((x) => limited({ ...off, most: x }, weigh, () => c.made().cut === true)),
+        least((x) => {
+          setSearch.most = x;
+          try { return limited({}, weigh, () => c.quote().setsCut === true); } finally { setSearch.most = was; }
+        })]);
+    });
+    assert.deepEqual(found, [[374, 49, 224, 29], [484, 89, 484, 89], [210, 55, 126, 33]]);
+    for (const [n, [madeW, setsW, made1, sets1]] of found.entries()) {
+      assert.ok(made1 > 2 && sets1 > 2, `${found[n]}`);
+      assert.deepEqual([madeW, setsW], n === 1 ? [made1, sets1] : [Math.ceil(made1 * 60 / 36), Math.ceil(sets1 * 60 / 36)], `${found[n]}`);
+    }
+  } finally {
+    setSearch.most = was;
   }
 });
 
