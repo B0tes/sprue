@@ -2,6 +2,44 @@
 
 Newest entry first. Each run adds one entry; Tobias can reply inline.
 
+## 2026-12-06 (the quote's own search counts the sets it visits)
+**Shipped:** the next item from PLAN's made-part quotes item.
+- Past eight quoting shops, the quote's own search stopped past 8,000,000 bounds, but did not count the sets it then
+  visited. Where thousands of sets cost the same, visiting them ran on for minutes: thirty-two shops quoting 26 parts
+  at whole-dollar prices bound 2.4 million branches in about 25 seconds, then visited the 211,521 sets bound alike at
+  about a hundred a second, still going after five minutes. Each visit now counts toward the same limit by its work:
+  one, and one more for each 320 steps of laying and pricing its ways (`setSearch` lists each kind of step; the pass
+  over every set of the shops selling bought lines counts a third of a step for each set and line, as it is that much
+  quicker). That catalog now stops after 6,840 visits, in about a minute and a half, at $293.17, with yesterday's
+  flag.
+- Measured on eighteen catalogs of 12 to 96 parts, a step takes about 25 to 51 nanoseconds and a visit 8 to 15
+  microseconds for each one it counts (12 to 13 where its sets weigh past twenty shops selling bought lines), against
+  5 to 17 for a weighed bound, so the limit comes within about two and a quarter minutes. With 12 parts a visit takes
+  two to three times as long as the bounds it counts for (now on PLAN).
+- A visit is not weighed by the parts, as its steps grow with them already. A set the first turn visits again after
+  the quicker turn gave way counts once. A tie laid only for the search for the orders counts nothing, so that
+  search's quote stops where the quote's does. The limit is checked at each bound and before each visit, as a visit's
+  count is known only once it is done, so a last visit that takes the search past the limit, with nothing after it,
+  sets no flag.
+
+**Checked:** at the default limit, each quote, each order and the sets visited are as with #68 on 1,600 random
+catalogs and the 74 measured ones. Tests pin each kind of step on catalogs of 9, 13 and 21 carriers (the last past
+twenty sellers), stop the search among the sets it visits, count a replayed set once, count the search for the orders
+as the quote on a catalog of ties, and stop at a bound once bounds and visits together pass the limit. Planted
+faults (27: each kind of step left uncounted or counted the old way, a visit counted as one or without its one, a
+replayed set or a tie counted, the limit checked after a visit or not in the quicker turn, bounds unweighed or visits
+weighed, the pass over every set at a full step) each fail a test but one, which changes nothing: counting the visits
+of the search for the orders, which return no count.
+**Review:** reviewers with verifiers upheld five findings, in the counts, the tests and the words, and a check
+of the fixes four more, the last that choose()'s pass over every set of shops was counted at two to four times its cost
+(now a third of a step for each set and line, which leaves that catalog's 6,840 visits as they were). A check of these
+notes and the PR against the code found three sentences wrong or loose and the records not yet rebuilt; all fixed.
+**Preview:** https://anatomy-2-git-claude-2026-12-06-visit-limit-b0tes-projects.vercel.app
+**PR:** #69, stacked on #68
+**Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product
+passes, seeded faults 11 of 11 caught with 0 false alarms, the board VERIFIED. Ponder not yet, unchanged ($5,371.43).
+Full suite 738 of 738 with KiCad and Chromium.
+
 ## 2026-12-05 (the quote's own search gets a limit, and both limits count work, not steps)
 **Shipped:** two items from PLAN's made-part quotes item.
 - Past eight quoting shops, the quote's own search for the cheapest set of them had no limit: eighty shops quoting 48
