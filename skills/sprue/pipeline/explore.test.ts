@@ -1908,10 +1908,11 @@ test("past eight quoting shops, where the quote's search for the cheapest set of
 });
 
 test("past eight quoting shops, a pin can make `sprue pick`'s search for the cheapest set of shops stop at its limit where the quote's did not, and the page says so", () => {
-  // Twelve shops quote two parts, and three of them sell b0, as V does. Unpinned, the quote's search ends within 28
-  // bounds; with b0 pinned to Q3 it takes more, so at a limit of 28 `sprue pick` stops short and quotes $57.14 (L1 at
-  // Q11), where the page's requote, and `sprue pick` with no limit, come to $56.03 (L1 at Q5): a pick on the page can come
-  // to less than the swap quotes, though neither the quote's search nor the search for the orders stopped.
+  // Twelve shops quote two parts, and three of them sell b0, as V does. Unpinned, the quote's search ends within 28 of
+  // its bounds and sets visited; with b0 pinned to Q3 it takes 34, so at a limit of 28 `sprue pick` stops short and
+  // quotes $57.14 (L1 at Q11), where the page's requote, and `sprue pick` with no limit, come to $56.03 (L1 at Q5): a
+  // pick on the page can come to less than the swap quotes, though neither the quote's search nor the search for the
+  // orders stopped.
   const L0: Record<string, number> = { Q0: 32.3, Q1: 22.65, Q2: 24.71, Q3: 32.08, Q5: 37.92, Q6: 39.39, Q7: 24.14, Q8: 20.44, Q9: 33.64, Q11: 18.08 };
   const L1: Record<string, number> = { Q0: 26.42, Q1: 11.82, Q2: 28.71, Q3: 18.35, Q4: 26.7, Q5: 14.4, Q6: 38.61, Q7: 35.58, Q8: 37.64, Q10: 20.5, Q11: 15.59 };
   const offers = { L0: Object.entries(L0).map(([s, t]) => quoteOf(s, "L0", t)), L1: Object.entries(L1).map(([s, t]) => quoteOf(s, "L1", t)),

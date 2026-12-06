@@ -45,9 +45,9 @@ test("the usage lists the four stages in order, sprue inspect under Inspect, and
 
 test("past eight quoting shops, `sprue quote` and `sprue pick` say of order A or B alone that its search for the cheapest set of shops stopped", () => {
   // Twelve shops quote two CNC parts, two units with the first one built first (orders A and B, A's shipping its own).
-  // With the search's limit at 31 bounds (set before cli.ts runs, as tests lower it), the one order's search ends, at
-  // $63.61 as with no limit, and order A's stops at $52.54, where it would come to $51.08: the flag is A's, not the
-  // quote's. At 0 every search stops, and `sprue quote` and `sprue pick` say so of each.
+  // With the search's limit at 31 of its bounds and sets visited (set before cli.ts runs, as tests lower it), the one
+  // order's search ends, at $63.61 as with no limit, and order A's stops at $52.54, where it would come to $51.08: the
+  // flag is A's, not the quote's. At 0 every search stops, and `sprue quote` and `sprue pick` say so of each.
   const tmp = mkdtempSync(join(tmpdir(), "sprue-sets-"));
   try {
     const dir = join(tmp, "products", "split");

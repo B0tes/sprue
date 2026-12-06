@@ -368,16 +368,21 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   under the bill of materials and by the total once a line is picked (the website's Try this card then shows no
   pick), and a pick can come to more than `sprue pick`'s, never more than with only the orders the quote weighs with
   nothing picked.
-  `setsCut` is true where, past eight quoting shops, the quote's own search for the cheapest set of them stopped at its
-  limit, new on 2026-12-05 at any number of parts: 8,000,000 bounds of a set or a branch, each weighed as a look is
-  above (within about a minute and a half of bounds at any number of parts, measured on 2026-12-05; eighty quoting
-  shops quoting 48 parts at random prices needed up to 6.2 million weighed). It counts no sets visited, so where
-  thousands of sets cost the same, visiting them can still take far longer. The total is then the cheapest of the sets
-  it reached, a real order, its lines priced as for any other, and another set may cost less: a flag, not a fault, so
-  `sprue quote` and `sprue pick` say so but exit as they would, and the gates pass it. It is of the one order only:
-  where order A's or B's search stopped so, that order's `phases` entry has its own `setsCut`, and they say it of that
-  order. Where the one order's search stopped, the search for the orders a pick could make the cheapest says it
-  stopped short too (`waysCut`).
+  `setsCut` is true where, past eight quoting shops, the quote's own search for the cheapest set of them stopped at
+  its limit, new on 2026-12-05 at any number of parts: 8,000,000 of its bounds of a set or a branch, each weighed as
+  a look is above, and sets visited (within about a minute and a half of bounds on the catalogs measured on
+  2026-12-05, where eighty quoting shops quoting 48 parts at random prices needed up to 6.2 million weighed, and within
+  about two and a quarter minutes of bounds or visits on those measured on 2026-12-06). Since 2026-12-06 a set visited
+  counts too, by the work of its visit: one, and one more for each 320 steps of laying and pricing its ways, not
+  weighed, which take about as long as a bound (two to three times as long with 12 parts), so where thousands of sets
+  cost the same the search stops among them too (thirty-two quoting shops quoting 26 parts at whole-dollar prices,
+  which visited sets for over five minutes, stop after 6,840 of them, in about a minute and a half). The limit is
+  checked at each bound and before each set is visited, so a last visit that takes the search past it, with nothing
+  after it, sets no flag. The total is then the cheapest of the sets it reached, a real order, its lines priced as for
+  any other, and another set may cost less: a flag, not a fault, so `sprue quote` and `sprue pick` say so but exit as
+  they would, and the gates pass it. It is of the one order only: where order A's or B's search stopped so, that
+  order's `phases` entry has its own `setsCut`, and they say it of that order. Where the one order's search stopped,
+  the search for the orders a pick could make the cheapest says it stopped short too (`waysCut`).
   `inputs` is what it was priced from: the sha256 of bom.json, catalog.json, offers.digikey.json and Sprue's
   rates.json, and design.json's `firstArticleUnits`. The source and build gates and `sprue package` refuse a quote
   of other inputs, one with no `inputs` (an earlier Sprue's), and one with an unpriced line (naming why: no offer
