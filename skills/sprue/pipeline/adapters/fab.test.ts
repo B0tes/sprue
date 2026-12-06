@@ -830,6 +830,19 @@ test("past eight quoting shops, a set with many carriers still takes a moment", 
   assert.ok(Date.now() - t < 2_000, `${Date.now() - t} ms`);
 });
 
+/** The least whole number at which `cut` is false (found by halving), where it is false from there on. */
+const leastUncut = (cut: (x: number) => boolean) => {
+  if (!cut(0)) return 0;
+  let lo = 0, hi = 1;
+  for (; cut(hi); hi *= 2) lo = hi;
+  while (hi - lo > 1) {
+    const m = Math.floor((lo + hi) / 2);
+    if (cut(m)) lo = m;
+    else hi = m;
+  }
+  return hi;
+};
+
 /** `f` run with the quote pricing every try, the floors set aside. */
 const everyTry = <T,>(f: () => T): T => {
   quoteSearch.floors = false;
@@ -870,6 +883,46 @@ test("past eight quoting shops, every carrier of a set takes a part at once", ()
   assert.deepEqual(carried(13).got, [182, 13]);
   // So too where another shop's offer for each screw has no price, as choose() leaves it out.
   assert.deepEqual(carried(9, true).got, [126, 9]);
+  // The search visits one set, all the carriers, and counts it as one and one more for each setSearch.steps steps of
+  // laying and pricing its ways. With nine carriers moveTo() takes 23,040 steps: each part's step goes through every
+  // set of the carriers given a part so far, as each quotes every part (the sets of up to eight of the nine, 2,304 in
+  // all, as each set of k carriers is gone through in 9 - k of the steps), each with no carrier given the part or one
+  // of the nine. With thirteen, too many to keep track of, matchTo() matches them to the 13 parts: 13 x 13 x 14 steps,
+  // as assign() takes them. choose() weighs every set of the shops selling the screws for each screw and once more, a
+  // third of a step each: 10 x 2^9 / 3 and 14 x 2^13 / 3, rounded up. Past twenty such shops, with twenty-one carriers,
+  // it weighs all of them and then each set without one of them, which none beats, as each alone sells its screw: 22
+  // sets, each counting its shops (21, then 20 each) and four for each offer of the screws, one a screw. And
+  // setSearch.tried steps for each line for each try laid (37 of 18 lines, 53 of 26 and 85 of 42) and setSearch.priced
+  // for each line of the one try priced. With 24 parts or fewer the least limit at which the search is not cut is its
+  // bounds: a visit's count is known only once it is done, so the limit is checked before a set is visited, and the one
+  // set comes after the last bound.
+  const was = { ...setSearch };
+  try {
+    const counted = [9, 13, 21].map((n) => {
+      const { go } = carried(n);
+      const run = (with_: Partial<typeof setSearch>) => {
+        Object.assign(setSearch, was, with_);
+        const count = { bounds: 0, units: 0 }, seen: string[][] = [];
+        [quoteSearch.count, quoteSearch.seen] = [count, seen];
+        try { go(); } finally { [quoteSearch.count, quoteSearch.seen] = [undefined, undefined]; }
+        assert.equal(seen.length, 1, `${n}`);
+        return count;
+      };
+      const bare = run({ steps: 1, tried: 0, priced: 0 }).units, tried = run({ steps: 1, tried: 1, priced: 0 }).units;
+      const priced = run({ steps: 1, tried: 0, priced: 1 }).units, { bounds, units } = run({});
+      const least = leastUncut((x) => {
+        setSearch.most = x;
+        try { return go().setsCut === true; } finally { setSearch.most = was.most; }
+      });
+      return [bare - 1, tried - bare, priced - bare, units, least - bounds];
+    });
+    const steps = (moved: number, laid: number, lines: number) => 1 + Math.floor((moved + setSearch.tried * laid * lines + setSearch.priced * lines) / setSearch.steps);
+    assert.deepEqual(counted, [[23_040 + Math.ceil((10 * 2 ** 9) / 3), 37 * 18, 18, steps(23_040 + Math.ceil((10 * 2 ** 9) / 3), 37, 18), 0],
+      [13 * 13 * 14 + Math.ceil((14 * 2 ** 13) / 3), 53 * 26, 26, steps(13 * 13 * 14 + Math.ceil((14 * 2 ** 13) / 3), 53, 26), 0],
+      [21 * 21 * 22 + 21 + 4 * 21 + 21 * (20 + 4 * 21), 85 * 42, 42, steps(21 * 21 * 22 + 21 + 4 * 21 + 21 * (20 + 4 * 21), 85, 42), 0]]);
+  } finally {
+    Object.assign(setSearch, was);
+  }
 });
 
 test("past eight quoting shops, the quote is the cheapest of every set: on random catalogs, the same total as with every set priced", () => {
@@ -1153,9 +1206,10 @@ test("past eight quoting shops, the quicker turn of the shops gives way to the f
 });
 
 /** A catalog of `shops` shops each quoting `parts` CNC parts at random prices from $10 to $30 (with `flat`, each at $10
- * and every shop's shipping $5), the first `carriers` of them each carrying a shop that sells a bought line another shop
- * sells too, with its quote and madeWays(). */
-const quotedCatalog = (seedArg: number, parts: number, shops: number, { carriers = 7, flat = false, share = false } = {}) => {
+ * and every shop's shipping $5; with `spread`, at whole dollars from $10 to $10 + spread - 1), the first `carriers` of
+ * them each carrying a shop that sells a bought line another shop sells too, and with `sold`, the last `sold` of them
+ * each selling one of those lines as well, with its quote and madeWays(). */
+const quotedCatalog = (seedArg: number, parts: number, shops: number, { carriers = 7, flat = false, share = false, sold = 0, spread = 0 } = {}) => {
   let seed = seedArg;
   const rnd = () => {
     seed = (seed + 0x6d2b79f5) | 0;
@@ -1167,13 +1221,14 @@ const quotedCatalog = (seedArg: number, parts: number, shops: number, { carriers
   const S = Array.from({ length: shops }, (_, k) => `S${k}`), ids = Array.from({ length: parts }, (_, i) => `L${i}`);
   const at = (shop: string, id: string, usd: number) => weerg({ supplier: shop, sku: `${shop}-${id}`, priceBreaks: [{ qty: 1, shopTotal: usd, unitUsd: usd }] },
     { part: `fab/${id}.stl`, currency: "USD", usdPerEur: undefined });
-  const shopQuotes = Object.fromEntries(ids.map((id) => [id, S.map((s) => at(s, id, flat ? 10 : cents(10 + rnd() * 20)))]));
+  const shopQuotes = Object.fromEntries(ids.map((id) => [id, S.map((s) => at(s, id, flat ? 10 : spread ? 10 + Math.floor(rnd() * spread) : cents(10 + rnd() * 20)))]));
   const sells = (supplier: string, id: string, unitUsd: number) => ({ supplier, sku: `${supplier}-${id}`, mpn: `M-${id}`, url: "https://example.com/s",
     priceBreaks: [{ qty: 1, unitUsd }], stock: 1000, leadDays: 3, source: "snapshot", capturedAt: "2026-11-16" }) as Offer;
   const lines = Array.from({ length: carriers }, (_, k) => ({ lineId: `b${k}`, offers: [`R${k}`, `Z${k}`].map((s) => sells(s, `b${k}`, cents(rnd() * 3))) }));
   // With `share`, Z0 sells b1 too: two bought lines no shop alone sells share a seller, so the quote's search takes the
   // shops in byFirsts' turn alone (no quick()).
   if (share) lines[1].offers.push(sells("Z0", "b1", cents(rnd() * 3)));
+  for (let k = 0; k < sold; k++) lines[k % carriers].offers.push(sells(S[shops - 1 - k], `b${k % carriers}`, cents(rnd() * 3)));
   const shipping = Object.fromEntries([...S, ...lines.flatMap((l) => l.offers.map((o) => o.supplier))].map((s) => [s, flat ? 5 : cents(3 + rnd() * 15)]));
   const shipsWith = Object.fromEntries(lines.map((_, k) => [`R${k}`, S[k]]));
   const b: Bom = { slug: "lid", units: 1, lines: [
@@ -1219,15 +1274,16 @@ test("past eight quoting shops, madeWays()' search counts a look for more past 2
   }), [[[16, true], [15, true]], [[15, true], [14, true]], [[16, true], [15, true]]]);
 });
 
-test("past eight quoting shops, the quote's search for the cheapest set stops at once past setSearch.most bounds: the cheapest of the sets it reached, setsCut, and madeWays() cut", () => {
+test("past eight quoting shops, the quote's search for the cheapest set stops at once past setSearch.most bounds and sets visited: the cheapest of the sets it reached, setsCut, and madeWays() cut", () => {
   // Twelve shops each quoting three parts at $10 and shipping for $5: the cheapest order is the three at one shop, and
-  // every one of the twelve such sets is bound alike, so the search takes them up together (inTurn()) at its end. Two
-  // catalogs of 48 parts at random prices, where a bound counts as 60/36 of one (searchWeight). And fifteen shops
-  // quoting two parts (found among random catalogs), where the search visits a set after 26 bounds and goes on to
-  // another, its last, before 36. Past `most` bounds the search stops: the quote is the cheapest order of the tries
-  // priced so far, a real order of every line, never less than the search's own, with setsCut, and madeWays() says it
-  // stopped short. The sets it visited are those the search visits with no limit up to there, each once: it never
-  // started again in its first turn of the shops.
+  // every one of the twelve such sets is bound alike, so the search takes them up together (inTurn()) at its end. Three
+  // catalogs of 48 parts at random prices (in the third, `share`, two bought lines share a seller), where a bound
+  // counts as 60/36 of one (searchWeight) and the one set visited as hundreds (setSearch). And fifteen shops quoting
+  // two parts (found among random catalogs), where the search visits a set after 26 bounds and goes on to another, its
+  // last. Past `most` the search stops: the quote is the cheapest order of the tries priced so far, a real order of
+  // every line, never less than the search's own, with setsCut, and madeWays() says it stopped short. The sets it
+  // visited are those the search visits with no limit up to there, each once: it never started again in its first turn
+  // of the shops.
   const was = setSearch.most;
   const visits = <T,>(f: () => T): [T, string[][]] => {
     const seen: string[][] = [];
@@ -1256,12 +1312,13 @@ test("past eight quoting shops, the quote's search for the cheapest set stops at
   const tally: number[][] = [];
   try {
     for (const [n, c] of catalogs.entries()) {
+      setSearch.most = was;
       const [q0, seen0] = visits(c.quote);
       assert.equal(q0.setsCut, undefined, `catalog ${n}`);
       const made0 = JSON.stringify(c.made());
       assert.equal(JSON.parse(made0).cut, undefined, `catalog ${n}`);
       let before: string[][] = [], cut = 0, dearer = 0, after = 0;
-      for (const most of [0, 1, 2, 3, 5, 10, 15, 20, 25, 26, 28, 30, 33, 35, 40, 50, 75, 100, 150, 200, 300]) {
+      for (const most of [0, 1, 2, 3, 5, 10, 15, 20, 25, 26, 28, 30, 33, 35, 40, 50, 75, 100, 150, 200, 300, 400, 500, 600, 800, 1000]) {
         setSearch.most = most;
         const [q, seen] = visits(c.quote);
         if (!q.setsCut) {
@@ -1289,60 +1346,124 @@ test("past eight quoting shops, the quote's search for the cheapest set stops at
         assert.equal(new Set(seen.map((s) => JSON.stringify(s))).size, seen.length, `catalog ${n}, ${most} bounds`);
         before = seen;
         assert.equal(c.made().cut, true, `catalog ${n}, ${most} bounds`);
-        // Past 24 parts, as madeSearch's looks, each bound counts as 60/36 of one: as three fifths of the limit with
-        // each counted as one.
-        if (c.bom.lines.length > 24 && most % 5 === 0) {
-          searchWeight.parts = Infinity;
-          setSearch.most = most * 3 / 5;
-          try { assert.deepEqual(visits(c.quote), [q, seen], `catalog ${n}, ${most} bounds`); } finally { searchWeight.parts = 24; }
-        }
       }
       assert.ok(after > 0, `catalog ${n}: cut at every limit`);
+      // The twelve sets bound alike are visited one after another with no bound between them (quick() takes them up
+      // together and inTurn() puts them in turn): each visit counts as well, and the limit is checked before each, so
+      // it can stop the search among them, before each in turn but the first.
+      if (n === 0) {
+        const among: number[] = [];
+        for (let most = 0; most <= 300; most++) {
+          setSearch.most = most;
+          const [q, seen] = visits(c.quote);
+          if (q.setsCut && seen.length) among.push(seen.length);
+        }
+        assert.deepEqual(among, Array.from({ length: 11 }, (_, i) => i + 1));
+      }
       tally.push([cut, dearer, before.length, seen0.length]);
     }
   } finally {
     setSearch.most = was;
   }
   // At how many of the limits each stopped, how many of those quotes cost more than the search's own, how many sets it
-  // had visited at the last of them, and how many it visits with no limit: the fifteen shops' after visiting one.
+  // had visited at the last of them, and how many it visits with no limit: the fifteen shops' after visiting one, and
+  // the others' before any. The 48 parts' one set comes after the last of their bounds, which pass every limit up to 40
+  // or 50; from there the search visits it and ends uncut, as nothing follows it, however much the visit counts.
   assert.deepEqual(tally, [[19, 0, 0, 12], [7, 0, 0, 1], [16, 16, 0, 1], [15, 15, 0, 1], [14, 0, 1, 2], [16, 16, 0, 1]]);
 });
 
-test("past eight quoting shops, each limit stops a search past it, never at it, and past 24 quoted parts at (12 + parts) / 36 of a look or a bound each", () => {
+test("past eight quoting shops, each limit stops a search past it, never at it, and past 24 quoted parts at (12 + parts) / 36 of a look or a bound each, a set visited as it counts", () => {
   // The least limit at which a search is not cut (found by halving): madeWays()' `most`, with its other limits off, and
-  // setSearch.most. With each look or bound counted as one, it is as many as the search takes; with 48 parts, where
-  // each counts as 60/36 of one, it is the least whole number no less than 60/36 of that; with 12 parts each counts as
-  // one either way. A search that stopped at its limit rather than past it would be off by one here, which a few
-  // limits' outputs, as the tests above compare them, can miss; and one that did so whether weighed or not would keep
-  // those ratios, so the limits found are as they are measured here (madeWays()' and the quote's, weighed and not, on
-  // each catalog), where such a search would find one more.
-  const least = (cut: (x: number) => boolean) => {
-    if (!cut(0)) return 0;
-    let lo = 0, hi = 1;
-    for (; cut(hi); hi *= 2) lo = hi;
-    while (hi - lo > 1) {
-      const m = Math.floor((lo + hi) / 2);
-      if (cut(m)) lo = m;
-      else hi = m;
-    }
-    return hi;
-  };
+  // setSearch.most. With each look or bound counted as one, it is as many as the search takes, and for the quote's own
+  // its bounds and what the sets it visited before it last checked its limit count (quoteSearch.count: it checks before
+  // each set, so the last set's count, with nothing after it, is not checked); with 48 parts, where a look or a bound
+  // counts as 60/36 of one and a set visited as it is, it is the least whole number no less than 60/36 of the looks, or
+  // of the bounds with the sets added as they count; with 12 parts each counts as one either way. Twelve shops quoting
+  // 48 parts at $10 visit the twelve sets bound alike, eleven of them before the last check. A search that stopped at
+  // its limit rather than past it would be off by one here, which a few limits' outputs, as the tests above compare
+  // them, can miss; and one that did so whether weighed or not would keep those ratios, so the limits found are as they
+  // are measured here (madeWays()' and the quote's, weighed and not, on each catalog), where such a search would find
+  // one more. And madeWays()' own quote, which lays more ways (ties for a pin) but counts as the quote does, stops
+  // below the same setSearch.most.
   const off = { ways: Infinity, sets: Infinity, looks: Infinity, pace: Infinity };
   const was = setSearch.most;
   try {
-    const found = [[48, false], [12, false], [48, true]].map(([parts, share]) => {
-      const c = quotedCatalog(2, parts as number, 10, { share: share as boolean });
+    const counts: { bounds: number; units: number; checked?: number }[] = [];
+    const found = [[48, false], [12, false], [48, true], [48, false, true]].map(([parts, share, flat]) => {
+      const c = flat ? quotedCatalog(1, 48, 12, { carriers: 0, flat: true }) : quotedCatalog(2, parts as number, 10, { share: share as boolean });
+      const count = { bounds: 0, units: 0, checked: 0 };
+      quoteSearch.count = count;
+      try { assert.equal(c.quote().setsCut, undefined); } finally { quoteSearch.count = undefined; }
+      counts.push(count);
+      const quoteCut = (x: number, weigh: number, f: () => boolean) => {
+        setSearch.most = x;
+        try { return limited({ ...off, most: Infinity }, weigh, f); } finally { setSearch.most = was; }
+      };
+      assert.equal(leastUncut((x) => quoteCut(x, 24, () => c.made().cut === true)), leastUncut((x) => quoteCut(x, 24, () => c.quote().setsCut === true)), `${parts}`);
       return [24, Infinity].flatMap((weigh) => [
-        least((x) => limited({ ...off, most: x }, weigh, () => c.made().cut === true)),
-        least((x) => {
-          setSearch.most = x;
-          try { return limited({}, weigh, () => c.quote().setsCut === true); } finally { setSearch.most = was; }
-        })]);
+        leastUncut((x) => limited({ ...off, most: x }, weigh, () => c.made().cut === true)),
+        leastUncut((x) => quoteCut(x, weigh, () => c.quote().setsCut === true))]);
     });
-    assert.deepEqual(found, [[374, 49, 224, 29], [484, 89, 484, 89], [210, 55, 126, 33]]);
+    assert.deepEqual(found, [[374, 49, 224, 29], [484, 89, 484, 89], [210, 55, 126, 33], [302, 311, 181, 191]]);
+    // Where quoting shops sell bought lines too, at $10 or $11 a part, madeWays()' own quote lays ties for a pin in the
+    // sets it visits (113 of its 321 orders are such ties): it counts none of them, so it ends at the bounds and count
+    // the quote does.
+    const tied = quotedCatalog(11, 4, 12, { sold: 7, spread: 2 });
+    const countOf = (f: () => unknown) => {
+      const count = { bounds: 0, units: 0 };
+      quoteSearch.count = count;
+      try { f(); } finally { quoteSearch.count = undefined; }
+      return count;
+    };
+    const ways = tied.made().ways;
+    assert.deepEqual([countOf(tied.made), ways.length, ways.filter((w) => w.when).length], [countOf(tied.quote), 321, 113]);
     for (const [n, [madeW, setsW, made1, sets1]] of found.entries()) {
-      assert.ok(made1 > 2 && sets1 > 2, `${found[n]}`);
-      assert.deepEqual([madeW, setsW], n === 1 ? [made1, sets1] : [Math.ceil(made1 * 60 / 36), Math.ceil(sets1 * 60 / 36)], `${found[n]}`);
+      const { bounds, units, checked = NaN } = counts[n];
+      assert.ok(made1 > 2 && bounds > 2 && units > 2, `${found[n]}`);
+      assert.equal(sets1, bounds + checked, `${found[n]}`);
+      assert.deepEqual([madeW, setsW], n === 1 ? [made1, sets1] : [Math.ceil(made1 * 60 / 36), checked + Math.ceil(bounds * 60 / 36)], `${found[n]}`);
+    }
+    assert.deepEqual(counts.map((c) => c.checked), [0, 0, 0, 11]);
+  } finally {
+    setSearch.most = was;
+  }
+});
+
+test("past eight quoting shops, a set the quote's search visits again in its first turn, after its quicker turn gave way, counts once", () => {
+  // The twelve shops each quoting three parts at $10: the quicker turn takes up the twelve sets bound alike at its end,
+  // puts them in turn (inTurn(), binding the old turn's branches to them) and visits them. Made to give way after one
+  // to eleven of them (quoteSearch.quick), the search runs its first turn from the start, binding each of its branches
+  // and visiting the twelve sets, the first again (to no effect) and those counted once. So the least limit at which it
+  // is not cut is the same whichever set the quicker turn gave way after: its bounds, inTurn()'s, the first turn's and
+  // the eleven sets before the last (the limit is checked before a set is visited, not after the last). Given way at
+  // once, before inTurn(), it is less, and with no first turn less again (the bounds of the quicker turn and inTurn(),
+  // and the eleven sets). Each quote is the same.
+  const c = quotedCatalog(1, 3, 12, { carriers: 0, flat: true });
+  const was = setSearch.most;
+  try {
+    const found = [0, 1, 2, 3, 5, 8, 11, 12, Infinity].map((n) => {
+      const seen: string[][] = [];
+      quoteSearch.seen = seen;
+      try { assert.equal(quickFor(n, c.quote).batchUsd, 35, `${n}`); } finally { quoteSearch.seen = undefined; }
+      // Each set it visits again is listed again.
+      assert.equal(seen.length, 12 + (n < 12 ? n : 0), `${n}`);
+      return leastUncut((x) => {
+        setSearch.most = x;
+        try { return quickFor(n, c.quote).setsCut === true; } finally { setSearch.most = was; }
+      });
+    });
+    assert.deepEqual(found, [193, 282, 282, 282, 282, 282, 282, 191, 191]);
+    // Given way after some sets (or stopped among them, at the lowest limit) and binding on, it stops where its bounds
+    // and the sets it visited together pass `most` (each counts one here): at most + 1 of them, not at bounds alone
+    // past it.
+    for (const n of [3, 5, 11]) {
+      for (const most of [185, 196, 198, 199, 200]) {
+        const count = { bounds: 0, units: 0 };
+        [setSearch.most, quoteSearch.count] = [most, count];
+        try { assert.equal(quickFor(n, c.quote).setsCut, true); } finally { [setSearch.most, quoteSearch.count] = [was, undefined]; }
+        assert.ok(count.units > 2, `${n}, ${most}`);
+        assert.equal(count.bounds + count.units, most + 1, `${n}, ${most}`);
+      }
     }
   } finally {
     setSearch.most = was;

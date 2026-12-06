@@ -75,6 +75,12 @@ export function options(line: BomLine, need: number, offers: Offer[]): Option[] 
   });
 }
 
+/** The steps choose() has taken: a third of one for each set of shops it weighs for each line and once more (a pass of
+ * that loop takes about a third as long as a step elsewhere), each set it weighs again from `sets`, and past twenty
+ * shops, for each set it tries, its shops and four for each offer of the lines, as it takes each line's offers from the
+ * set's shops and sorts them. quote() counts them towards setSearch. */
+let chooseSteps = 0;
+
 /** Picks one offer per line so that parts plus one shipping charge per shop is lowest.
  * Searches over sets of shops rather than combinations of offers: for a given set of shops each
  * line simply takes its cheapest offer from those shops, so the search is 2^shops, not offers^lines. An offer priced
@@ -95,7 +101,9 @@ export function choose(perLine: Option[][], shipping: Record<string, number>, ma
   const better = (a: { usd: number }, b?: { usd: number }) => !b || a.usd < b.usd - 1e-9;
   const cheapest = (opts: Option[], allowed: Set<string>) =>
     opts.filter((x) => allowed.has(x.o.supplier)).sort((a, b) => price(a) - price(b))[0];
+  const offered = lines.reduce((n, opts) => n + opts.length, 0);
   const evaluate = (allowed: Set<string>) => {
+    chooseSteps += allowed.size + 4 * offered;
     const pick = lines.map((opts) => cheapest(opts, allowed));
     if (pick.some((x) => !x)) return undefined;
     const used = new Set(pick.map((x) => x.o.supplier));
@@ -125,6 +133,7 @@ export function choose(perLine: Option[][], shipping: Record<string, number>, ma
   const key = sets && JSON.stringify([shops, sorted.map((opts) => opts.map((x) => [x.o.supplier, price(x)]))]);
   const tight = key === undefined ? undefined : sets!.get(key);
   if (tight) {
+    chooseSteps += tight.masks.length;
     const ship = shops.map((s) => shipping[s] ?? 0);
     let best: { mask: number; usd: number } | undefined;
     for (let t = 0; t < tight.masks.length; t++) {
@@ -136,6 +145,7 @@ export function choose(perLine: Option[][], shipping: Record<string, number>, ma
   }
   const n = 1 << shops.length, cost = new Float64Array(n), fee = new Float64Array(n), used = new Int32Array(n);
   const none = new Uint8Array(n), at = new Int32Array(n);
+  chooseSteps += Math.ceil(((sorted.length + 1) * n) / 3);
   const low = (m: number) => 31 - Math.clz32(m & -m);
   for (const opts of sorted) {
     const firstAt = shops.map((s) => { const k = opts.findIndex((x) => x.o.supplier === s); return k < 0 ? opts.length : k; });
@@ -365,8 +375,8 @@ export const madeSearch = { ways: 256, sets: 1024, looks: 600_000, pace: 250_000
  * a look counts as 60/36 of one, with 96 as three, and the limits stop a search after about as long whatever the
  * parts. No clock is read: the same inputs give the same quote and orders on any machine, however fast. With 24 parts
  * or fewer, as on both example products, each counts as one: madeWays()' search stops where it did before 2026-12-05,
- * and quote()'s own at setSearch.most bounds as they are, a limit it did not have before. Tests set `parts` to
- * Infinity to count each as one. */
+ * and quote()'s own counts its bounds as they are. A set quote()'s search visits counts by its steps, not weighed
+ * (setSearch). Tests set `parts` to Infinity to count each as one. */
 export const searchWeight = { parts: 24, base: 12 };
 
 /** searchWeight for `parts` quoted parts as [n, d]: a look or a bound counts n / d of one, n and d whole numbers. */
@@ -374,24 +384,41 @@ const weightOf = (parts: number): [number, number] =>
   parts > searchWeight.parts ? [searchWeight.base + parts, searchWeight.base + searchWeight.parts] : [1, 1];
 
 /** How far quote()'s own search goes past QUOTE_SHOPS quoting shops (bounded() without `over`), for every set whose
- * orders could cost no more than the cheapest found: past `most` bounds of a branch or a set, each weighed as
- * searchWeight has it (in its quicker turn of the shops, in inTurn() and in its first turn alike), it stops at once,
- * visiting no more sets and not starting again in its first turn. The quote is then the cheapest order of the sets it
- * visited, and says so (quotes.json `setsCut`): another set may cost less. The limit is new on 2026-12-05, at any
- * number of parts. Measured that day on one machine, with eighty quoting shops quoting 48 parts at random prices
- * (seven carrying a shop, the others riding with a print service), the search bound 0.92 and 3.7 million branches on
- * two catalogs, in 12 and 31 seconds (1.5 and 6.2 million weighed), and with 24 parts at most 0.12 million, in about a
- * second: a bound took about 6 to 9 microseconds with 24 parts, 8 to 13 with 48 and 20 to 28 with 96, or 5 to 9.5
- * weighed. With thirty-two to sixty-four quoting shops quoting at whole-dollar prices, most of them shipping free, a
- * bound took about 6 microseconds with 24 parts, 13 to 18 with 48 and about 31 with 96 (up to 11 weighed), and the
- * search reached the limit in 45 to 88 seconds, where before it ran on for minutes (past 21 million bounds in two
- * minutes with 24 parts, and over seven minutes with 48 and 96). So 8,000,000 stops its bounds within about a minute
- * and a half at any number of parts, past where any of the random catalogs stops; at 3,000,000 the second of those
- * stopped after about 16 seconds, at the same total. It counts the branches bound, not the sets visited, each laid and
- * priced: where thousands of sets cost the same, visiting them can take far longer, as it did before (thirty-two
- * quoting shops quoting 26 parts at whole-dollar prices, most of them shipping free, bound 1.1 million branches in
- * seven seconds, then visited sets at about fifty a second for over ten minutes). Tests lower it. */
-export const setSearch = { most: 8_000_000 };
+ * orders could cost no more than the cheapest found: past `most` of its bounds of a branch or a set, each weighed as
+ * searchWeight has it, and the sets it visited, each counted by the work of its visit (in its quicker turn of the
+ * shops, in inTurn() and in its first turn alike), it stops at once, visiting no more sets and not starting again in
+ * its first turn. It checks at each bound and before each set it visits, as a visit's count is known only once it is
+ * done: a visit that takes it past the limit with nothing after it ends it as it would end with no limit. Stopped, the
+ * quote is the cheapest order of the sets it visited, and says so (quotes.json `setsCut`): another set may cost less.
+ * The limit is new on 2026-12-05, at any number of parts. Measured that day on one machine, with eighty quoting shops
+ * quoting 48 parts at random prices (seven carrying a shop, the others riding with a print service), the search bound
+ * 0.92 and 3.7 million branches on two catalogs, in 12 and 31 seconds (1.5 and 6.2 million weighed), and with 24 parts
+ * at most 0.12 million, in about a second: a bound took about 6 to 9 microseconds with 24 parts, 8 to 13 with 48 and 20
+ * to 28 with 96, or 5 to 9.5 weighed. With thirty-two to sixty-four quoting shops quoting at whole-dollar prices, most
+ * of them shipping free, a bound took about 6 microseconds with 24 parts, 13 to 18 with 48 and about 31 with 96 (up to
+ * 11 weighed), and the search reached the limit in 45 to 88 seconds, where before it ran on for minutes (past 21
+ * million bounds in two minutes with 24 parts, and over seven minutes with 48 and 96). So 8,000,000 stopped those
+ * catalogs' bounds within about a minute and a half at any number of parts, past where any of the random catalogs
+ * stops; at 3,000,000 the second of those stopped after about 16 seconds, at the same total. Until 2026-12-06 it
+ * counted the branches bound alone, not the sets visited: where thousands of sets cost the same, visiting them took far
+ * longer. Thirty-two quoting shops quoting 26 parts at whole-dollar prices, most of them shipping free, bound 2.4
+ * million branches in about 25 seconds, then held 211,521 sets bound alike and visited them at about a hundred a second
+ * (about 9 milliseconds each, nine tenths of that in moveTo()), still going after five minutes. So a set visited counts
+ * too, once (not again where the first turn replays a set its quicker turn visited), as one and one more for each
+ * `steps` steps of laying and pricing its ways: each state moveTo() weighs for a part times one more than the shops it
+ * may give it, each shop matchTo() weighs times the parts times one more than the shops, `tried` for each line of the
+ * bom for each try laid, `priced` for each line for each try priced, and choose()'s (a third of one for each set of
+ * shops it weighs for each line and once more, as such a pass takes about a third as long, each set it weighs again
+ * from `sets`, or past twenty shops, for each set it tries, its shops and four for each offer of the lines). A tie laid
+ * for madeWays() alone is neither counted nor priced, so madeWays() stops its quote where quote() does. A visit is not
+ * weighed: its steps grow with the parts already. Measured that day on one machine, on eighteen catalogs of 12 to 96
+ * parts and twenty to forty quoting shops, a step took about 25 to 51 nanoseconds, and a visit about 8 to 15
+ * microseconds for each one it counted (12 to 13 on three whose sets weigh past twenty shops selling the bought lines),
+ * where a bound took 5 to 17 weighed: a visit stops the search after about as long as as many bounds, or two to three
+ * times as long with 12 parts, whose bounds are quicker, and the limit comes within about two and a quarter minutes on
+ * those catalogs. The catalog above now stops after 6,840 visits, in about a minute and a half, at $293.17. Tests lower
+ * it. */
+export const setSearch = { most: 8_000_000, steps: 320, tried: 4, priced: 128 };
 
 /** What `sprue quote`, `sprue pick` and the page's build say where that search stopped at its limit (quotes.json
  * `setsCut`): a flag, not a fault, as the quote is still an order of real prices. */
@@ -411,9 +438,10 @@ export const setsSearched = (rates: FabRates) => quotingShops(rates).size > QUOT
  * taking the shops in its quicker turn (quick()) before it stops and takes them in its first: tests set `quick` to 0
  * and to a few, to check that either turn, and the first after a few sets of the quicker, give the same quote. Tests
  * set `checkKept` to have rest() check each figure it keeps for a try against those it works out afresh, and bound()
- * each assignment's sum a branch takes from the one before it, and `seen` to a list to have that search add each set
- * it visits to it, its shops' names in order. */
-export const quoteSearch: { floors: boolean; quick: number; checkKept: boolean; seen?: string[][] } = { floors: true, quick: Infinity, checkKept: false };
+ * each assignment's sum a branch takes from the one before it, `seen` to a list to have that search add each set it
+ * visits to it, its shops' names in order, and `count` to an object to have it set there, as it ends, the bounds it
+ * worked out, what the sets it visited counted, and what they counted when it last checked its limit (`checked`). */
+export const quoteSearch: { floors: boolean; quick: number; checkKept: boolean; seen?: string[][]; count?: { bounds: number; units: number; checked?: number } } = { floors: true, quick: Infinity, checkKept: false };
 
 /** While madeWays() runs quote(), where quote() leaves the made lines' options and each order of them it weighs. */
 let collecting: { lines: string[]; fabs: QuoteLine[][]; ways: MadeWay[]; cut?: true } | undefined;
@@ -582,6 +610,9 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
   // exact, and with a weight of 1 (24 parts or fewer) it is the count against the limit as it is.
   const weight = weightOf(quotedAt.filter((o) => o.length).length);
   const past = (count: number, limit: number) => count * weight[0] > limit * weight[1];
+  // The quote's own search past QUOTE_SHOPS counts its bounds so weighed and the sets it visits as setSearch counts
+  // them, not weighed (their steps grow with the parts already): it is past setSearch.most where the two together are.
+  const setsPast = (bounds: number, units: number) => bounds * weight[0] + units * weight[1] > setSearch.most * weight[1];
   const quoteShops = [...new Set(quotedAt.flat().map((q) => q.supplier))];
   const baseShops = quotedAt.flatMap((o, i) => (o.length ? [base[i].supplier] : []));
   // Every set up to QUOTE_SHOPS shops, and past it where a test prices every try (quoteSearch.floors off, on catalogs
@@ -637,6 +668,11 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
    * of ways that cost the same, the one that moves fewest, or with `exact`, matchTo()'s way. */
   // For madeWays(): each way moveTo() gives only as a tie (below), with the shops a pin to which could make it weighed.
   const tiedWhen = new WeakMap<QuoteLine[], string[]>();
+  // The steps taken to lay and price the tries, as setSearch counts a set's visit: moveTo()'s (each state of a part's
+  // step times one more than the shops of `fs`), matchTo()'s (each shop of `fs` times the parts times one more than the
+  // shops, as assign() takes them), setSearch.tried for each line of the bom for each try laid (but a tie laid for
+  // madeWays() alone), setSearch.priced for each line for each try priced, and choose()'s.
+  let stepsTaken = 0;
   const moveTo = (picks: QuoteLine[], fs: string[], exact = false): QuoteLine[][] => {
     const others = [...new Set(picks.flatMap((q, i) => (quotedAt[i].length && !fs.includes(q.supplier) && !paidAlways.has(q.supplier) ? [q.supplier] : [])))];
     const track = fs.length + others.length <= 12;
@@ -659,6 +695,7 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
       // Each shop of `fs` with its quote for this part, if it quoted it.
       const to = fs.map((f) => quotedAt[i].find((x) => x.supplier === f));
       const extra = to.map((q) => (q ? q.orderUsd - p.orderUsd : 0)), moved = to.map((q) => Number(q?.supplier !== base[i].supplier));
+      stepsTaken += list.length * (1 + fs.length);
       for (const st of list) {
         const got = Math.floor(st / width), used = st % width;
         keep(got * width + (o < 0 ? used : used | (1 << o)), usd[st], moves[st] + stays, st, -1);
@@ -719,6 +756,7 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
   const matchTo = (picks: QuoteLine[], fs: string[]): QuoteLine[][] => {
     const parts = picks.flatMap((_, i) => (quotedAt[i].length ? [i] : []));
     const to = fs.map((f) => parts.map((i) => quotedAt[i].find((x) => x.supplier === f)));
+    stepsTaken += fs.length * parts.length * (1 + fs.length);
     const got = assign(to.map((qs) => qs.map((q, j) => (q ? q.orderUsd - picks[parts[j]].orderUsd : Infinity))));
     if (!got) return [];
     const moved = [...picks];
@@ -761,8 +799,15 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
     for (const t of plain) for (const { picks, moves } of bySet) {
       const on = (m: QuoteLine[]) => t.made.map((b, i) => (quotedAt[i].length ? m[i] : b));
       const made = on(picks);
-      if (made.some((q, i) => q !== t.made[i])) tries.push({ made, fab: t.fab });
-      for (const { m, at } of moves) if (!at || at === t.fab) tries.push({ made: on(m), fab: t.fab, ...(tiedWhen.has(m) ? { when: tiedWhen.get(m) } : {}) });
+      if (made.some((q, i) => q !== t.made[i])) {
+        tries.push({ made, fab: t.fab });
+        stepsTaken += setSearch.tried * bom.lines.length;
+      }
+      for (const { m, at } of moves) {
+        if (at && at !== t.fab) continue;
+        tries.push({ made: on(m), fab: t.fab, ...(tiedWhen.has(m) ? { when: tiedWhen.get(m) } : {}) });
+        if (!tiedWhen.has(m)) stepsTaken += setSearch.tried * bom.lines.length;
+      }
     }
   };
   if (quoteShops.length >= 2) lay(sets.flatMap((allowed) => ways(allowed, everySet)));
@@ -881,10 +926,11 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
    * With `over`, the bound is of a way's fixedOf() alone (its made lines and their shipping, nothing bought), with the
    * least each shop selling a bought line could be weighed at by a way of the branch, and a branch is left
    * where `over` says so of those (bound above its clear(), with a look() counted for each branch made and each taken
-   * up), not by `most`. Without `over`, it stops at once where its bounds, each weighed as a look is (searchWeight),
-   * pass setSearch.most, visiting no more sets, and returns true (else false): the sets it visited may then not
+   * up), not by `most`. Without `over`, it stops at once where its bounds, weighed as a look is (searchWeight), and
+   * the sets it visited, each counted as `visit` returns (setSearch, not weighed), pass setSearch.most (checked at each
+   * bound and before each set), visiting no more sets, and returns true (else false): the sets it visited may then not
    * be every set whose ways could cost `most` or less. */
-  const bounded = (most: () => number, visit: (allowed: Set<string>) => void,
+  const bounded = (most: () => number, visit: (allowed: Set<string>) => number | void,
     over?: { look: () => boolean; clear: (at: number, low: Float64Array, since?: number) => number; found: () => number }): boolean => {
     const rideTo = new Map(Object.entries(notes.shipsWith ?? {}).filter(([s, f]) => s !== f));
     const printed = new Map<string, number>();
@@ -1053,14 +1099,26 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
     const gone = (at: number) => (over ? at > (safe = over.clear(at, fresh)) : at > limit());
     // The assignment's sum bound() last came to (`alt`), undefined where it came to none.
     let summed: number | undefined;
-    // Without `over`, the bounds worked out so far, in either turn of the shops and in inTurn() alike, and whether they
-    // passed setSearch.most: from then on each branch is left at once (bound Infinity), and the search stops.
-    let bounds = 0, stopped = false;
+    // Without `over`, the bounds worked out so far and the sets visited (as `visit` counts each, once), in either turn
+    // of the shops and in inTurn() alike, and whether they passed setSearch.most. That is checked at each bound,
+    // counted first, and before each set is visited, as a visit's count is known only once it is done: past the limit,
+    // each branch is left at once (bound Infinity) and no more sets are visited, and the search stops. A visit that
+    // takes it past the limit, with nothing after it, ends it where it would end with no limit. `checked` is what the
+    // sets visited counted when it last checked.
+    let bounds = 0, units = 0, checked = 0, stopped = false;
+    const passed = () => setsPast(bounds, (checked = units));
+    const told = () => {
+      if (!over && quoteSearch.count) Object.assign(quoteSearch.count, { bounds, units, checked });
+      return stopped;
+    };
     const bound = (chosen: number[], d: number, mins: Float64Array, given?: number) => {
       left = false;
       summed = undefined;
       safe = -Infinity;
-      if (!over && past(++bounds, setSearch.most)) stopped = true;
+      if (!over && !stopped) {
+        bounds++;
+        if (passed()) stopped = true;
+      }
       if (stopped) {
         left = true;
         return Infinity;
@@ -1334,9 +1392,13 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
           [order, after] = [byPlaces, placesAfter];
           if (!sorted) return false;
           for (const b of sorted) {
+            if (passed()) {
+              stopped = true;
+              return false;
+            }
             if (!(b.at + 3 * eps <= most()) || heard.length >= quoteSearch.quick) return false;
             heard.push(most());
-            visit(new Set(b.chosen.map((k) => quoteShops[k])));
+            units += visit(new Set(b.chosen.map((k) => quoteShops[k]))) ?? 0;
           }
           [held, top] = [[], -Infinity];
           continue;
@@ -1356,7 +1418,7 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
     const placesAfter = !over && apart && most() < 1e8 ? afterOf(byPlaces) : firstsAfter;
     if (!over && apart && most() < 1e8) {
       // Stopped at setSearch.most, it does not run again in the first turn.
-      if (quick() || stopped) return stopped;
+      if (quick() || stopped) return told();
       [order, after, quickly, heap.length, made, replay] = [byFirsts, firstsAfter, false, 0, 0, heard];
     }
     push([], 0, mins.fill(Infinity));
@@ -1370,14 +1432,20 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
       }
       if (d === order.length) {
         if (chosen.length) {
-          visit(new Set(chosen.map((k) => quoteShops[k])));
+          const replayed = again < replay.length;
+          if (!over && !replayed && passed()) {
+            stopped = true;
+            break;
+          }
+          const spent = visit(new Set(chosen.map((k) => quoteShops[k])));
           again++;
+          if (!over && !replayed) units += spent ?? 0;
         }
         continue;
       }
       grow(chosen, d, alt);
     }
-    return stopped;
+    return told();
   };
   const floors = candidates.map((t) => (floored ? floor(t.made) : -Infinity));
   const rank = (i: number) => (Number.isNaN(floors[i]) ? -Infinity : floors[i]);
@@ -1385,7 +1453,8 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
   let least = Infinity;
   // The tries from `from` on, from the lowest floor up (the base order first).
   const search = (from: number) => {
-    const ids = candidates.map((_, i) => i).slice(from || 1).sort((a, b) => rank(a) - rank(b) || a - b);
+    const first = from || 1;
+    const ids = Array.from({ length: Math.max(0, candidates.length - first) }, (_, i) => first + i).sort((a, b) => rank(a) - rank(b) || a - b);
     for (const i of from ? ids : [0, ...ids]) {
       if (floors[i] > least + 0.006 + least * 1e-9) break;
       const t = candidates[i], key = keyOf(t.made);
@@ -1406,13 +1475,15 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
   search(0);
   // Past QUOTE_SHOPS quoting shops, every set whose ways could come to no more than the least total found: bounded()
   // finds them, and each set's ways (every carrier given a part at once) are laid on every try and priced as above.
-  // Where its bounds pass setSearch.most, it stops there (`setsCut`), and the quote is the cheapest order of the sets it
-  // visited: madeWays() then says it stopped short too (`cut`), as the orders a pick could make the cheapest may be
-  // more than those it lists.
+  // Where its bounds and visits pass setSearch.most (each visit counted as one and one more for each setSearch.steps
+  // steps of laying and pricing its ways, stepsTaken), it stops there (`setsCut`), and the quote is the cheapest order
+  // of the sets it visited: madeWays() then says it stopped short too (`cut`), as the orders a pick could make the
+  // cheapest may be more than those it lists.
   let setsCut = false;
   if (!everySet && floored && fabs.flat().every((q) => Number.isFinite(q.orderUsd)) && cheapest.every(Number.isFinite) && Number.isFinite(least)) {
     setsCut = bounded(() => least + 0.006 + least * 1e-9, (allowed) => {
       quoteSearch.seen?.push([...allowed].sort());
+      const before = stepsTaken;
       const from = tries.length;
       lay(ways(allowed, true));
       const added = tries.slice(from);
@@ -1420,6 +1491,7 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
       const start = candidates.length;
       for (const t of added) if (t.fab === undefined || !plainMade.has(keyOf(t.made))) { candidates.push(t); floors.push(floor(t.made)); }
       if (candidates.length > start) search(start);
+      return 1 + Math.floor((stepsTaken - before) / setSearch.steps);
     });
     if (setsCut && collecting) collecting.cut = true;
   }
@@ -1579,8 +1651,12 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
     // whose bought lines ride in its parcel, as labelled below (riding with it, their own shipping not a known 0).
     const riders = fab === undefined ? [] : sellerShops.filter((s) => s !== fab && notes.shipsWith?.[s] === fab && shipping[s] !== 0);
     const key = `${weigh.join(",")} ${riders.map((s) => sellerShops.indexOf(s)).join(",")}`;
-    if (!chosenFor.has(key))
+    stepsTaken += setSearch.priced * bom.lines.length;
+    if (!chosenFor.has(key)) {
+      const chosen = chooseSteps;
       chosenFor.set(key, chooseRiding(lists, Object.fromEntries(sellerShops.map((s, k) => [s, weigh[k]])), riders).map((x, i) => lists[i].indexOf(x)));
+      stepsTaken += chooseSteps - chosen;
+    }
     const chosen = chosenFor.get(key)!.map((k, i) => lists[i][k]);
     priced.forEach((l, i) => {
       const q = toLine(l, chosen[i], need(l));
