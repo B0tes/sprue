@@ -2,6 +2,30 @@
 
 Newest entry first. Each run adds one entry; Tobias can reply inline.
 
+## 2026-12-07 (the quote's own search stops working out ways no order uses)
+**Shipped:** the next item from PLAN's made-part quotes item.
+- Past eight quoting shops, each set the quote's own search visits worked out the ways that give a part to each
+  quoting shop riding with a fab, though those ways are laid only on orders tried at that fab. Where no order is
+  tried there, as at the print service the base order already prints at, that work went nowhere: on yesterday's
+  catalog of thirty-two shops quoting 26 parts at whole-dollar prices, whose shops ride with the two print services,
+  it was two fifths of each visit's steps. The search now skips it. That catalog visits 11,389 sets before its limit,
+  not 6,840, in about the same minute and a half, at the same $293.17.
+- A second half, treating such a shop as riding with no one when the search picks which sets to keep, cut that
+  catalog's bounds by a third, but changed which of two orders that cost the same the quote keeps on 3 of 1,600
+  random catalogs (and the orders listed for a pick on 42), so it is left out and on PLAN.
+
+**Checked:** at the default limit each quote, each order and the sets visited are as they were on 1,600 random
+catalogs and the 74 measured ones. A new test counts every step on a catalog of ten shops where one rides with a fab
+no order is tried at (721, where the old code took 793), and checks that a fab named "" still counts as none, as the
+search reads it when it lays ways. Planted faults (6: the skip removed, every rider's ways dropped, the fabs tried
+taken as every fab, as only the base order's or as only the first two orders', the "" check dropped) each fail a test.
+**Review:** a reviewer found that the skip was not exact for a fab named "", whose rider's ways are laid on every
+order; it now leaves such a shop alone, with a test. The second half above was dropped when the comparison caught it.
+**Preview:** https://anatomy-2-git-claude-2026-12-07-rider-moves-b0tes-projects.vercel.app
+**PR:** #70, stacked on #69
+**Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product
+passes, seeded faults 11 of 11 caught with 0 false alarms, the board VERIFIED. Ponder not yet, unchanged ($5,371.43).
+
 ## 2026-12-06 (the quote's own search counts the sets it visits)
 **Shipped:** the next item from PLAN's made-part quotes item.
 - Past eight quoting shops, the quote's own search stopped past 8,000,000 bounds, but did not count the sets it then
