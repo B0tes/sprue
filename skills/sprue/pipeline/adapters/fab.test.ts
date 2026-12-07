@@ -1470,6 +1470,53 @@ test("past eight quoting shops, a set the quote's search visits again in its fir
   }
 });
 
+test("past eight quoting shops, the search works out no ways giving a part to a shop that rides with a fab no order is tried at", () => {
+  // Ten shops quoting three parts (found among random catalogs), R0's screw riding with S0 and R1's with S1, and S9
+  // riding with Craftcloud, which prints nothing here, so no order is tried at Craftcloud. A quoting rider's ways are
+  // laid only on orders tried at its fab, so S9's would be laid on none, and the search no longer works them out: in
+  // the three sets it visits, 721 steps and sets visited (each step counted, as setSearch.steps is 1), where until
+  // 2026-12-07 it took 793. The quote is the same as where S9 rides with no one; the search still keeps the sets S9 is
+  // in for no part (58 bounds against 45, and three sets visited against two), as a set with S9 can lead to an order
+  // the quote keeps of two that cost the same.
+  const at = (shop: string, id: string, usd: number) => weerg({ supplier: shop, sku: `${shop}-${id}`, priceBreaks: [{ qty: 1, shopTotal: usd, unitUsd: usd }] },
+    { part: `fab/${id}.stl`, currency: "USD", usdPerEur: undefined });
+  const sells = (supplier: string, id: string, unitUsd: number) => ({ supplier, sku: `${supplier}-${id}`, mpn: `M-${id}`, url: "https://example.com/s",
+    priceBreaks: [{ qty: 1, unitUsd }], stock: 1000, leadDays: 3, source: "snapshot", capturedAt: "2026-11-16" }) as Offer;
+  const pairs = (row: string) => row.split(", ").map((x) => x.split(" ")).map(([s, usd]) => [s, Number(usd)] as const);
+  const quoted = { L0: "S0 11, S1 10, S4 12, S5 10, S7 11, S8 12, S9 10", L1: "S0 10, S1 10, S2 11, S3 10, S4 11, S5 11, S8 11, S9 12",
+    L2: "S0 10, S2 12, S6 11, S7 12, S8 10, S9 10" };
+  const bought = { b0: "R0 2.53, Z0 0.11", b1: "R1 0.07, Z1 0.36" };
+  const b: Bom = { slug: "lid", units: 1, lines: [
+    ...Object.keys(quoted).map((id) => ({ id, name: id, role: id, process: "cnc", qtyPerUnit: 1, spec: SPEC, file: `fab/${id}.step` }) as BomLine),
+    ...Object.keys(bought).map((id) => ({ id, name: id, role: id, process: "buy", qtyPerUnit: 1, spec: {}, mpn: `M-${id}` }) as unknown as BomLine)] };
+  const sourcing = { slug: "lid", unsourced: [], lines: Object.entries(bought).map(([id, row]) => ({ lineId: id,
+    offers: pairs(row).map(([s, usd]) => sells(s, id, usd)) })) } as Sourcing;
+  const r = { ...rates, shopQuotes: Object.fromEntries(Object.entries(quoted).map(([id, row]) => [id, pairs(row).map(([s, usd]) => at(s, id, usd))])) };
+  const shipping = { S0: 0, S1: 5, S2: 8, S3: 3, S4: 8, S5: 0, S6: 8, S7: 8, S8: 3, S9: 0, R0: 0, Z0: 0, R1: 8, Z1: 8 };
+  const was = setSearch.steps;
+  const run = (shipsWith: Record<string, string>) => {
+    const count = { bounds: 0, units: 0 }, seen: string[][] = [];
+    [setSearch.steps, quoteSearch.count, quoteSearch.seen] = [1, count, seen];
+    try {
+      return { q: quote(b, sourcing, r, shipping, () => 1, { shipsWith }), count, seen: seen.length };
+    } finally {
+      [setSearch.steps, quoteSearch.count, quoteSearch.seen] = [was, undefined, undefined];
+    }
+  };
+  const rides = run({ R0: "S0", R1: "S1", S9: "Craftcloud" }), alone = run({ R0: "S0", R1: "S1" });
+  assert.deepEqual(rides.q, alone.q);
+  assert.deepEqual([rides.q.batchUsd, rides.count, rides.seen, alone.count, alone.seen],
+    [35.18, { bounds: 58, units: 721, checked: 50 }, 3, { bounds: 45, units: 696, checked: 25 }, 2]);
+  // A fab named "" is none, as lay() reads it, so a shop riding with it has its ways laid on every try: with R riding
+  // with "", the orders a pick could make the cheapest still hold the one giving R L0 alone.
+  const two = { L0: "A 10, R 11", L1: "A 10, R 12" };
+  const twoBom: Bom = { slug: "lid", units: 1, lines: Object.keys(two).map((id) => ({ id, name: id, role: id, process: "cnc", qtyPerUnit: 1, spec: SPEC,
+    file: `fab/${id}.step` }) as BomLine) };
+  const twoRates = { ...rates, shopQuotes: Object.fromEntries(Object.entries(two).map(([id, row]) => [id, pairs(row).map(([s, usd]) => at(s, id, usd))])) };
+  const made = madeWays(twoBom, { slug: "lid", unsourced: [], lines: [] } as Sourcing, twoRates, { A: 5, R: 5 }, () => 1, { shipsWith: { R: "" } });
+  assert.deepEqual(made.ways.map((w) => w.at), [[0, 0], [1, 1], [1, 0]]);
+});
+
 test("the set search prices each different set of picks once, and again with a try's fab only where nothing rides there without it", () => {
   // 3 parts, each quoted by 6 shops in the same order of price; three shipsWith carriers among them, none carrying a
   // line here. Before, each set was priced again on top of every shipsWith try: 388 pricings for 9 different picks.

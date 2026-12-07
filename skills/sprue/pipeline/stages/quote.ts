@@ -416,8 +416,10 @@ const weightOf = (parts: number): [number, number] =>
  * microseconds for each one it counted (12 to 13 on three whose sets weigh past twenty shops selling the bought lines),
  * where a bound took 5 to 17 weighed: a visit stops the search after about as long as as many bounds, or two to three
  * times as long with 12 parts, whose bounds are quicker, and the limit comes within about two and a quarter minutes on
- * those catalogs. The catalog above now stops after 6,840 visits, in about a minute and a half, at $293.17. Tests lower
- * it. */
+ * those catalogs. The catalog above then stopped after 6,840 visits, in about a minute and a half, at $293.17. Since
+ * 2026-12-07 a quoting shop riding with a fab no try is at has no ways of its own worked out (they would be laid on no
+ * try), which took two fifths of a visit's steps there (its shops ride with the print services, and no try is at the
+ * one the base prints at): it stops after 11,389 visits in about the same time, at the same total. Tests lower it. */
 export const setSearch = { most: 8_000_000, steps: 320, tried: 4, priced: 128 };
 
 /** What `sprue quote`, `sprue pick` and the page's build say where that search stopped at its limit (quotes.json
@@ -770,8 +772,12 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
   // A set's picks and its carriers' parts depend on the set alone, but for the ties broken for each try (laid on a
   // try, they take the place of every part priced from quotes): each is worked out once (past QUOTE_SHOPS shops, two
   // ways of making a set can make the same one; a set is keyed by its shops' places in quoteShops, as a name may hold
-  // any text), and every way of it laid on every try (a quoting rider's ways only on tries with its fab).
+  // any text), and every way of it laid on every try (a quoting rider's ways only on tries with its fab, so they are
+  // worked out only when a try has that fab, as moveTo() would otherwise weigh them for nothing; lay() reads a fab
+  // named "" as none and lays that rider's ways on every try).
   const setsSeen = new Set<string>();
+  // The tries so far, which each set's ways are laid on, and their fabs.
+  const plain = [...tries], triedAt = new Set(plain.map((t) => t.fab));
   const ways = (allowed: Set<string>, exact: boolean) => {
     const key = `${Number(exact)} ${quoteShops.flatMap((s, k) => (allowed.has(s) ? [k] : [])).join(",")}`;
     if (setsSeen.has(key)) return [];
@@ -785,7 +791,7 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
     const groups: { fs: string[]; at?: string }[] = [
       ...(!inSet.length ? [] : exact ? [inSet] : [...upToTwo(inSet).filter((g) => g.length < inSet.length), ...(inSet.length <= QUOTE_SHOPS ? [inSet] : [])])
         .map((fs) => ({ fs })),
-      ...quotedRiders.filter(([r]) => allowed.has(r) && !inSet.includes(r))
+      ...quotedRiders.filter(([r, at]) => (!at || triedAt.has(at)) && allowed.has(r) && !inSet.includes(r))
         .flatMap(([r, at]) => (exact || !inSet.length ? [[...inSet, r]] : [[r], ...(inSet.length < QUOTE_SHOPS ? [[...inSet, r]] : [])]).map((fs) => ({ fs, at }))),
     ];
     return [{
@@ -793,8 +799,6 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
       moves: groups.flatMap(({ fs, at }) => moveTo(picks as QuoteLine[], fs, exact).filter((m) => m.some((q, i) => q !== picks[i])).map((m) => ({ m, at }))),
     }];
   };
-  // The tries so far, which each set's ways are laid on.
-  const plain = [...tries];
   const lay = (bySet: ReturnType<typeof ways>) => {
     for (const t of plain) for (const { picks, moves } of bySet) {
       const on = (m: QuoteLine[]) => t.made.map((b, i) => (quotedAt[i].length ? m[i] : b));
