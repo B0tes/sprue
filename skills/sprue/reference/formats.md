@@ -376,7 +376,9 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   counts too, by the work of its visit: one, and one more for each 320 steps of laying and pricing its ways, not
   weighed, which take about as long as a bound (two to three times as long with 12 parts), so where thousands of sets
   cost the same the search stops among them too (thirty-two quoting shops quoting 26 parts at whole-dollar prices,
-  which visited sets for over five minutes, stop after 6,840 of them, in about a minute and a half). The limit is
+  which visited sets for over five minutes, stop after 6,840 of them, in about a minute and a half, and since
+  2026-12-07, as the search no longer works out ways for a shop riding with a fab no order is tried at, after 11,389
+  in about the same time). The limit is
   checked at each bound and before each set is visited, so a last visit that takes the search past it, with nothing
   after it, sets no flag. The total is then the cheapest of the sets it reached, a real order, its lines priced as for
   any other, and another set may cost less: a flag, not a fault, so `sprue quote` and `sprue pick` say so but exit as
