@@ -533,7 +533,7 @@ const est = (ex: Explorer, shop: string) =>
   rideOf(ex.shipsWith, shop) ? ` (in the ${rideOf(ex.shipsWith, shop)} parcel, est.)` : ex.shippingRead?.includes(shop) ? "" : " est.";
 
 type CatalogFile = { shipping: Record<string, number>; shippingFirstArticle?: Record<string, number>; shippingRead?: string[];
-  shippingBasis?: Record<string, string>; shipsWith?: Record<string, string>; filament?: Record<string, Filament>; offers: Record<string, Offer[]> };
+  shippingBasis?: Record<string, string>; shippingVat?: Record<string, "excluded" | "included" | "not stated">; shipsWith?: Record<string, string>; filament?: Record<string, Filament>; offers: Record<string, Offer[]> };
 
 /** catalog.json, with any live DigiKey offers (offers.digikey.json, from live/digikey.ts) added to it. A file with a
  * field that isn't a number where a price, quantity or charge goes, or one nothing reads, is refused (catalog.ts). */

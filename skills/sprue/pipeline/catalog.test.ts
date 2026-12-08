@@ -35,7 +35,7 @@ test("a misspelt price break is named, field and offer, instead of pricing at Na
 
 test("fields nothing reads, at the top, in an offer or a filament, are problems; _comments and an offer's note are not", () => {
   assert.deepEqual(problems({ shiping: {}, offers: {} }),
-    ['its top level has a field nothing reads ("shiping"; the fields are shipping, shippingFirstArticle, shippingRead, shippingBasis, shipsWith, filament, offers)']);
+    ['its top level has a field nothing reads ("shiping"; the fields are shipping, shippingFirstArticle, shippingRead, shippingBasis, shippingVat, shipsWith, filament, offers)']);
   assert.deepEqual(problems({ offers: { cap: [offer({ price: 3 })] } }),
     ['offers.cap[0] (Adafruit 4997) has a field nothing reads ("price"; the fields are supplier, sku, mpn, url, packSize, priceBreaks, stock, leadDays, source, capturedAt, note, shopQuote)']);
   assert.deepEqual(problems({ filament: { PETG: { usdPerKg: 20, gPerCm3: 1.27, url: "u", capturedAt: "d", density: 1 } }, offers: {} }),
@@ -119,6 +119,32 @@ test("a quote for a made part from a shop handoff.ts does not list is a note: th
     const other = { ...bom, lines: [{ ...bom.lines[0], ...l }] } as Bom;
     assert.equal(catalogProblems({ offers: { bracket: [quote("Acme Machining")] } }, "catalog.json", other).notes.some((n) => /SHOPS/.test(n)), false, l.process);
   }
+});
+
+test("shippingVat says, for a shop whose shipping was read at its checkout and that quoted a part, whether it holds VAT", () => {
+  const quote = (supplier: string) => ({ supplier, sku: "Q-1", url: "https://example.com/q", stock: "unknown", leadDays: 9, source: "snapshot",
+    capturedAt: "2026-11-16", priceBreaks: [{ qty: 1, unitUsd: 90, shopTotal: 90 }],
+    shopQuote: { part: "fab/bracket.stl", sha256: "0".repeat(64), spec: {}, currency: "USD", vat: "excluded", expires: "not stated" } });
+  const raw = (shippingVat: unknown, more: Record<string, unknown> = {}) =>
+    ({ shipping: { Weerg: 12, Laserboost: 30, JLCCNC: 20 }, shippingRead: ["Weerg", "JLCCNC"], shippingVat,
+      offers: { bracket: [quote("Weerg"), quote("JLCCNC")], cap: [offer()] }, ...more });
+  // Each of the three words, and a comment, is read.
+  assert.deepEqual(problems(raw({ Weerg: "included", JLCCNC: "excluded", _note: "read at checkout 2026-12-08" })), []);
+  assert.deepEqual(problems(raw({ Weerg: "not stated" })), []);
+  // Anything else is named, whole.
+  for (const bad of [{ Weerg: "yes" }, { Weerg: true }, ["Weerg"], "included"])
+    assert.deepEqual(problems(raw(bad)), [
+      `shippingVat must map each shop to "excluded", "included" or "not stated" (whether the shipping its checkout showed holds VAT), not ${JSON.stringify(bad)}`,
+    ], JSON.stringify(bad));
+  // A shop whose shipping is an estimate, or that quoted nothing, has no checkout figure a cart of its quote takes.
+  assert.deepEqual(problems(raw({ Laserboost: "included" })), [
+    "shippingVat.Laserboost: Laserboost is not in shippingRead, so its shipping is an estimate: say whether a figure holds VAT only where it was read at the shop's checkout",
+  ]);
+  assert.deepEqual(problems(raw({ Adafruit: "excluded" }, { shippingRead: ["Adafruit"] })), [
+    "shippingVat.Adafruit: only a cart priced from a shop's quote takes its shipping with or without VAT, and no offer from Adafruit holds a shopQuote: leave it out",
+  ]);
+  // A shop so named as a property every object has is refused as in every other map of shops.
+  assert.match(problems(raw({ toString: "included" }))[0], /^"toString" \(shippingVat\.toString\) is a name every object/);
 });
 
 test("offers for a line bom.json lacks, or makes, are notes: they change no price", () => {

@@ -577,6 +577,24 @@ test("the round trip: ORDER.md's own snippet, filled in from a shop's quote, pri
   assert.equal(p.handoff().status, 0);
   assert.match(readFileSync(join(p.order, "bracket", "ORDER.md"), "utf8"),
     /The shipping catalog\.json records for Weerg is €17\.91 \(\$20\.00, at the rate recorded with its quote, [\d.]+ USD a euro\)\. Where it comes from: shipping read at the shop's checkout or from its published rates \(catalog\.json shippingRead\): €17\.91 at the checkout to Milan, read 2026-11-16\. The figures below count it as the shipping to Italy/);
+  // Its checkout said the figure holds VAT: the quote's shipping line says so, and the hand-off takes it so.
+  p.put("catalog.json", { shipping: { Weerg: 20, Craftcloud: 5 }, shippingRead: ["Weerg", "Craftcloud"], shippingVat: { Weerg: "included" },
+    shippingBasis: { Weerg: "€17.91 at the checkout to Milan, read 2026-11-16" }, offers: { bracket: [offer] } });
+  assert.equal(p.run("quote", "lid").status, 0);
+  const held = p.read("quotes.json").lines.find((l: { lineId: string }) => l.lineId === "ship:Weerg");
+  assert.deepEqual([held.vat, held.basis], ["included", "shipping read at the shop's checkout or from its published rates (catalog.json shippingRead), holding VAT (catalog.json shippingVat): €17.91 at the checkout to Milan, read 2026-11-16"]);
+  assert.equal(p.read("quotes.json").lines.find((l: { lineId: string }) => l.lineId === "ship:Craftcloud").vat, undefined);
+  assert.equal(p.handoff().status, 0);
+  assert.match(readFileSync(join(p.order, "bracket", "ORDER.md"), "utf8"),
+    /for an address in Italy, and as holding VAT, as catalog\.json's shippingVat says\./);
+  // Said of a shop whose shipping is an estimate, it is refused, and the quote stops.
+  p.put("catalog.json", { shipping: { Weerg: 20, Craftcloud: 5 }, shippingRead: ["Craftcloud"], shippingVat: { Weerg: "included" }, offers: { bracket: [offer] } });
+  const estimate = p.run("quote", "lid");
+  assert.notEqual(estimate.status, 0);
+  assert.match(estimate.stdout + estimate.stderr, /shippingVat\.Weerg: Weerg is not in shippingRead/);
+  p.put("catalog.json", { shipping: { Weerg: 20, Craftcloud: 5 }, shippingRead: ["Weerg", "Craftcloud"],
+    shippingBasis: { Weerg: "€17.91 at the checkout to Milan, read 2026-11-16", Craftcloud: "its shipping page" }, offers: { bracket: [offer] } });
+  assert.equal(p.run("quote", "lid").status, 0);
   assert.equal(p.run("view", "lid").status, 0);
   assert.deepEqual([pageData(p.dir).shippingRead, pageData(p.dir).shippingAtCheckout], [["Weerg", "Craftcloud"], ["Weerg"]]);
   // The page calls a shop's figure read as the quote counts it: catalog.json gives it and lists the shop. It is the

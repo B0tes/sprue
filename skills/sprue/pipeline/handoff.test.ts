@@ -157,9 +157,10 @@ test("a CNC part: not priced and no dollar figure, the metal warning, the featur
   assert.ok(md.includes('"spec": {"material":"aluminium 6061-T6","features":"two M4 tapped holes"},'), "bom.json's spec, as JSON");
   assert.ok(md.includes(`"currency": "EUR", "usdPerEur": ${loadFx().usdPerEur}, "vat": "<excluded, included or not stated>",\n      "expires": "<the last day the quote holds, YYYY-MM-DD, or not stated>"}}`));
   // How long the quote holds, and its checkout's shipping, recorded as read.
-  assert.match(md, /the last day the quote holds \(or that its page does not say\), the lead time in days, the shipping its checkout shows for order A's 4 and for all 41 and the address it is for, and the day you read it\./);
+  assert.match(md, /the last day the quote holds \(or that its page does not say\), the lead time in days, the shipping its checkout shows for order A's 4 and for all 41 and the address it is for, whether it says that shipping holds VAT, and the day you read it\./);
   assert.match(md, /`capturedAt` is the day you read the quote and `expires` the last day its page says it holds, both YYYY-MM-DD\. Past that day Sprue still prices the part from it, and says the quote ran out\./);
   assert.match(md, /Add the shop to `shippingRead` when you read the figure at its checkout: without it, the quote and the page call the figure an estimate\./);
+  assert.match(md, /Where the checkout says whether its shipping holds VAT, add the shop to `shippingVat` too, as `"included"` or `"excluded"`: without it, the figures into Italy count it as it is and with 22% VAT on it\./);
   for (const n of [4, 37, 41]) assert.ok(md.includes(`{"qty": ${n}, "shopTotal": <its total for ${n}>, "unitUsd": <that total x ${loadFx().usdPerEur} / ${n}>}`), String(n));
   assert.match(md, /Ask the shop for 4 \(order A\), 37 \(order B\) and 41 \(all in one order/);
   assert.ok(md.includes('"supplier": "<Weerg, JLCCNC or Xometry Europe, spelt so>"'));
@@ -890,6 +891,52 @@ test("in Italy: Craftcloud's quote counts as not saying whether it holds VAT, as
   assert.doesNotMatch(c.readme, /sells from Germany|that column/);
   for (const k of ["EU_UNION", "S3"] as const) assert.ok(c.italy.includes(SOURCES[k].url), k);
   for (const k of ["EU_PLACE", "EU_OSS", "EU_RATES", "EU_B2B"] as const) assert.ok(!c.italy.includes(SOURCES[k].url), k);
+});
+
+test("in Italy: shipping read at the checkout with VAT or without it, as catalog.json's shippingVat says, is taken so", (t) => {
+  const vatShip = (shop: string, usd: number, vat: "included" | "excluded") => ({ ...ql(`ship:${shop}`, shop, usd), vat });
+  // Weerg's €90.00 without VAT, and €20.00 of shipping with it: 109.80 + 20 at both ends, said as one figure.
+  const w = quotedHandoff(t, [cnc("bracket")], [quoted("bracket", "Weerg", 90, "excluded"), vatShip("Weerg", 25, "included")]);
+  for (const s of [
+    "The figures below count it as the shipping to Italy, which it is if it was read at the checkout for an address in Italy, and as holding VAT, as catalog.json's shippingVat says.",
+    "From Weerg, in the EU: €129.80. A parcel from inside the EU clears no customs. Weerg sells from Italy, so it charges Italy's 22% VAT, and its price, as catalog.json records it, leaves VAT out. That is the part with 22% VAT and the shipping as it is.",
+  ]) assert.ok(w.italy.includes(s), `${s}\n\n${w.italy}`);
+  assert.ok(w.readme.includes("| Weerg | bracket | €110.00 | €129.80 | None: it ships from inside the EU |"), w.readme);
+  assert.ok(w.readme.includes("which Sprue counts as the shipping to Italy (it is, if it was read at the checkout for an address in Italy), with VAT or without as catalog.json's shippingVat says, as each price is as its quote says."), w.readme);
+  assert.doesNotMatch(w.italy + w.readme, /does not know whether it holds VAT/);
+  // Laserboost, in Spain: €10.00 without VAT takes Spain's 21% up to Italy's 22%, as a price without VAT does: 50 x
+  // 1.21 + 10 x 1.21, up to 50 x 1.22 + 10 x 1.22. With VAT, it is as it is up to Italy's 22% in place of Spain's: 50 +
+  // 10, up to 61 + 10 x 1.22 / 1.21.
+  const sheet = line({ id: "panel", process: "sheet", file: "fab/panel.step", spec: { material: "stainless steel 304", thicknessMm: 1.5 } });
+  const lx = quotedHandoff(t, [sheet], [quoted("panel", "Laserboost", 50, "excluded"), vatShip("Laserboost", 12.5, "excluded")]);
+  assert.ok(lx.italy.includes("and as leaving VAT out, as catalog.json's shippingVat says, so the figures add VAT to it."), lx.italy);
+  assert.ok(lx.italy.includes("The low figure, €72.60, is the part with Spain's 21% VAT and the shipping with Spain's 21% VAT; the high one, €73.20, is the part with Italy's 22% VAT and the shipping with 22% VAT."), lx.italy);
+  const li = quotedHandoff(t, [sheet], [quoted("panel", "Laserboost", 50, "not stated"), vatShip("Laserboost", 12.5, "included")]);
+  assert.ok(li.italy.includes("The low figure, €60.00, is the part as quoted, as if its price holds VAT, and the shipping as it is; the high one, €71.08, is the part with 22% VAT, as if its price does not hold it, and the shipping with Italy's 22% in place of Spain's 21%."), li.italy);
+  // JLCCNC, outside the EU, whose checkout charges Italy's 22%: $10.00 of shipping (€8.00) with VAT is as it is at
+  // both ends, 97.60 + 8 + 5 up to 97.60 + 8 + 6.10; without it, 22% goes on at both, 97.60 + 9.76 + 5 up to + 6.10.
+  const ji = quotedHandoff(t, [cnc("bracket")], [quoted("bracket", "JLCCNC", 100, "excluded", "USD"), vatShip("JLCCNC", 10, "included")]);
+  for (const s of [
+    "The low figure, €110.60, is the part with 22% VAT, collected at checkout, the shipping as it is, and €5.00:",
+    "The high one, €111.70, is the part, the duty and the fee for its 1 item, all with 22% VAT, and the shipping as it is, as when the seller charges them at checkout (DDP)",
+  ]) assert.ok(ji.italy.includes(s), `${s}\n\n${ji.italy}`);
+  const je = quotedHandoff(t, [cnc("bracket")], [quoted("bracket", "JLCCNC", 100, "excluded", "USD"), vatShip("JLCCNC", 10, "excluded")]);
+  for (const s of [
+    "The low figure, €112.36, is the part with 22% VAT, collected at checkout, the shipping with 22% VAT, and €5.00:",
+    "The high one, €113.46, is the part, the shipping, the duty and the fee for its 1 item, all with 22% VAT,",
+  ]) assert.ok(je.italy.includes(s), `${s}\n\n${je.italy}`);
+  // A quote that holds VAT: its price and the shipping as they are, then the duty and the fee with VAT.
+  const jh = quotedHandoff(t, [cnc("bracket")], [quoted("bracket", "JLCCNC", 122, "included", "USD"), vatShip("JLCCNC", 10, "included")]);
+  assert.ok(jh.italy.includes("The high one, €111.70, is the part as quoted, the shipping as it is, and the duty and the fee for its 1 item with 22% VAT,"), jh.italy);
+  // Craftcloud's partner may be on either side of the border: its shipping is taken both ways, and the words say why.
+  const hook = line({ id: "hook", process: "print", file: "fab/hook.stl", spec: { material: "PA12", volumeCm3: 1 } });
+  const c = quotedHandoff(t, [hook], [quoted("hook", "Craftcloud", 40, "excluded"), vatShip("Craftcloud", 12.5, "included")]);
+  assert.ok(c.italy.includes("for an address in Italy: the low figure as it is, the high one with 22% VAT on it. catalog.json's shippingVat says it holds VAT, but Sprue counts Craftcloud's word on VAT as not saying, as the partner that makes the part may be on either side of the border."), c.italy);
+  assert.ok(c.italy.includes("From a partner in the EU: €50.00 to €61.00."), c.italy);
+  // Two carts, one whose shipping says and one whose does not: the README names each.
+  const two = quotedHandoff(t, [cnc("bracket"), sheet], [quoted("bracket", "Weerg", 90, "excluded"), vatShip("Weerg", 25, "included"),
+    quoted("panel", "Laserboost", 50, "excluded"), ql("ship:Laserboost", "Laserboost", 12.5)]);
+  assert.ok(two.readme.includes("with VAT or without as catalog.json's shippingVat says for Weerg, and for Laserboost as it is in the low figure and with 22% VAT in the high one, as Sprue does not know whether it holds VAT."), two.readme);
 });
 
 test("in Italy: a cart from inside the EU counts what rides in it toward no €150, and one figure is said as one", (t) => {

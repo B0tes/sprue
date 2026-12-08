@@ -391,6 +391,42 @@ test("Craftcloud's quote: its partner may be on either side of the border, so it
   assert.deepEqual([over.value, over.valueLow, over.small, over.near, over.outside], [175, cents(175 / 1.22), false, true, undefined]);
 });
 
+/** As landedQuote, with its shipping line saying whether the €`ship` holds VAT (catalog.json shippingVat), or not saying. */
+const landedShip = (lines: QuoteLine[], ship: number, vat?: "included" | "excluded") =>
+  landed(cartsOf(quotes([...lines, { ...q(`ship:${lines[0].supplier}`, lines[0].supplier, ship * 1.25), ...(vat ? { vat } : {}) }]),
+    new Set(lines.map((x) => x.lineId)))[0], FX);
+
+test("shipping read at a shop's checkout with VAT or without it: each figure takes it so, as a price whose quote says the same", () => {
+  // Weerg sells from Italy: €10 with VAT is €10 at both ends; without it, €12.20 at both.
+  nearAll(landedShip([quoteLine("plate", "Weerg", 100, "excluded")], 10, "included").eu, [122 + 10, 122 + 10], "Weerg, shipping with VAT");
+  nearAll(landedShip([quoteLine("plate", "Weerg", 100, "excluded")], 10, "excluded").eu, [122 + 12.2, 122 + 12.2], "Weerg, shipping without VAT");
+  // Laserboost sells from Spain: without VAT, Spain's 21% up to Italy's 22%; with it, as it is up to Italy's rate in
+  // place of Spain's. Xometry Europe the same from Germany, at 19%.
+  nearAll(landedShip([quoteLine("plate", "Laserboost", 100, "excluded")], 10, "excluded").eu, [121 + 12.1, 122 + 12.2], "Laserboost, without");
+  nearAll(landedShip([quoteLine("plate", "Laserboost", 100, "excluded")], 10, "included").eu, [121 + 10, 122 + (10 * 1.22) / 1.21], "Laserboost, with");
+  nearAll(landedShip([quoteLine("plate", "Xometry Europe", 119, "included")], 10, "included").eu, [119 + 10, 122 + (10 * 1.22) / 1.19], "Xometry, with");
+  // JLCCNC ships from outside the EU, its checkout charging Italy's 22%: with VAT it is as it is at both ends, without
+  // it 22% goes on at both. The duty and the fee are as before.
+  const out = (vat?: "included" | "excluded") => landedShip([quoteLine("plate", "JLCCNC", 100, "excluded")], 10, vat);
+  nearAll(out("included").outside, [122 + 10 + 5, 122 + 10 + 5 * 1.22], "JLCCNC, with");
+  nearAll(out("excluded").outside, [122 + 12.2 + 5, 122 + 12.2 + 5 * 1.22], "JLCCNC, without");
+  assert.deepEqual([out("included").cart.shipVat, out("included").shipHeld, out("excluded").shipHeld], ["included", "included", "excluded"]);
+  // Where it does not say: as it is up to with 22%, as before.
+  assert.deepEqual([out().cart.shipVat, out().shipHeld], [undefined, undefined]);
+  nearAll(out().outside, [122 + 10 + 5, 122 + 12.2 + 5 * 1.22], "JLCCNC, not said");
+  // Craftcloud's partner may be on either side of the border, so its shipping counts as not saying too.
+  for (const vat of ["included", "excluded"] as const) {
+    const x = landedShip([quoteLine("hook", "Craftcloud", 100, "excluded")], 10, vat);
+    assert.deepEqual([x.cart.shipVat, x.shipHeld], [vat, undefined], vat);
+    nearAll(x.eu, [100 + 10, 122 + 12.2], `Craftcloud from inside, shipping ${vat}`);
+    nearAll(x.outside, [100 + 10 + 5, 122 + 12.2 + 5 * 1.22], `Craftcloud from outside, shipping ${vat}`);
+  }
+  // A cart priced at Sprue's rate lands by its print service's rule, which says how its shipping is taxed already.
+  const rate = (vat?: "included") => landed(cartsOf(quotes([q("lid", "JLC3DP", 10), { ...q("ship:JLC3DP", "JLC3DP", 12.5), ...(vat ? { vat } : {}) }]), new Set(["lid"]))[0], FX);
+  assert.equal(rate("included").shipHeld, undefined);
+  assert.deepEqual([rate("included").eu, rate("included").outside], [rate().eu, rate().outside]);
+});
+
 test("a cart's shipping is converted at the one rate its quotes in euros were recorded at, beside a line at Sprue's rate", () => {
   // fx.json moved to 1.17 after Craftcloud's quote at 1.25: its $25 of shipping is still €20.00.
   const later = { ...FX, usdPerEur: 1.17 };

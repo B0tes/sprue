@@ -126,7 +126,7 @@ function need(file: string) {
 
 // catalog.json, with live offers (written by live/digikey.ts, locally or by the quote.yml workflow) joined in.
 const catalog = (): { shipping: Record<string, number>; shippingFirstArticle?: Record<string, number>; shippingRead?: string[];
-  shippingBasis?: Record<string, string>; shipsWith?: Record<string, string>; filament?: Record<string, Filament>; offers: Catalog } => loadCatalog(slug);
+  shippingBasis?: Record<string, string>; shippingVat?: ShippingNotes["vat"]; shipsWith?: Record<string, string>; filament?: Record<string, Filament>; offers: Catalog } => loadCatalog(slug);
 /** rates.json's print and PCB rules, with the product's filament prices for prints made at home and its offers, where
  * the shops' quotes for CNC, sheet-metal and metal-printed parts are. */
 const rates = (): FabRates => {
@@ -464,7 +464,7 @@ function quoteStage(): Quotes {
   const sourcing = source(bom, cat.offers);
   writeJson(slug, "sourcing.json", sourcing);
   const ship = cat.shipping;
-  const notes: ShippingNotes = { read: cat.shippingRead, basis: cat.shippingBasis, shipsWith: cat.shipsWith };
+  const notes: ShippingNotes = { read: cat.shippingRead, basis: cat.shippingBasis, vat: cat.shippingVat, shipsWith: cat.shipsWith };
   const quotes = quote(bom, sourcing, rates(), ship, undefined, notes);
   // A first-article run: order A builds a few units to measure, order B buys what is still needed.
   const fa = exists(slug, "design.json") ? Number(readJson<Design>(slug, "design.json").params.firstArticleUnits ?? 0) : 0;

@@ -17,7 +17,8 @@
 // A cart with a line priced from a shop's quote (catalog.json shopQuote) lands by where its shop ships from (QUOTED)
 // and the VAT each line's price holds, as its quote records it (Craftcloud's as not saying, as the partner that makes
 // the part may be on either side of the border). Its shipping is the figure catalog.json records for the
-// shop, which Sprue counts as the shipping to Italy, holding VAT or not. From inside the EU it clears no customs; the
+// shop, which Sprue counts as the shipping to Italy, holding VAT as catalog.json's shippingVat says (but Craftcloud's,
+// as its quotes' word), or where it does not say, either way. From inside the EU it clears no customs; the
 // seller charges VAT: Italy's 22% from a seller in Italy, and from one in another EU country Italy's, though it may
 // charge its own country's where the parcel ships from there and its sales to people in other EU countries stayed
 // under €10,000 this year and last (the EU's place-of-supply rule).
@@ -133,7 +134,9 @@ export const QUOTED: Record<string, QuotedRule> = {
  * own shop rides in a fab's parcel names the fab whose parcel it is, `ridesWith` (past a fab that rides in another's
  * itself): its parts are in that parcel, not one of their own. */
 export type Cart = { shop: string; order?: string; ids: string[]; partsUsd: number; lines?: CartLine[];
-  shipUsd?: number; shipBasis?: string; riders: Rider[]; ridesWith?: string };
+  shipUsd?: number; shipBasis?: string; shipVat?: ShipVat; riders: Rider[]; ridesWith?: string };
+/** Whether a shop's shipping figure holds VAT, as its shipping line says (catalog.json shippingVat). */
+export type ShipVat = "included" | "excluded";
 /** A line riding in a cart's parcel; a made part's, less a tax its rate holds that Italy does not pay (`usTax`). */
 export type Rider = { id: string; supplier: string; usd: number; usTax?: number } & Pick<CartLine, "quoted" | "eur" | "usdPerEur" | "vat">;
 /** A line of a cart; one priced from a shop's quote is `quoted`, with the VAT its quote's totals hold (`vat`). */
@@ -167,7 +170,8 @@ export function cartsOf(q: Quotes | undefined, ids: Set<string>, made: Set<strin
         .map((x): Rider => ({ id: x.lineId, supplier: x.supplier, usd: x.orderUsd,
           ...(ids.has(x.lineId) ? { ...quotedOf(x), ...(!x.shopQuote && ITALY[x.supplier]?.usTax ? { usTax: ITALY[x.supplier].usTax } : {}) } : {}) }));
       out.push({ shop, order: g.order, ids: [...new Set(mine.map((x) => x.lineId))], partsUsd: mine.reduce((s, x) => s + x.orderUsd, 0),
-        lines: mine.map((x) => ({ id: x.lineId, usd: x.orderUsd, ...quotedOf(x) })), shipUsd: ship?.orderUsd, shipBasis: ship?.basis, riders,
+        lines: mine.map((x) => ({ id: x.lineId, usd: x.orderUsd, ...quotedOf(x) })), shipUsd: ship?.orderUsd, shipBasis: ship?.basis,
+        ...(ship?.vat === "included" || ship?.vat === "excluded" ? { shipVat: ship.vat } : {}), riders,
         ...(parcelOf(shop) !== shop ? { ridesWith: parcelOf(shop) } : {}) });
     }
   }
@@ -206,6 +210,10 @@ export type Landed = {
   parts: number;
   /** The quote's shipping in euros; undefined where it counts none. */
   ship?: number;
+  /** A cart Sprue lands from a shop's quote: whether the figures take its shipping as holding VAT, as catalog.json's
+   * shippingVat records it (`cart.shipVat`), but from a shop on either side of the border, whose words on VAT count as
+   * not saying; undefined where they take it both ways. */
+  shipHeld?: ShipVat;
   /** The rate the shipping is in euros at when it is not fx.json's: that of the shop's quotes in euros, every quoted
    * line of the cart one, all at one rate (beside any line at Sprue's rate), whose shipping catalog.json holds in
    * dollars at that rate (ORDER.md, step 4). */
@@ -273,7 +281,9 @@ export function landed(c: Cart, fx: Fx): Landed {
   const reads = [...eurs.map((e, i) => worth(e, quoted ? counted[i] : undefined, home)), ...riderEurs.map((e, i) => worth(e, ...riderRead(c.riders[i])))];
   const value = sum(reads.map((r) => r[1])), valueLow = sum(reads.map((r) => r[0]));
   const lines = new Set([...c.ids, ...c.riders.map((x) => x.id)]).size, low = c.riders.length ? 2 : 1;
-  const base: Landed = { cart: c, rule, quoted, ...(landing ? { landing } : {}), ...(quoted ? { held: [...new Set(helds)] } : {}), parts, ship, ...(shipRate ? { shipRate } : {}), riders,
+  const shipHeld = landing && landing.from !== "either" && ship !== undefined ? c.shipVat : undefined;
+  const base: Landed = { cart: c, rule, quoted, ...(landing ? { landing } : {}), ...(quoted ? { held: [...new Set(helds)] } : {}), parts, ship, ...(shipRate ? { shipRate } : {}),
+    ...(shipHeld ? { shipHeld } : {}), riders,
     value, ...(valueLow < value ? { valueLow } : {}), small: value <= LOW_VALUE_EUR,
     near: [valueLow, value].some((v) => Math.abs(v - LOW_VALUE_EUR) <= NEAR_EUR) || (valueLow <= LOW_VALUE_EUR && value > LOW_VALUE_EUR),
     items: [Math.min(low, lines), Math.max(1, lines)] };
@@ -301,8 +311,10 @@ export function landed(c: Cart, fx: Fx): Landed {
 
 /** A cart with a line priced from a shop's quote, landed by its shop's rule: `eurs` are its lines in euros (a print
  * rate's without the US tax it holds) and `helds` whether each price holds VAT (from a shop on either side of the
- * border, not stated). Its shipping, the figure catalog.json
- * records, may hold VAT or not: the low figure counts it as it is, the high one adds 22%.
+ * border, not stated). Its shipping, the figure catalog.json records, is taken as its shippingVat says (`shipHeld`),
+ * as a price whose quote says the same: one with VAT as it is, from a seller in another EU country up to with Italy's
+ * rate in place of its own; one without VAT with it added, the seller's own rate up to Italy's. Where it does not say,
+ * the low figure counts it as it is and the high one adds 22%.
  *   From inside the EU, no customs. A price that leaves VAT out takes the seller's own rate (low) up to Italy's (high);
  *   one that holds it is as it is (low) up to Italy's rate in place of the seller's (high); one whose quote does not
  *   say is as it is (low) up to with Italy's rate (high). A seller in Italy charges 22% either way.
@@ -311,12 +323,13 @@ export function landed(c: Cart, fx: Fx): Landed {
  *   22% VAT on every price that does not hold it, on the shipping and on the duty and the fee, as when the seller
  *   charges them at checkout (DDP) or the courier collects the import VAT, an item a line. */
 function landQuoted(base: Landed, landing: QuotedRule, eurs: number[], helds: VatHeld[]): Landed {
-  const s = base.ship ?? 0, [k, n] = base.items, it = 1 + VAT_IT, home = 1 + (landing.seller?.vat ?? VAT_IT);
+  const s = base.ship ?? 0, [k, n] = base.items, it = 1 + VAT_IT, home = 1 + (landing.seller?.vat ?? VAT_IT), sv = base.shipHeld;
   const sum = (f: (e: number, h: VatHeld) => number) => eurs.reduce((t, e, i) => t + f(e, helds[i]), 0);
   if (landing.from !== "outside")
-    base.eu = [cents(sum((e, h) => (h === "excluded" ? e * home : e)) + s), cents(sum((e, h) => (h === "included" ? (e * it) / home : e * it)) + s * it)];
+    base.eu = [cents(sum((e, h) => (h === "excluded" ? e * home : e)) + (sv === "excluded" ? s * home : s)),
+      cents(sum((e, h) => (h === "included" ? (e * it) / home : e * it)) + (sv === "included" ? (s * it) / home : s * it))];
   if (landing.from !== "eu" && base.small)
-    base.outside = [cents(sum((e, h) => (h === "excluded" ? e * it : e)) + s + (DUTY_EUR + FEE_EUR) * k),
-      cents(sum((e, h) => (h === "included" ? e : e * it)) + s * it + (DUTY_EUR + FEE_EUR) * it * n)];
+    base.outside = [cents(sum((e, h) => (h === "excluded" ? e * it : e)) + (sv === "excluded" ? s * it : s) + (DUTY_EUR + FEE_EUR) * k),
+      cents(sum((e, h) => (h === "included" ? e : e * it)) + (sv === "included" ? s : s * it) + (DUTY_EUR + FEE_EUR) * it * n)];
   return base;
 }
