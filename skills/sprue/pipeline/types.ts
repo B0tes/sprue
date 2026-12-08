@@ -132,6 +132,9 @@ export type QuoteLine = {
   leadDays: number;
   basis: string; // one line: where the number came from
   shipsWith?: string; // the fab whose parcel carries this line (catalog.json shipsWith), so its shop adds no shipping
+  /** A shop's shipping line (`ship:<shop>`) whose figure was read (catalog.json shippingRead): whether it holds VAT, as
+   * catalog.json's shippingVat records it; none where it does not say. */
+  vat?: "included" | "excluded";
   alternate?: string; // the bom.json alternate this offer is of, when it is not the line's own mpn
   /** A made part priced from a shop's quote: what it was held to, the shop's total for orderQty in its currency, the
    * day a person read it (the offer's capturedAt) and the last day it holds. */

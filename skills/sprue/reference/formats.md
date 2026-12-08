@@ -35,7 +35,7 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   from "Home printer": `volumeCm3 x gPerCm3` grams at `usdPerKg` from catalog.json `filament`, with no shipping.
   Without a `filament` entry for its material the line has no price.
 - `catalog.json`: `{ shipping: { "<supplier>": usd }, shippingFirstArticle?: { "<supplier>": usd },
-  shippingRead?: ["<supplier>"], shippingBasis?: { "<supplier>": text }, shipsWith?: { "<supplier>": "<fab>" }, filament?: { "<material>": { usdPerKg,
+  shippingRead?: ["<supplier>"], shippingBasis?: { "<supplier>": text }, shippingVat?: { "<supplier>": "excluded" | "included" | "not stated" }, shipsWith?: { "<supplier>": "<fab>" }, filament?: { "<material>": { usdPerKg,
   gPerCm3, url, capturedAt, densityUrl?, leadDays? } }, offers: { "<bom line id>": [{ supplier, sku, mpn?, url,
   packSize?, priceBreaks: [{ qty, unitUsd }], stock: number | "in stock" | "unknown", leadDays, source: "snapshot",
   capturedAt: "YYYY-MM-DD", note? }] } }`. A key starting with `_` (such as `_note`) is a comment the commands skip.
@@ -81,7 +81,12 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
     then says for which address and on which day, and with orders A and B the figure for each). Every other charge is
     an estimate, and the quote, the order list and the page mark it
     so. `shippingBasis` says where each figure came from ("ESTIMATE. No rate published. Stand-in: USPS Ground
-    Advantage retail, 1 lb, Zone 8, from USPS Notice 123, read 2026-10-13"). `shippingFirstArticle` is a shop's
+    Advantage retail, 1 lb, Zone 8, from USPS Notice 123, read 2026-10-13"). `shippingVat` says, for a shop in
+    `shippingRead` with a shop's quote, whether the figure its checkout showed holds VAT ("included" or "excluded";
+    "not stated", or no entry, where it did not say): the quote's `ship:<shop>` line carries it as `vat`, and the
+    hand-off's figures into Italy take the shipping so (see "In Italy, in euros"). Said of a shop not in
+    `shippingRead`, whose figure is an estimate, or with no offer holding a `shopQuote`, nothing reads it, and
+    `sprue validate` notes it. `shippingFirstArticle` is a shop's
     charge on the small order A, when it differs. `shipsWith` names a shop whose parts travel in a fab's parcel
     (`{ "JLCMC": "JLCPCB" }`: JLCMC's parts ship with a JLCPCB board order). When that fab makes a line in the
     order, the shop adds no shipping and the build plan says to check out with the fab; otherwise its own
@@ -675,13 +680,15 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   quote records it (`shopQuote.vat`, a total with VAT taken as read for an address in Italy, which the words say; a
   line at a print rate beside it as that rate's rule has it; Craftcloud's every price as not saying, since the
   partner that makes the part may be on either side of the border) and the shipping
-  `catalog.json` records for the shop, counted as the shipping to Italy, as it is (low) and with 22% VAT (high). From
+  `catalog.json` records for the shop, counted as the shipping to Italy: with VAT or without as `shippingVat` says,
+  taken as a price whose quote says the same (Craftcloud's as not saying), and where it does not say, as it is (low)
+  and with 22% VAT (high). From
   inside the EU it clears no customs: a price without VAT takes the seller's own country's rate (low) up to Italy's
   22% (high), since a seller in another EU country charges Italy's, but may charge its own where the parcel ships from
   there and its sales to people in other EU countries stayed under €10,000 this year and last; one with VAT stays as
   it is, up to Italy's rate in place of the seller's; one whose quote does not say counts as holding VAT (low) and as
   not (high). From outside, the low figure takes 22% on a price without VAT and the others as they are, the high one
-  22% on every price without it, on the shipping, the duty and the fee. Its parcel counts toward €150 without VAT or
+  22% on every price without it, on the shipping (but one `shippingVat` says holds VAT), the duty and the fee. Its parcel counts toward €150 without VAT or
   the shipping `catalog.json` records (a price that holds its shipping, as Craftcloud's does or one whose shop's
   shipping is 0, counts with it), a
   price whose quote does not say first as holding it, then as not; where the two fall on either side, the parcel may

@@ -2,6 +2,34 @@
 
 Newest entry first. Each run adds one entry; Tobias can reply inline.
 
+## 2026-12-08 (shipping read at a shop's checkout is taken with or without VAT, as recorded)
+**Shipped:** the next item from PLAN's made-part quotes item, from the Italy rules.
+- catalog.json can now say, for a shop whose shipping was read at its checkout and that quoted a part, whether that
+  figure holds VAT (`shippingVat`: "included", "excluded" or "not stated"). Until now the hand-off's figures into
+  Italy took every such figure both ways: as it is in the low figure, with 22% VAT in the high one. Now they take it as
+  they take a part's price whose quote says the same: Weerg's €10 with VAT is €10 at both ends; Laserboost's €10
+  without VAT is €12.10 (Spain's 21%) up to €12.20; JLCCNC's €10 with VAT is €10 at both ends. Craftcloud's stays both
+  ways, as its partner may be on either side of the border, and its ORDER.md says why. With no entry, nothing changes.
+- The quote's shipping line carries the word, ORDER.md's step 3 asks for it and step 4 says where it goes. A word for a
+  shop whose figure is an estimate, or that quoted no part, changes no price, so `sprue validate` notes it.
+- Measured and left on PLAN: two ways to make the quote's own search visit fewer sets. Skipping the pricing of orders
+  that can't win saves nothing on the thirty-two-shop catalog (none of 50,820 could be skipped). Skipping whole sets
+  whose bound is above the kept order would skip 64% of its visits, but that bound does not hold for every order a
+  visit makes, so it waits for one that does.
+
+**Checked:** new tests work each figure out by hand for Weerg, Laserboost, Xometry Europe, JLCCNC and Craftcloud,
+with VAT, without and with no word, and check the words in ORDER.md and README.md, the shipping line through
+`sprue quote` and `sprue handoff`, and validate's notes. Planted faults (18: each figure's rule changed, the word
+dropped at the quote, the cart or the landing, Craftcloud's word kept, "not stated" read as "included", each check
+dropped, each sentence's branch changed) each fail a test. The examples record no `shippingVat`, so their figures are
+as they were.
+**Review:** a reviewer found that a word left for a shop whose quote was taken out, as the hand-off says to do when a
+part changes, refused the whole catalog; it is now a note, with a test.
+**Preview:** https://anatomy-2-git-claude-2026-12-08-shipping-vat-b0tes-projects.vercel.app
+**PR:** #71, stacked on #70
+**Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product
+passes, seeded faults 11 of 11 caught with 0 false alarms, the board VERIFIED. Ponder not yet, unchanged ($5,371.43).
+
 ## 2026-12-07 (the quote's own search stops working out ways no order uses)
 **Shipped:** the next item from PLAN's made-part quotes item.
 - Past eight quoting shops, each set the quote's own search visits worked out the ways that give a part to each

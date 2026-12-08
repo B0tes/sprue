@@ -15,7 +15,7 @@ const VAT = ["excluded", "included", "not stated"];
 const SOURCES = ["api", "snapshot", "formula", "estimate"];
 const FILAMENT = ["usdPerKg", "gPerCm3", "url", "capturedAt", "densityUrl", "leadDays"];
 const TOP: Record<string, string[]> = {
-  "catalog.json": ["shipping", "shippingFirstArticle", "shippingRead", "shippingBasis", "shipsWith", "filament", "offers"],
+  "catalog.json": ["shipping", "shippingFirstArticle", "shippingRead", "shippingBasis", "shippingVat", "shipsWith", "filament", "offers"],
   "offers.digikey.json": ["fetchedAt", "offers"],
 };
 
@@ -117,7 +117,7 @@ function builtInNames(raw: Obj): string[] {
   const named = (name: unknown, where: string) => {
     if (typeof name === "string" && name in Object.prototype) at.set(name, [...(at.get(name) ?? []), where]);
   };
-  for (const key of ["shipping", "shippingFirstArticle", "shippingBasis", "shipsWith"])
+  for (const key of ["shipping", "shippingFirstArticle", "shippingBasis", "shippingVat", "shipsWith"])
     if (isObj(raw[key])) for (const k of Object.keys(raw[key] as Obj)) if (!k.startsWith("_")) named(k, `${key}.${k}`);
   if (isObj(raw.shipsWith)) for (const [k, fab] of Object.entries(raw.shipsWith)) if (!k.startsWith("_")) named(fab, `shipsWith.${k}'s fab`);
   if (Array.isArray(raw.shippingRead)) raw.shippingRead.forEach((s, i) => named(s, `shippingRead[${i}]`));
@@ -146,6 +146,23 @@ export function catalogProblems(raw: unknown, file = "catalog.json", bom?: Bom):
   amounts("shippingFirstArticle");
   if (raw.shippingRead !== undefined && !(Array.isArray(raw.shippingRead) && raw.shippingRead.every((s) => typeof s === "string")))
     problems.push(`shippingRead must be a list of shop names, not ${say(raw.shippingRead)}`);
+  // Whether the shipping read at a shop's checkout holds VAT: the hand-off's figures into Italy take it so, where it
+  // lands a cart priced from that shop's quote. Said of a shop not in shippingRead, or with no offer that holds a
+  // shop's quote (as when a quote for a changed part is taken out), nothing reads it: a note, as it changes no price.
+  if (raw.shippingVat !== undefined) {
+    const said = isObj(raw.shippingVat) ? Object.entries(raw.shippingVat).filter(([k]) => !k.startsWith("_")) : undefined;
+    if (!said || said.some(([, v]) => !VAT.includes(v as string)))
+      problems.push(`shippingVat must map each shop to "excluded", "included" or "not stated" (whether the shipping its checkout showed holds VAT), not ${say(raw.shippingVat)}`);
+    else {
+      const read = Array.isArray(raw.shippingRead) ? raw.shippingRead : [];
+      const quoting = new Set(isObj(raw.offers) ? Object.entries(raw.offers).filter(([line, o]) => !line.startsWith("_") && Array.isArray(o))
+        .flatMap(([, o]) => (o as unknown[]).filter((x) => isObj(x) && x.shopQuote !== undefined).map((x) => (x as Obj).supplier)) : []);
+      for (const [shop] of said) {
+        if (!read.includes(shop)) notes.push(`${file}: shippingVat.${shop} says whether ${shop}'s shipping holds VAT, but ${shop} is not in shippingRead, so its figure is an estimate and nothing reads it: say it only of a figure read at the shop's checkout`);
+        else if (!quoting.has(shop)) notes.push(`${file}: shippingVat.${shop} says whether ${shop}'s shipping holds VAT, but no offer from ${shop} holds a shopQuote, so nothing reads it: only a cart priced from a shop's quote takes its shipping with or without VAT`);
+      }
+    }
+  }
   for (const key of ["shippingBasis", "shipsWith"]) {
     if (raw[key] === undefined) continue;
     if (!isObj(raw[key]) || Object.entries(raw[key] as Obj).some(([k, v]) => !k.startsWith("_") && typeof v !== "string"))
