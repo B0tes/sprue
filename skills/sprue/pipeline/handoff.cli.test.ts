@@ -587,11 +587,17 @@ test("the round trip: ORDER.md's own snippet, filled in from a shop's quote, pri
   assert.equal(p.handoff().status, 0);
   assert.match(readFileSync(join(p.order, "bracket", "ORDER.md"), "utf8"),
     /for an address in Italy, and as holding VAT, as catalog\.json's shippingVat says\./);
-  // Said of a shop whose shipping is an estimate, it is refused, and the quote stops.
+  // "not stated" is as no entry: the line says nothing of VAT. Said of a shop whose shipping is an estimate, nothing
+  // reads it: validate notes it, and the quote prices on without it.
+  p.put("catalog.json", { shipping: { Weerg: 20, Craftcloud: 5 }, shippingRead: ["Weerg", "Craftcloud"], shippingVat: { Weerg: "not stated" }, offers: { bracket: [offer] } });
+  assert.equal(p.run("quote", "lid").status, 0);
+  const unsaid = p.read("quotes.json").lines.find((l: { lineId: string }) => l.lineId === "ship:Weerg");
+  assert.deepEqual([unsaid.vat, /shippingVat/.test(unsaid.basis)], [undefined, false]);
   p.put("catalog.json", { shipping: { Weerg: 20, Craftcloud: 5 }, shippingRead: ["Craftcloud"], shippingVat: { Weerg: "included" }, offers: { bracket: [offer] } });
+  assert.match(p.run("validate", "lid").stdout, /· catalog\.json: shippingVat\.Weerg says whether Weerg's shipping holds VAT, but Weerg is not in shippingRead/);
   const estimate = p.run("quote", "lid");
-  assert.notEqual(estimate.status, 0);
-  assert.match(estimate.stdout + estimate.stderr, /shippingVat\.Weerg: Weerg is not in shippingRead/);
+  assert.equal(estimate.status, 0, estimate.stdout + estimate.stderr);
+  assert.equal(p.read("quotes.json").lines.find((l: { lineId: string }) => l.lineId === "ship:Weerg").vat, undefined);
   p.put("catalog.json", { shipping: { Weerg: 20, Craftcloud: 5 }, shippingRead: ["Weerg", "Craftcloud"],
     shippingBasis: { Weerg: "€17.91 at the checkout to Milan, read 2026-11-16", Craftcloud: "its shipping page" }, offers: { bracket: [offer] } });
   assert.equal(p.run("quote", "lid").status, 0);

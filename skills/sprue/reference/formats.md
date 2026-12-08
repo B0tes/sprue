@@ -84,8 +84,9 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
     Advantage retail, 1 lb, Zone 8, from USPS Notice 123, read 2026-10-13"). `shippingVat` says, for a shop in
     `shippingRead` with a shop's quote, whether the figure its checkout showed holds VAT ("included" or "excluded";
     "not stated", or no entry, where it did not say): the quote's `ship:<shop>` line carries it as `vat`, and the
-    hand-off's figures into Italy take the shipping so (see "In Italy, in euros"). `sprue validate` refuses it for a
-    shop not in `shippingRead`, whose figure is an estimate, or with no offer holding a `shopQuote`. `shippingFirstArticle` is a shop's
+    hand-off's figures into Italy take the shipping so (see "In Italy, in euros"). Said of a shop not in
+    `shippingRead`, whose figure is an estimate, or with no offer holding a `shopQuote`, nothing reads it, and
+    `sprue validate` notes it. `shippingFirstArticle` is a shop's
     charge on the small order A, when it differs. `shipsWith` names a shop whose parts travel in a fab's parcel
     (`{ "JLCMC": "JLCPCB" }`: JLCMC's parts ship with a JLCPCB board order). When that fab makes a line in the
     order, the shop adds no shipping and the build plan says to check out with the fab; otherwise its own

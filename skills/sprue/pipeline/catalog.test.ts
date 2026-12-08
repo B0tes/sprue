@@ -136,13 +136,15 @@ test("shippingVat says, for a shop whose shipping was read at its checkout and t
     assert.deepEqual(problems(raw(bad)), [
       `shippingVat must map each shop to "excluded", "included" or "not stated" (whether the shipping its checkout showed holds VAT), not ${JSON.stringify(bad)}`,
     ], JSON.stringify(bad));
-  // A shop whose shipping is an estimate, or that quoted nothing, has no checkout figure a cart of its quote takes.
-  assert.deepEqual(problems(raw({ Laserboost: "included" })), [
-    "shippingVat.Laserboost: Laserboost is not in shippingRead, so its shipping is an estimate: say whether a figure holds VAT only where it was read at the shop's checkout",
-  ]);
-  assert.deepEqual(problems(raw({ Adafruit: "excluded" }, { shippingRead: ["Adafruit"] })), [
-    "shippingVat.Adafruit: only a cart priced from a shop's quote takes its shipping with or without VAT, and no offer from Adafruit holds a shopQuote: leave it out",
-  ]);
+  // A shop whose shipping is an estimate, or that quoted nothing (as once a quote for a changed part is taken out), has
+  // no checkout figure a cart of its quote takes: nothing reads what is said of it, so it is a note, and prices go on.
+  assert.deepEqual(catalogProblems(raw({ Laserboost: "included" })), { problems: [], notes: [
+    "catalog.json: shippingVat.Laserboost says whether Laserboost's shipping holds VAT, but Laserboost is not in shippingRead, so its figure is an estimate and nothing reads it: say it only of a figure read at the shop's checkout",
+  ] });
+  assert.deepEqual(catalogProblems(raw({ Adafruit: "excluded" }, { shippingRead: ["Adafruit"] })), { problems: [], notes: [
+    "catalog.json: shippingVat.Adafruit says whether Adafruit's shipping holds VAT, but no offer from Adafruit holds a shopQuote, so nothing reads it: only a cart priced from a shop's quote takes its shipping with or without VAT",
+  ] });
+  assert.deepEqual(catalogProblems(raw({ Weerg: "included" }, { offers: { cap: [offer()] } })).notes.length, 1);
   // A shop so named as a property every object has is refused as in every other map of shops.
   assert.match(problems(raw({ toString: "included" }))[0], /^"toString" \(shippingVat\.toString\) is a name every object/);
 });

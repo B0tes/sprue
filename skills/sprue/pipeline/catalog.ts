@@ -147,7 +147,8 @@ export function catalogProblems(raw: unknown, file = "catalog.json", bom?: Bom):
   if (raw.shippingRead !== undefined && !(Array.isArray(raw.shippingRead) && raw.shippingRead.every((s) => typeof s === "string")))
     problems.push(`shippingRead must be a list of shop names, not ${say(raw.shippingRead)}`);
   // Whether the shipping read at a shop's checkout holds VAT: the hand-off's figures into Italy take it so, where it
-  // lands a cart priced from that shop's quote, so only for a shop in shippingRead with an offer that holds one.
+  // lands a cart priced from that shop's quote. Said of a shop not in shippingRead, or with no offer that holds a
+  // shop's quote (as when a quote for a changed part is taken out), nothing reads it: a note, as it changes no price.
   if (raw.shippingVat !== undefined) {
     const said = isObj(raw.shippingVat) ? Object.entries(raw.shippingVat).filter(([k]) => !k.startsWith("_")) : undefined;
     if (!said || said.some(([, v]) => !VAT.includes(v as string)))
@@ -157,8 +158,8 @@ export function catalogProblems(raw: unknown, file = "catalog.json", bom?: Bom):
       const quoting = new Set(isObj(raw.offers) ? Object.entries(raw.offers).filter(([line, o]) => !line.startsWith("_") && Array.isArray(o))
         .flatMap(([, o]) => (o as unknown[]).filter((x) => isObj(x) && x.shopQuote !== undefined).map((x) => (x as Obj).supplier)) : []);
       for (const [shop] of said) {
-        if (!read.includes(shop)) problems.push(`shippingVat.${shop}: ${shop} is not in shippingRead, so its shipping is an estimate: say whether a figure holds VAT only where it was read at the shop's checkout`);
-        else if (!quoting.has(shop)) problems.push(`shippingVat.${shop}: only a cart priced from a shop's quote takes its shipping with or without VAT, and no offer from ${shop} holds a shopQuote: leave it out`);
+        if (!read.includes(shop)) notes.push(`${file}: shippingVat.${shop} says whether ${shop}'s shipping holds VAT, but ${shop} is not in shippingRead, so its figure is an estimate and nothing reads it: say it only of a figure read at the shop's checkout`);
+        else if (!quoting.has(shop)) notes.push(`${file}: shippingVat.${shop} says whether ${shop}'s shipping holds VAT, but no offer from ${shop} holds a shopQuote, so nothing reads it: only a cart priced from a shop's quote takes its shipping with or without VAT`);
       }
     }
   }
