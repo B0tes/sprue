@@ -2,6 +2,42 @@
 
 Newest entry first. Each run adds one entry; Tobias can reply inline.
 
+## 2026-12-09 (a Craftcloud cart lands from the side of the border its partner ships from, where its quotes say)
+**Shipped:** the next item from PLAN's made-part quotes item, from the Italy rules.
+- A Craftcloud quote can now record the country its partner ships the part from (`shopQuote.shipsFrom`), and the
+  part's ORDER.md asks for it. Until now the hand-off landed every Craftcloud cart from both sides of the EU's border
+  and counted its every price both ways, with VAT and without, whatever the quote said. Where every part of the cart
+  is priced from a quote naming a country, all in the EU or one outside it, it now lands from that side and takes the
+  quotes' word on VAT, and the shipping's: €40 without VAT and €10 of shipping from a partner in Germany is €57.60 to €61.00 (Germany's 19% up to
+  Italy's 22%), from the Netherlands €58.80 to €61.00 (Italy's 22% only, as a seller's own rate is for parcels from
+  its own country), from China €63.80 to €67.10 with no figure from inside the EU. Before, each was €50.00 to €61.00
+  from inside and €55.00 to €67.10 from outside.
+- A country not on the EU's list counts as outside it, and `sprue validate` notes it, so a misspelt "Germnay" is seen;
+  words that name no country ("not stated", "EU", "Western Europe") are refused. Said of another shop's quote,
+  validate notes that nothing reads it. A cart with a part at Craftcloud's rate, or quotes naming countries on both
+  sides of the border or two outside it (two parcels, each with its own €150 line), still counts both ways, and its
+  words say why. Riders from Craftcloud in another
+  shop's parcel still count as not saying; that stays on PLAN.
+
+**Checked:** new tests work the figures out by hand for partners in Germany, the Netherlands, Italy, Germany and
+Poland, Italy and Poland, and China, and check that countries on both sides, two outside the EU, a quote saying no
+country, a line at Craftcloud's rate and words for no one country still count both ways, with the words for each,
+validate's problems and notes, and the field through `sprue quote` and `sprue handoff`. Planted faults: 33 in the first
+version, all caught; 27 in the reworked one, 26 caught, and a test now catches the miss (the words for partners in
+Italy and Poland); 11 in the review's fixes, all caught. The examples record no country, so their figures are as they
+were.
+**Review:** three rounds, each finding checked by a second reader. The first (11) found that a word such as "not
+stated" landed the cart from outside the EU, that partners in two EU countries gave figures no parcel could have, and
+that the One Stop Shop source left out that the €10,000 rule is for goods dispatched from the seller's country. The
+second (11) found the count of parcels from two countries outside the EU unsound, so that cart now counts both ways.
+The third (8) found regions such as "Benelux" and placeholders such as "TBD" taken as a country outside the EU (now
+refused), reasons that did not fit a cart whose quotes name countries, "partner in USA", and three doc sentences.
+**Preview:** https://anatomy-2-git-claude-2026-12-09-craftclou-9325d0-b0tes-projects.vercel.app
+**PR:** #72, stacked on #71
+**Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product
+passes, seeded faults 11 of 11 caught with 0 false alarms, the board VERIFIED. Ponder not yet, unchanged ($5,371.43).
+Suite 745 of 745 with KiCad and the browser on.
+
 ## 2026-12-08 (shipping read at a shop's checkout is taken with or without VAT, as recorded)
 **Shipped:** the next item from PLAN's made-part quotes item, from the Italy rules.
 - catalog.json can now say, for a shop whose shipping was read at its checkout and that quoted a part, whether that
