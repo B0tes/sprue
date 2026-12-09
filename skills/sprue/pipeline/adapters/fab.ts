@@ -170,7 +170,8 @@ function quotedOptions(line: BomLine, need: number, offers: Offer[]): QuoteLine[
     const more = best.qty > need ? `, more than the ${need} this order needs` : "";
     const vat = q.vat === "not stated" ? "VAT not stated" : `VAT ${q.vat}`;
     const at = q.currency === "EUR" ? `, at $${q.usdPerEur} a euro (catalog.json shopQuote.usdPerEur)` : "";
-    const held = { part: q.part, sha256: q.sha256, currency: q.currency, ...(q.usdPerEur !== undefined ? { usdPerEur: q.usdPerEur } : {}), vat: q.vat, expires: q.expires };
+    const held = { part: q.part, sha256: q.sha256, currency: q.currency, ...(q.usdPerEur !== undefined ? { usdPerEur: q.usdPerEur } : {}), vat: q.vat, expires: q.expires,
+      ...(q.shipsFrom !== undefined ? { shipsFrom: q.shipsFrom } : {}) };
     const holds = q.expires === "not stated" ? "its page not saying how long it holds" : `holding until ${q.expires}`;
     return [{
       lineId: line.id, supplier: o.supplier, sku: o.sku, mode: o.source === "estimate" ? "estimate" : "snapshot",

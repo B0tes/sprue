@@ -16,12 +16,13 @@
 // converted to the cent on its own, so a part's figure and its cart's add up. Nothing here fetches or reads the clock.
 // A cart with a line priced from a shop's quote (catalog.json shopQuote) lands by where its shop ships from (QUOTED)
 // and the VAT each line's price holds, as its quote records it (Craftcloud's as not saying, as the partner that makes
-// the part may be on either side of the border). Its shipping is the figure catalog.json records for the
+// the part may be on either side of the border, but where every line's quote says the country its partner ships
+// from, shopQuote.shipsFrom, all on one side: then from that side, as its quotes say). Its shipping is the figure catalog.json records for the
 // shop, which Sprue counts as the shipping to Italy, holding VAT as catalog.json's shippingVat says (but Craftcloud's,
 // as its quotes' word), or where it does not say, either way. From inside the EU it clears no customs; the
 // seller charges VAT: Italy's 22% from a seller in Italy, and from one in another EU country Italy's, though it may
 // charge its own country's where the parcel ships from there and its sales to people in other EU countries stayed
-// under €10,000 this year and last (the EU's place-of-supply rule).
+// under €10,000 this year and last (the EU's place-of-supply rule): not where a partner ships it from another country.
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -98,18 +99,83 @@ export const ITALY: Record<string, ItalyRule> = {
 
 /** Whether a line's price holds VAT: a shop's quote's `vat`, as catalog.json records it. */
 export type VatHeld = ShopQuote["vat"];
+/** The EU's 27 member states, by their English names, as a quote's shipsFrom is read: any other country is outside the
+ * EU. A territory outside the EU's VAT area (the Canary Islands, for one) is not told apart from its country. */
+export const EU_COUNTRIES = ["Austria", "Belgium", "Bulgaria", "Croatia", "Cyprus", "Czechia", "Denmark", "Estonia", "Finland", "France",
+  "Germany", "Greece", "Hungary", "Ireland", "Italy", "Latvia", "Lithuania", "Luxembourg", "Malta", "Netherlands", "Poland", "Portugal",
+  "Romania", "Slovakia", "Slovenia", "Spain", "Sweden"];
+/** Other English names of member states, as Sprue reads them. */
+const EU_ALIASES: Record<string, string> = { "czech republic": "czechia", holland: "netherlands", "slovak republic": "slovakia",
+  "republic of ireland": "ireland", eire: "ireland" };
+/** A country's name as Sprue compares it: in lower case, without a leading "the", a member state's other English name
+ * (EU_ALIASES) as EU_COUNTRIES spells it. */
+const countryKey = (name: string) => {
+  const k = name.trim().toLowerCase().replace(/^the\s+/, "").replace(/\s+/g, " ");
+  return Object.hasOwn(EU_ALIASES, k) ? EU_ALIASES[k] : k;
+};
+/** A name's letters only, as NOT_A_COUNTRY is compared: "Not stated.", "E.U." and "n.a." are "notstated", "eu", "na". */
+const letters = (name: string) => countryKey(name).replace(/[^a-z]/g, "");
+/** Words a quote's shipsFrom may hold that name no one country, matched whole: a quote that does not say, or a region
+ * (Europe and any name with it is refused below). Any other name off EU_COUNTRIES counts as a country outside the EU,
+ * which `sprue validate` notes (catalog.ts). */
+const NOT_A_COUNTRY = [
+  "not stated", "not specified", "unspecified", "not disclosed", "undisclosed", "unknown", "tbd", "tba", "n/a", "none", "various", "varies",
+  "multiple", "mixed", "several", "other", "any", "anywhere", "global", "worldwide", "international",
+  "eu", "european union", "benelux", "dach", "iberia", "scandinavia", "nordics", "nordic countries", "baltics", "baltic states", "balkans",
+  "asia", "asia pacific", "apac", "emea", "east asia", "southeast asia", "south east asia", "far east", "middle east", "africa", "north africa",
+  "americas", "north america", "south america", "latin america", "central america", "caribbean", "oceania",
+].map(letters);
+/** Whether `name` names a country, as far as Sprue can tell: text with a letter, none of NOT_A_COUNTRY, and no Europe. */
+export const namesCountry = (name: unknown): name is string =>
+  typeof name === "string" && /\p{L}/u.test(name) && !NOT_A_COUNTRY.includes(letters(name)) && !/europ/.test(letters(name));
+/** The EU member state `name` names, as EU_COUNTRIES spells it; undefined for any other. */
+export const euCountry = (name: string) => EU_COUNTRIES.find((c) => countryKey(c) === countryKey(name));
+/** Two names of one country. */
+export const sameCountry = (a: string, b: string) => countryKey(a) === countryKey(b);
 /** The seller's country and its standard VAT rate, for a parcel from inside the EU. */
 export type Seller = { country: string; vat: number };
 /** How a cart with a line priced from a shop's quote lands in Italy. */
 export type QuotedRule = {
   /** Where its parcel comes from: handoff.ts's SHOPS `from` (eu, china, world) as inside the EU, outside it, or either
-   * side (a partner Sprue does not record). */
+   * side (a partner whose country its quotes do not say). */
   from: "eu" | "outside" | "either";
   /** Who sells to you from inside the EU, and its country's standard VAT rate. */
   seller?: Seller;
   /** It ships DDP where you choose it: the shop collects the import charges at its checkout. */
   ddp?: boolean;
+  /** A cart from a shop on either side of the border whose every line's quote says the country its partner ships from
+   * (shopQuote.shipsFrom), all in the EU or one outside it (sided): those countries, in the order the cart first names
+   * them, from which side `from` then is. */
+  partners?: string[];
 };
+
+/** The seller whose own VAT rate a parcel from inside the EU may carry in place of Italy's 22%: a seller in another
+ * EU country, where the parcel ships from there (not where every partner ships from another country, nor from Italy).
+ * Where the cart's partners ship from several countries, some from the seller's, its rate stands for the low figure
+ * of every line, which then holds the true one. */
+export const ownRate = (q?: QuotedRule): Seller | undefined =>
+  q?.from === "eu" && q.seller && !sameCountry(q.seller.country, "Italy") && (!q.partners || q.partners.some((p) => sameCountry(p, q.seller!.country))) ? q.seller : undefined;
+
+/** The countries a cart's quotes say its partners ship from (shopQuote.shipsFrom), each once, as the cart first names
+ * it (a member state as EU_COUNTRIES spells it): where every line of the cart is priced from a quote that says one. */
+export function partnersOf(lines: CartLine[]): string[] | undefined {
+  const at = lines.map((x) => (x.quoted ? x.shipsFrom : undefined));
+  if (!at.length || at.some((c) => c === undefined)) return undefined;
+  return at.map((c) => euCountry(c!) ?? c!.trim()).filter((c, i, all) => all.findIndex((d) => sameCountry(c, d)) === i);
+}
+
+/** The rule a cart priced from a shop's quote lands by: its shop's, but from a shop on either side of the border
+ * (Craftcloud), the side its partners ship from where every line of the cart is priced from a quote saying the
+ * country (partnersOf) and those countries are all in the EU, or are one outside it. A line priced at its rate, or a
+ * quote that does not say, may be a parcel from either side, as may quotes naming countries on both; and partners in
+ * two countries outside the EU ship apart, each parcel with its own €150 line, which Sprue does not count apart. */
+function sided(rule: QuotedRule, lines: CartLine[]): QuotedRule {
+  const partners = rule.from === "either" ? partnersOf(lines) : undefined;
+  if (!partners) return rule;
+  const eu = partners.every((c) => euCountry(c));
+  if (!eu && partners.length > 1) return rule;
+  return { from: eu ? "eu" : "outside", ...(rule.seller ? { seller: rule.seller } : {}), partners };
+}
 
 /** The rule of each shop handoff.ts lists (SHOPS), by its name in quotes.json, for a cart with a line priced from its
  * quote. A seller's rate is its country's standard one, as Your Europe's table gives it. */
@@ -140,7 +206,7 @@ export type ShipVat = "included" | "excluded";
 /** A line riding in a cart's parcel; a made part's, less a tax its rate holds that Italy does not pay (`usTax`). */
 export type Rider = { id: string; supplier: string; usd: number; usTax?: number } & Pick<CartLine, "quoted" | "eur" | "usdPerEur" | "vat">;
 /** A line of a cart; one priced from a shop's quote is `quoted`, with the VAT its quote's totals hold (`vat`). */
-export type CartLine = { id: string; usd: number; quoted?: boolean; eur?: number; usdPerEur?: number; vat?: VatHeld };
+export type CartLine = { id: string; usd: number; quoted?: boolean; eur?: number; usdPerEur?: number; vat?: VatHeld; shipsFrom?: string };
 
 /** The carts of the parts `ids` (the made parts handed off to a shop, not printed at home, that the quote prices), as
  * the quote buys them: one a shop, or with the quote split in two, one a shop and an order. `made` is every made part
@@ -181,11 +247,12 @@ export function cartsOf(q: Quotes | undefined, ids: Set<string>, made: Set<strin
 /** A line priced from a shop's quote, as a cart line has it: quoted, with the VAT its totals hold, and in euros the
  * shop's own total when it quoted in euros, which Sprue's dollars are at the rate recorded with the quote, so they are
  * not converted back. A quote with no `vat` (one quotes.json held before the field) does not say. */
-function quotedOf(x: QuoteLine): Pick<CartLine, "quoted" | "eur" | "usdPerEur" | "vat"> {
+function quotedOf(x: QuoteLine): Pick<CartLine, "quoted" | "eur" | "usdPerEur" | "vat" | "shipsFrom"> {
   const q = x.shopQuote;
   if (!q) return {};
   const vat: VatHeld = q.vat === "excluded" || q.vat === "included" ? q.vat : "not stated";
-  return q.currency === "EUR" && typeof q.total === "number" && typeof q.usdPerEur === "number" ? { quoted: true, eur: q.total, usdPerEur: q.usdPerEur, vat } : { quoted: true, vat };
+  const from = namesCountry(q.shipsFrom) ? { shipsFrom: q.shipsFrom } : {};
+  return q.currency === "EUR" && typeof q.total === "number" && typeof q.usdPerEur === "number" ? { quoted: true, eur: q.total, usdPerEur: q.usdPerEur, vat, ...from } : { quoted: true, vat, ...from };
 }
 
 /** A cart line in euros: a shop's euro total as it gave it, else its dollars converted, less a tax a print service's
@@ -200,7 +267,9 @@ export type Landed = {
   rule?: ItalyRule;
   /** A line in it is priced from a shop's quote. */
   quoted: boolean;
-  /** A cart with a line priced from a shop's quote: its shop's rule (QUOTED); undefined for a shop Sprue has none for. */
+  /** A cart with a line priced from a shop's quote: its shop's rule (QUOTED), from a shop on either side of the border
+   * the side its quotes say its partners ship from (`partners`), where they say one; undefined for a shop Sprue has
+   * none for. */
   landing?: QuotedRule;
   /** A cart with a line priced from a shop's quote: whether each line's price holds VAT, once each (a line at a print
    * service's rate as its rule has it: JLC3DP's leaves it out, Craftcloud's Sprue did not confirm). */
@@ -271,13 +340,14 @@ export function landed(c: Cart, fx: Fx): Landed {
   const ship = c.shipUsd === undefined ? undefined : shipRate ? cents(c.shipUsd / shipRate) : toEur(c.shipUsd, fx);
   const riderEurs = c.riders.map((x) => lineEur(x, fx, x.usTax)), riders = sum(riderEurs);
   // Each line's VAT, where the cart has a line from a shop's quote: a print rate's as its rule has it. A shop on either
-  // side of the EU's border (Craftcloud, whose partner Sprue does not record) may have its part made on the other side
-  // from where its quote's word on VAT was read, so its every price counts as not saying, toward €150 and in figures.
-  const landing = quoted ? QUOTED[c.shop] : undefined;
+  // side of the EU's border (Craftcloud), where its quotes do not all say a country its partner ships from on one side,
+  // may have its part made on the other side from where its quote's word on VAT was read, so its every price counts as
+  // not saying, toward €150 and in figures. Where they do, the cart lands from that side (sided).
+  const landing = quoted && QUOTED[c.shop] ? sided(QUOTED[c.shop], ownLines) : undefined;
   const heldOf = (x: CartLine): VatHeld => x.quoted ? x.vat ?? "not stated" : ITALY[c.shop] && !ITALY[c.shop].allIn ? "excluded" : "not stated";
   const helds = quoted ? ownLines.map(heldOf) : [], counted = landing?.from === "either" ? helds.map((): VatHeld => "not stated") : helds;
   // A price with VAT from a seller in another EU country may hold its own rate, in the cart's own lines as in a rider.
-  const home = landing?.from === "eu" && landing.seller ? landing.seller.vat : VAT_IT;
+  const home = ownRate(landing)?.vat ?? VAT_IT;
   const reads = [...eurs.map((e, i) => worth(e, quoted ? counted[i] : undefined, home)), ...riderEurs.map((e, i) => worth(e, ...riderRead(c.riders[i])))];
   const value = sum(reads.map((r) => r[1])), valueLow = sum(reads.map((r) => r[0]));
   const lines = new Set([...c.ids, ...c.riders.map((x) => x.id)]).size, low = c.riders.length ? 2 : 1;
@@ -323,7 +393,7 @@ export function landed(c: Cart, fx: Fx): Landed {
  *   22% VAT on every price that does not hold it, on the shipping and on the duty and the fee, as when the seller
  *   charges them at checkout (DDP) or the courier collects the import VAT, an item a line. */
 function landQuoted(base: Landed, landing: QuotedRule, eurs: number[], helds: VatHeld[]): Landed {
-  const s = base.ship ?? 0, [k, n] = base.items, it = 1 + VAT_IT, home = 1 + (landing.seller?.vat ?? VAT_IT), sv = base.shipHeld;
+  const s = base.ship ?? 0, [k, n] = base.items, it = 1 + VAT_IT, home = 1 + (ownRate(landing)?.vat ?? VAT_IT), sv = base.shipHeld;
   const sum = (f: (e: number, h: VatHeld) => number) => eurs.reduce((t, e, i) => t + f(e, helds[i]), 0);
   if (landing.from !== "outside")
     base.eu = [cents(sum((e, h) => (h === "excluded" ? e * home : e)) + (sv === "excluded" ? s * home : s)),

@@ -47,6 +47,10 @@ test("a CNC part is priced from the shop's quote recorded for its file and spec"
   const open = priced(quote(bom(bracket), none, withQuotes(weerg({}, { expires: "not stated" })), { Weerg: 20 }))!;
   assert.match(open.basis, / and recorded in catalog\.json, its page not saying how long it holds: €471\.50 for 41,/);
   assert.equal(open.shopQuote?.expires, "not stated");
+  // The country a partner ships from, where the quote says, goes with the line for landed.ts to read.
+  const from = priced(quote(bom(bracket), none, withQuotes(weerg({ supplier: "Craftcloud" }, { shipsFrom: "Germany" })), { Craftcloud: 20 }))!;
+  assert.equal(from.shopQuote?.shipsFrom, "Germany");
+  assert.equal(Object.hasOwn(l.shopQuote!, "shipsFrom"), false);
 });
 
 test("each order takes the cheapest count the shop quoted that covers it, and never a count it did not quote", () => {
@@ -2244,8 +2248,12 @@ test("catalog.json says how a shop's quote is recorded wrong, each in its own wo
     [`${at}: priceBreaks[0] is 41 at $12.30 a piece, $504.30, but the shop's $500.00 for 41 is $12.195122 a piece. If $500.00 is the shop's total for 41, write "unitUsd": 12.195122; if $12.30 a piece is right, the shop's total for 41 is $504.30: write "shopTotal": 504.30`]);
   const one = (o: Offer | Record<string, unknown>) => { const p = problems(o); assert.equal(p.length, 1, p.join("\n")); return p[0]; };
   const q = (quoted: Record<string, unknown>) => weerg({}, quoted as never);
-  assert.equal(one(weerg({ shopQuote: "x" as never })), `${at}: shopQuote must be { part, sha256, spec, currency, usdPerEur, vat, expires }, as the part's ORDER.md gives it, not "x"`);
-  assert.match(one(q({ quoteNo: 1 })), /shopQuote has a field nothing reads \("quoteNo"; the fields are part, sha256, spec, currency, usdPerEur, vat, expires\)$/);
+  assert.equal(one(weerg({ shopQuote: "x" as never })), `${at}: shopQuote must be { part, sha256, spec, currency, usdPerEur, vat, expires, shipsFrom }, as the part's ORDER.md gives it, not "x"`);
+  assert.match(one(q({ quoteNo: 1 })), /shopQuote has a field nothing reads \("quoteNo"; the fields are part, sha256, spec, currency, usdPerEur, vat, expires, shipsFrom\)$/);
+  // The country its partner ships from, where the quote says: text, or left out.
+  assert.deepEqual([problems(q({ shipsFrom: "Germany" })), problems(q({ shipsFrom: "the Netherlands" }))], [[], []]);
+  for (const shipsFrom of ["", "  ", 49, null, ["Germany"], { country: "Germany" }])
+    assert.equal(one(q({ shipsFrom })), `${at}: shopQuote.shipsFrom must be the country the shop's quote says the part ships from, in English ("Germany", "China"), not ${JSON.stringify(shipsFrom)}: leave it out where the quote does not say`, JSON.stringify(shipsFrom));
   // The day it was read and the last day it holds: each a day on the calendar, the last not before the first.
   for (const expires of [undefined, "", "16/12/2026", "2026-12-32", "2026-02-29", "2026-12-16T00:00:00Z", 20261216, "not given"])
     assert.match(one(q({ expires })), /shopQuote\.expires must be the last day the shop's quote holds, as its page says \(YYYY-MM-DD\), or "not stated", not /, String(expires));
