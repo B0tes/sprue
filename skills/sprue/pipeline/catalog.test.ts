@@ -121,6 +121,39 @@ test("a quote for a made part from a shop handoff.ts does not list is a note: th
   }
 });
 
+test("shopQuote.shipsFrom is read for Craftcloud's quotes only, and a country not on the EU's list is said, so a misspelt member state is caught", () => {
+  const bom = { slug: "t", units: 1, lines: [{ id: "hinge", name: "Hinge", role: "hinge", process: "print", qtyPerUnit: 1, spec: { material: "316L stainless steel", volumeCm3: 1 }, file: "fab/hinge.stl" }] } as Bom;
+  const quote = (supplier: string, shipsFrom?: unknown) => ({ supplier, sku: "Q-1", url: "https://example.com/q", stock: "unknown", leadDays: 9, source: "snapshot",
+    capturedAt: "2026-11-16", priceBreaks: [{ qty: 1, unitUsd: 90, shopTotal: 90 }],
+    shopQuote: { part: "fab/hinge.stl", sha256: "0".repeat(64), spec: {}, currency: "USD", vat: "excluded", expires: "not stated", ...(shipsFrom === undefined ? {} : { shipsFrom }) } });
+  const check = (...offers: unknown[]) => catalogProblems({ offers: { hinge: offers } }, "catalog.json", bom);
+  // A member state, in any capitals, with "the", as the Czech Republic or as Holland: nothing to say.
+  for (const c of ["Germany", "the Netherlands", "ITALY", "Czech Republic", "Holland", "Slovak Republic", "Eire"]) assert.deepEqual(check(quote("Craftcloud", c)), { problems: [], notes: [] }, c);
+  // Any other name counts as outside the EU, which is right for China and wrong for a misspelt Germany.
+  for (const c of ["China", "Germnay", "Deutschland", "South Africa", "USA"])
+    assert.deepEqual(check(quote("Craftcloud", c)), { problems: [], notes: [
+      `catalog.json: offers.hinge[0] (Craftcloud Q-1): shopQuote.shipsFrom ${JSON.stringify(c)} is not one of the EU's member states as Sprue spells them (landed.ts EU_COUNTRIES), so Sprue counts it as outside the EU, and a Craftcloud cart whose every part is priced from quotes naming one country outside it lands from outside: if the partner is in the EU, spell its country as that list does, and if this names no one country, leave shipsFrom out`,
+    ] }, c);
+  // A shop that lands from one side reads no country: said, as nothing reads it.
+  assert.deepEqual(check(quote("Weerg", "Germany"), quote("JLCCNC", "China")).notes, [
+    "catalog.json: offers.hinge[0] (Weerg Q-1): shopQuote.shipsFrom is read only for a shop whose partner may ship from either side of the EU's border (Craftcloud), and Sprue lands Weerg's quotes from inside the EU, so nothing reads it",
+    "catalog.json: offers.hinge[1] (JLCCNC Q-1): shopQuote.shipsFrom is read only for a shop whose partner may ship from either side of the EU's border (Craftcloud), and Sprue lands JLCCNC's quotes from outside the EU, so nothing reads it",
+  ]);
+  // A shop with no rule gets the SHOPS note alone; a line priced from no quote (a plastic print) none of these.
+  for (const c of ["Germany", "China"]) assert.equal(check(quote("Acme Machining", c)).notes.filter((n) => /shipsFrom/.test(n)).length, 0, c);
+  const plastic = { ...bom, lines: [{ ...bom.lines[0], spec: { material: "PETG", volumeCm3: 1 } }] } as Bom;
+  assert.deepEqual(catalogProblems({ offers: { hinge: [quote("Craftcloud", "Germnay")] } }, "catalog.json", plastic).notes.filter((n) => /shipsFrom/.test(n)), []);
+  // A country it must name, where it is there at all: not blank, not text, nor a word for none or for the EU as a
+  // whole, which would land the cart from outside it. Refused, and no note besides.
+  for (const bad of ["", "  ", 7, null, "not stated", "Not Stated", "Not stated.", "not specified", "unknown", "n.a.", "N/A", "EU", "E.U.", "the European Union", "Europe", "Western Europe", "worldwide", "?", "TBD", "various", "Benelux", "Scandinavia", "Asia-Pacific", "North America", "Middle East"])
+    for (const shop of ["Craftcloud", "Weerg"]) {
+      const { problems, notes } = check(quote(shop, bad));
+      assert.match(problems.join("\n"), /shopQuote\.shipsFrom must be the country the shop's quote says the part ships from/, `${shop} ${JSON.stringify(bad)}`);
+      assert.deepEqual(notes.filter((n) => /shipsFrom/.test(n)), [], `${shop} ${JSON.stringify(bad)}`);
+    }
+  assert.doesNotThrow(() => check({ ...quote("Craftcloud"), shopQuote: null }));
+});
+
 test("shippingVat says, for a shop whose shipping was read at its checkout and that quoted a part, whether it holds VAT", () => {
   const quote = (supplier: string) => ({ supplier, sku: "Q-1", url: "https://example.com/q", stock: "unknown", leadDays: 9, source: "snapshot",
     capturedAt: "2026-11-16", priceBreaks: [{ qty: 1, unitUsd: 90, shopTotal: 90 }],

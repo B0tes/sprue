@@ -391,6 +391,92 @@ test("Craftcloud's quote: its partner may be on either side of the border, so it
   assert.deepEqual([over.value, over.valueLow, over.small, over.near, over.outside], [175, cents(175 / 1.22), false, true, undefined]);
 });
 
+/** A quote line of Craftcloud's, its quote saying the country its partner ships from (shopQuote.shipsFrom), or not. */
+const fromPartner = (id: string, eur: number, vat: "excluded" | "included" | "not stated", shipsFrom?: string): QuoteLine => {
+  const x = quoteLine(id, "Craftcloud", eur, vat);
+  return { ...x, shopQuote: { ...x.shopQuote!, ...(shipsFrom === undefined ? {} : { shipsFrom }) } };
+};
+
+test("Craftcloud's quotes that say the one country its partner ships from: the cart lands from that side, their word on VAT taken", () => {
+  const de = { country: "Germany", vat: 0.19 };
+  // A partner in Germany, where All3DP sells from: as Xometry Europe, Germany's 19% (low) up to Italy's 22% (high).
+  const g = landedQuote([fromPartner("hook", 100, "excluded", "Germany")], 10);
+  assert.deepEqual([g.landing, g.outside], [{ from: "eu", seller: de, partners: ["Germany"] }, undefined]);
+  nearAll(g.eu, [119 + 10, 122 + 12.2], "a partner in Germany");
+  assert.deepEqual([g.value, g.valueLow], [100, undefined]);
+  // A partner in another EU country: Italy's 22% only, as the seller's own rate is for its parcels from Germany. Its
+  // name as Sprue spells it, whatever the quote's capitals or "the", and Holland as the Netherlands.
+  const nl = landedQuote([fromPartner("hook", 100, "excluded", "the netherlands")], 10);
+  assert.deepEqual([nl.landing, nl.outside], [{ from: "eu", seller: de, partners: ["Netherlands"] }, undefined]);
+  for (const [name, as] of [["Holland", "Netherlands"], ["Slovak Republic", "Slovakia"], ["the Republic of Ireland", "Ireland"], ["Eire", "Ireland"]])
+    assert.deepEqual(landedQuote([fromPartner("hook", 100, "excluded", name)], 10).landing?.partners, [as], name);
+  nearAll(nl.eu, [122 + 10, 122 + 12.2], "a partner in the Netherlands");
+  near(landedQuote([fromPartner("hook", 122, "included", "Netherlands")]).value, 100, "its worth without Italy's VAT");
+  // A partner in Italy: 22% either way, a price with VAT as it is.
+  nearAll(landedQuote([fromPartner("hook", 100, "included", "Italy")], 10).eu, [100 + 10, 100 + 12.2], "a partner in Italy");
+  // A partner outside the EU: no figure from inside, and the quote's word on VAT taken toward €150 and in the figures.
+  const cn = landedQuote([fromPartner("hook", 100, "excluded", "China")], 10);
+  assert.deepEqual([cn.landing, cn.eu], [{ from: "outside", seller: de, partners: ["China"] }, undefined]);
+  nearAll(cn.outside, [122 + 10 + 5, 122 + 12.2 + 5 * 1.22], "a partner in China");
+  // €170.80 its quote says holds VAT is €140.00 of goods: up to €150 (as not saying, it would be €140.00 to €170.80).
+  const held = landedQuote([fromPartner("hook", 170.8, "included", "China")], 10);
+  assert.deepEqual([held.value, held.valueLow, held.small], [140, undefined, true]);
+  nearAll(held.outside, [170.8 + 10 + 5, 170.8 + 12.2 + 5 * 1.22], "with VAT, from China");
+  // Its shipping is taken as catalog.json's shippingVat says, as a resolved cart's price is.
+  const ship = landedShip([fromPartner("hook", 100, "excluded", "Germany")], 10, "included");
+  assert.equal(ship.shipHeld, "included");
+  nearAll(ship.eu, [119 + 10, 122 + (10 * 1.22) / 1.19], "shipping with VAT, from Germany");
+  // Two quotes naming one country, however spelt: one side. The Czech Republic is Czechia.
+  const two = landedQuote([fromPartner("hook", 100, "excluded", "Czech Republic"), fromPartner("lid", 50, "excluded", " czechia ")], 10);
+  assert.deepEqual(two.landing, { from: "eu", seller: de, partners: ["Czechia"] });
+  nearAll(two.eu, [183 + 10, 183 + 12.2], "two quotes from Czechia");
+  // Two countries on one side: that side. Germany and Poland: the hook may take Germany's 19% and the lid Italy's 22%,
+  // €180 to €183 of goods; Sprue does not split the cart, so the low figure takes Germany's rate on both, €178.50.
+  const dePl = landedQuote([fromPartner("hook", 100, "excluded", "Germany"), fromPartner("lid", 50, "excluded", "Poland")], 10);
+  assert.deepEqual([dePl.landing, dePl.outside], [{ from: "eu", seller: de, partners: ["Germany", "Poland"] }, undefined]);
+  nearAll(dePl.eu, [178.5 + 10, 183 + 12.2], "partners in Germany and Poland");
+  nearAll(landedQuote([fromPartner("hook", 50, "excluded", "Poland"), fromPartner("lid", 100, "excluded", "Germany")], 10).eu, [178.5 + 10, 183 + 12.2], "Poland, then Germany");
+  // Neither in Germany: Italy's 22% only.
+  nearAll(landedQuote([fromPartner("hook", 100, "excluded", "Spain"), fromPartner("lid", 50, "excluded", "Poland")], 10).eu, [183 + 10, 183 + 12.2], "Spain and Poland");
+  // One country outside the EU, however spelt: one partner, as the first quote spells it, trimmed.
+  const cnCn = landedQuote([fromPartner("hook", 100, "excluded", " China "), fromPartner("lid", 50, "excluded", "china")], 10);
+  assert.deepEqual([cnCn.landing, cnCn.items], [{ from: "outside", seller: de, partners: ["China"] }, [1, 2]]);
+  // A region is matched whole: a country with one in its name is a country.
+  for (const c of ["South Africa", "United States of America", "USA"])
+    assert.deepEqual(landedQuote([fromPartner("hook", 100, "excluded", c)], 10).landing, { from: "outside", seller: de, partners: [c] }, c);
+  // Countries on both sides, two outside the EU (whose parcels ship apart, each with its own €150 line), a quote that
+  // does not say, a line at Sprue's rate, a country of no text, or a word for no country: either side, as before.
+  for (const lines of [
+    [fromPartner("hook", 100, "excluded", "Germany"), fromPartner("lid", 50, "excluded", "China")],
+    [fromPartner("hook", 60, "excluded", "Germany"), fromPartner("lid", 40, "excluded", "germany"), fromPartner("pin", 10, "excluded", "China")],
+    [fromPartner("hook", 60, "excluded", "China"), fromPartner("lid", 40, "included", "Japan")],
+    [fromPartner("hook", 100, "excluded", "Germany"), fromPartner("lid", 50, "excluded")],
+    [fromPartner("hook", 100, "excluded", "Germany"), q("lid", "Craftcloud", 62.5)],
+    [fromPartner("hook", 100, "excluded", "  ")],
+    [fromPartner("hook", 100, "excluded", "not stated")],
+    [fromPartner("hook", 100, "excluded", "EU")],
+    [fromPartner("hook", 100, "excluded", "the European Union")],
+    [fromPartner("hook", 100, "excluded", "Not stated.")],
+    [fromPartner("hook", 100, "excluded", "E.U.")],
+    [fromPartner("hook", 100, "excluded", "n.a.")],
+    [fromPartner("hook", 100, "excluded", "Western Europe")],
+    [fromPartner("hook", 100, "excluded", "Worldwide")],
+    [fromPartner("hook", 100, "excluded", "?")],
+    [fromPartner("hook", 100, "excluded", "Benelux")],
+    [fromPartner("hook", 100, "excluded", "Asia-Pacific")],
+    [fromPartner("hook", 100, "excluded", "North America")],
+    [fromPartner("hook", 100, "excluded", "TBD")],
+    [fromPartner("hook", 100, "excluded", "various")],
+  ]) {
+    const x = landedQuote(lines, 10);
+    assert.deepEqual([x.landing, x.shipHeld], [{ from: "either", seller: de }, undefined], lines.map((y) => y.shopQuote?.shipsFrom).join());
+    assert.ok(x.eu && x.outside);
+  }
+  // A shop that lands from one side already reads no country: Weerg's partner is itself.
+  assert.deepEqual(landedQuote([{ ...quoteLine("plate", "JLCCNC", 100, "excluded"), shopQuote: { ...quoteLine("plate", "JLCCNC", 100, "excluded").shopQuote!, shipsFrom: "Germany" } }], 10).landing,
+    { from: "outside", ddp: true });
+});
+
 /** As landedQuote, with its shipping line saying whether the €`ship` holds VAT (catalog.json shippingVat), or not saying. */
 const landedShip = (lines: QuoteLine[], ship: number, vat?: "included" | "excluded") =>
   landed(cartsOf(quotes([...lines, { ...q(`ship:${lines[0].supplier}`, lines[0].supplier, ship * 1.25), ...(vat ? { vat } : {}) }]),

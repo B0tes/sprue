@@ -311,7 +311,9 @@ once Inspect is accepted. Otherwise, once Inspect is accepted, the run is where 
    gives (formats.md): the day they read it as `capturedAt`, the last day the quote holds as `expires` ("not stated"
    when its page does not say), and the shipping its checkout showed under `shipping`, in dollars as the snippet
    converts the totals, with the shop in `shippingRead` and the address and day in `shippingBasis`, and where the
-   checkout said whether that shipping holds VAT, the shop under `shippingVat` as "included" or "excluded"; with orders A
+   checkout said whether that shipping holds VAT, the shop under `shippingVat` as "included" or "excluded"; where a
+   Craftcloud quote says every total it gives is from a partner in one country, that country as
+   `shopQuote.shipsFrom`; with orders A
    and B, order A's figure goes under `shippingFirstArticle` too, as its `ORDER.md` says. Keep the line's `process`, then run `A all <slug>`. Never open a shop's quote page, upload the
    file, or write a total the user did not give you. The quote rounds up to whole packs (it prints the packs to order), buys up to a higher price break
    when that costs less, adds one shipping charge per shop and picks the cheapest mix of shops. PCB and print
@@ -550,7 +552,8 @@ shipping" where it counts none; nothing over
 €150 from outside the EU, and never the courier's own fee); the README has a row a cart. A cart priced from a shop's
 quote lands by where its shop ships from and the VAT its quote records (a total with VAT as read for an address in
 Italy, which its words say; Craftcloud's as not saying, as the partner
-that makes the part may be on either side of the border), with the shipping `catalog.json` records for
+that makes the part may be on either side of the border, unless every part of its cart is priced from a quote saying
+the country the partner ships from, `shopQuote.shipsFrom`, all in the EU or one outside it), with the shipping `catalog.json` records for
 the shop counted as the shipping to Italy.
 A part with no price still gets its folder: its `ORDER.md` is how it gets one. The folder's `README.md` lists the
 parts, which ones share a cart, and what is not in it; `order.json` ties it to the files it was written from.

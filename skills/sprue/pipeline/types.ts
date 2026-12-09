@@ -94,6 +94,11 @@ export type ShopQuote = {
   usdPerEur?: number;
   vat: "excluded" | "included" | "not stated";
   expires: string;
+  /** The country the parcel ships from, where the shop's quote says: read for a shop whose partner may make the part on
+   * either side of the EU's border (Craftcloud, landed.ts QUOTED), whose cart lands from that side where all its
+   * quotes name countries on it. A word for no one country ("not stated", "EU", a region landed.ts NOT_A_COUNTRY lists)
+   * is refused (landed.ts namesCountry). */
+  shipsFrom?: string;
 };
 export type OfferSource = "api" | "snapshot" | "formula" | "estimate";
 export type Offer = {

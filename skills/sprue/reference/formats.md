@@ -45,7 +45,7 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   fields don't hold.
   - A shop's quote for a CNC, sheet-metal or metal-printed part goes under that part's id as an offer with
     `shopQuote: { part, sha256, spec, currency: "EUR" | "USD", usdPerEur?, vat: "excluded" | "included" | "not stated",
-    expires: "YYYY-MM-DD" | "not stated" }` and a `shopTotal` on each price break: the shop's total for that `qty`, over 0, before shipping, in its currency, as
+    expires: "YYYY-MM-DD" | "not stated", shipsFrom? }` and a `shopTotal` on each price break: the shop's total for that `qty`, over 0, before shipping, in its currency, as
     its page showed it for an address in Italy, since a total with VAT may hold the VAT of the country it is for (leave the
     offer out until the shop has quoted). `unitUsd` is `shopTotal x usdPerEur / qty` (x 1 for dollars), to half a cent; `sprue validate`
     gives the figure to write. `part` is the part's STL (`fab/<part>.stl`), `sha256` its bytes and `spec` the line's
@@ -59,7 +59,17 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
     the STEP holds the time of export and changes on every export. A quote's shop with no `shipping` figure stops the
     quote as any other does; a shop whose total holds shipping takes 0. The hand-off's euro figure for a quote in euros is
     the shop's own total, and a cart whose quotes are in euros at one rate has its shipping in euros at that rate, beside a line at Sprue's rate too; the cart lands
-    by its shop's rule (`QUOTED` in `landed.ts`) and each quote's `vat` (Craftcloud's as not saying), as "In Italy, in euros" below says. Where the count a shop's quote prices (of those that
+    by its shop's rule (`QUOTED` in `landed.ts`) and each quote's `vat` (Craftcloud's as not saying, unless its quotes say where its partner ships from), as "In Italy, in euros" below says.
+    `shipsFrom` is the country a Craftcloud quote says its partner ships the part from, in English ("Germany", "China"),
+    for every total it records, left out where it does not say or its totals are from partners in different countries
+    (a word for no one country, such as "not stated", "EU", "Europe" or a region `landed.ts`'s `NOT_A_COUNTRY` lists,
+    such as "Scandinavia", is refused): where every line of a Craftcloud cart
+    is priced from a quote naming a country, all in the EU or one outside it, the hand-off lands the cart from that
+    side (a name not on `landed.ts`'s `EU_COUNTRIES`, or its `EU_ALIASES` such as the Czech Republic and Holland,
+    counts as outside the EU, a region that list does not hold too, which `sprue validate` notes, so a misspelt
+    member state is seen; partners in two
+    countries outside it ship apart, each parcel with its own €150 line, which Sprue does not count apart, so that cart
+    counts from either side). Of another shop's quote, nothing reads it, and `sprue validate` notes that. Where the count a shop's quote prices (of those that
     cover the need, the one with the lowest total) is more than an order needs, as one order or as orders A and B, the
     part's `ORDER.md` says to order that count for that price, at that shop.
     Example: `{ "supplier": "Weerg", "sku": "Q-2026-118734", "url": "...", "priceBreaks": [{ "qty": 41, "shopTotal":
@@ -396,7 +406,7 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   left, no print service for its material or pin, no filament for a home print, or a CNC, sheet-metal or
   metal-printed part with no shop's quote that prices it as it is now) or a shop with no shipping figure: run
   `sprue all` again. A line priced from a shop's quote carries `shopQuote: { part, sha256, currency, usdPerEur?, vat,
-  expires, total, read }`, what the quote was held to, the shop's total for `orderQty` in its currency, the last day it
+  expires, shipsFrom?, total, read }`, what the quote was held to, the shop's total for `orderQty` in its currency, the last day it
   holds and the day it was read (the offer's `capturedAt`); they refuse it too while
   the part's STL in `fab/` is another file than the one quoted.
 - `build-plan.md`, from `sprue plan`: the build plan, ending in a Markdown comment that records the sha256 of the
@@ -682,7 +692,11 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   partner that makes the part may be on either side of the border) and the shipping
   `catalog.json` records for the shop, counted as the shipping to Italy: with VAT or without as `shippingVat` says,
   taken as a price whose quote says the same (Craftcloud's as not saying), and where it does not say, as it is (low)
-  and with 22% VAT (high). From
+  and with 22% VAT (high). A Craftcloud cart whose every line is priced from a quote naming the country its partner
+  ships from (`shopQuote.shipsFrom`), all in the EU or one outside it, lands from that side instead, each quote's VAT
+  and its shipping's as recorded: from inside the EU, Germany's 19% (All3DP's own rate) where a partner is in
+  Germany (for every line, as Sprue does not split the cart), Italy's 22% where none is; from outside, as JLCCNC's,
+  without DDP. A Craftcloud line riding in another shop's parcel still counts as not saying. From
   inside the EU it clears no customs: a price without VAT takes the seller's own country's rate (low) up to Italy's
   22% (high), since a seller in another EU country charges Italy's, but may charge its own where the parcel ships from
   there and its sales to people in other EU countries stayed under €10,000 this year and last; one with VAT stays as

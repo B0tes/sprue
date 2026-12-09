@@ -639,6 +639,20 @@ test("the round trip: ORDER.md's own snippet, filled in from a shop's quote, pri
   const s = p.run("status", "lid");
   assert.equal(s.status, 0, s.stdout + s.stderr);
   assert.doesNotMatch(s.stdout, /held until|otherwise now/);
+  // The country a partner ships from, said of Weerg's quote: nothing reads it, so validate notes it and the price stays.
+  const from = (supplier: string, shipsFrom: string) => ({ ...offer, supplier, shopQuote: { ...offer.shopQuote, shipsFrom } });
+  p.put("catalog.json", { shipping: { Weerg: 20, Craftcloud: 5 }, shippingRead: ["Weerg", "Craftcloud"], offers: { bracket: [from("Weerg", "Germany")] } });
+  assert.match(p.run("validate", "lid").stdout, /· catalog\.json: offers\.bracket\[0\] \(Weerg Q-1\): shopQuote\.shipsFrom is read only for a shop whose partner may ship from either side of the EU's border \(Craftcloud\)/);
+  assert.equal(p.run("quote", "lid").status, 0);
+  assert.equal(p.read("quotes.json").lines.find((l: { lineId: string }) => l.lineId === "bracket").orderUsd, 100.49);
+  // Said of Craftcloud's, it goes through the quote to the hand-off. The lid, at Sprue's Craftcloud rate, is in the
+  // same cart and says no country, so the cart may still come from either side of the border.
+  p.put("catalog.json", { shipping: { Craftcloud: 5 }, shippingRead: ["Craftcloud"], offers: { bracket: [from("Craftcloud", "Germany")] } });
+  const cq = p.run("quote", "lid");
+  assert.equal(cq.status, 0, cq.stdout + cq.stderr);
+  assert.equal(p.read("quotes.json").lines.find((l: { lineId: string }) => l.lineId === "bracket").shopQuote.shipsFrom, "Germany");
+  assert.equal(p.handoff().status, 0);
+  assert.match(readFileSync(join(p.order, "bracket", "ORDER.md"), "utf8"), /^From a partner in the EU: €\d+\.\d\d to €\d+\.\d\d\. A parcel from inside the EU clears no customs\. Craftcloud sells to you from Germany \(its terms, 4\.4\), whichever partner makes them\. Its parts are not all priced from quotes saying the country the partner ships from \(catalog\.json shopQuote\.shipsFrom\)\. That partner may be on either side of the border, so Sprue counts/m);
 });
 
 test("a shop's quote past its last day still prices the part, and quote, status and handoff say it ran out", (t) => {
