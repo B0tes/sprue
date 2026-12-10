@@ -990,7 +990,7 @@ function recordQuote(input: HandoffInput, o: Order, p: Part, first: string | und
     `      "expires": "<the last day the quote holds, YYYY-MM-DD, or not stated>"}}`,
     "   ```",
     "   - A shop that quotes in dollars: `\"currency\": \"USD\"`, no `usdPerEur`, and each `unitUsd` is its total divided by the count.",
-    ...(either.length ? [`   - Where ${and(either)}'s quote says that every total above is from a partner in one country, add \`"shipsFrom": "<that country, in English>"\` to \`shopQuote\`; leave it out where the quote does not say, or where its totals are from partners in different countries. Where every part of its cart is priced from a quote saying the country, all in the EU or one outside it, Sprue lands the cart from that side; otherwise, the figures count it from either side.`] : []),
+    ...(either.length ? [`   - Where ${and(either)}'s quote says that every total above is from a partner in one country, add \`"shipsFrom": "<that country, in English>"\` to \`shopQuote\`; leave it out where the quote does not say, or where its totals are from partners in different countries. Where every part of its cart is priced from a quote saying the country, all in the EU or one outside it, Sprue lands the cart from that side; otherwise, the figures count it from either side. A part riding in another shop's parcel (catalog.json \`shipsWith\`) counts toward that parcel's €150 line, where the parcel may come from outside the EU, by its own quote alone: where that says the country and whether its total holds VAT, the line takes its word; otherwise its price counts both ways, with VAT and without.`] : []),
     `   - ${fx.usdPerEur} is pipeline/fx.json's rate, the ECB's of ${fx.date}. \`sprue validate ${slug}\` checks each \`unitUsd\` against its total and gives the figure to write.`,
     `   - \`part\`, \`sha256\` and \`spec\` tie the price to this part as it is now. ${o.ext === "step" ? `${stl} is exported with the STEP you upload, and its sha256 changes only when the part's shape does. The STEP's changes on every export, as it holds the time.` : `${stl} is the file you upload, and its sha256 changes only when the part's shape does.`} If the part or its spec in bom.json changes, the quote no longer prices it.`,
     "   - Use `\"source\": \"estimate\"` for a price the shop calls a reference, or says can change after its review.",
@@ -1238,7 +1238,7 @@ function worthText(x: Landed): string {
     })];
   const why = [
     ...(unsaid || whose.length ? [`${and([...(unsaid ? ["a price whose quote does not say whether it holds VAT"] : []), ...whose.map((w) => w.text)])} count${(unsaid ? 1 : 0) + whose.length > 1 || whose.some((w) => w.many) ? "" : "s"} first as holding ${unsaid && !whose.length ? "it" : "VAT"}, then as not`] : []),
-    ...(riders.some((y) => y.vat === "included" && abroad(y)) ? ["a price with VAT from a seller in another EU country counts first without Italy's 22%, then without its own country's rate"] : []),
+    ...(riders.some((y) => y.vat === "included" && abroad(y)) ? ["a price with VAT from a seller in another EU country, for a part that ships from there, counts first without Italy's 22%, then without that country's rate"] : []),
     ...(riders.some((y) => y.vat === "included" && !QUOTED[y.supplier]) ? ["a price with VAT from a shop Sprue has no rule for counts first without Italy's 22%, then as it is, as its rate is not known"] : []),
   ];
   const noVat = x.quoted || riders.some((y) => y.vat === "included" || y.vat === "not stated");

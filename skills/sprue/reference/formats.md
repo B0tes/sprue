@@ -713,8 +713,8 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   be over €150 and gets no figure from outside the EU, and it says so. A shop not in `QUOTED` gets Sprue's figure
   only. A parcel's VAT toward €150 is each price's own: a rider's from Craftcloud at its rate or from a quote that does
   not say where its partner ships from, or one with VAT from a shop Sprue has no rule for, as not saying, and one with
-  VAT from a seller in another EU country (a Craftcloud rider whose quote says Germany among them) at its own rate and
-  at Italy's. A cart of several lines with a quote among them
+  VAT from a seller in another EU country for a part that ships from there (a Craftcloud rider's only where its quote
+  says Germany, where Craftcloud sells from) at its own rate and at Italy's. A cart of several lines with a quote among them
   counts as one parcel, and where it may come from outside the EU its words say the shop may ship them apart. For a cart at a print service's rate, the
   shipping is the quote's `ship:<shop>` line when it has one, for `request.json`'s region, not a price to Italy; where a
   cart has none, its figures say they are before shipping (a cart at Craftcloud's rate, whose price holds shipping,

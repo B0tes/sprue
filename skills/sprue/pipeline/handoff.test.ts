@@ -236,7 +236,7 @@ test("a print in metal: the metal warning, the metal shops and no price", (t) =>
   // Craftcloud is among its shops, so bringing a quote back asks for the country its partner ships from, where it says.
   const back = sectionOf(md, "When you have the shop's price");
   assert.ok(back.includes("the lead time in days, for Craftcloud the country the quote says the partner of each total ships from, the shipping its checkout shows"), back);
-  assert.ok(back.includes("   - Where Craftcloud's quote says that every total above is from a partner in one country, add `\"shipsFrom\": \"<that country, in English>\"` to `shopQuote`; leave it out where the quote does not say, or where its totals are from partners in different countries. Where every part of its cart is priced from a quote saying the country, all in the EU or one outside it, Sprue lands the cart from that side; otherwise, the figures count it from either side."), back);
+  assert.ok(back.includes("   - Where Craftcloud's quote says that every total above is from a partner in one country, add `\"shipsFrom\": \"<that country, in English>\"` to `shopQuote`; leave it out where the quote does not say, or where its totals are from partners in different countries. Where every part of its cart is priced from a quote saying the country, all in the EU or one outside it, Sprue lands the cart from that side; otherwise, the figures count it from either side. A part riding in another shop's parcel (catalog.json `shipsWith`) counts toward that parcel's €150 line, where the parcel may come from outside the EU, by its own quote alone: where that says the country and whether its total holds VAT, the line takes its word; otherwise its price counts both ways, with VAT and without."), back);
 });
 
 test("an order split in two: orders A and B are the quote's own", (t) => {
@@ -1065,7 +1065,7 @@ test("in Italy: a rider's VAT toward €150 by its own shop, its words, and a pa
   // €151.54, over €150 either way.
   const sheet = line({ id: "sheet", process: "sheet", file: "fab/sheet.step", spec: { material: "stainless steel 304", thicknessMm: 1.5 } });
   const l = quotedHandoff(t, [bracket, sheet], [quoted("bracket", "JLCCNC", 68.9, "excluded"), { ...quoted("sheet", "Laserboost", 100, "included"), shipsWith: "JLCCNC" }, ql("ship:JLCCNC", "JLCCNC", 10)]);
-  assert.ok(l.italy.includes("the parcel is worth €150.87 to €151.54 (the goods, without shipping or VAT: a price with VAT from a seller in another EU country counts first without Italy's 22%, then without its own country's rate), over €150"), l.italy);
+  assert.ok(l.italy.includes("the parcel is worth €150.87 to €151.54 (the goods, without shipping or VAT: a price with VAT from a seller in another EU country, for a part that ships from there, counts first without Italy's 22%, then without that country's rate), over €150"), l.italy);
   // No figure below: the shipping is not said to be counted in one, nor the riders kept out of one.
   assert.ok(l.italy.includes("Where it comes from: test.\n"), l.italy);
   assert.doesNotMatch(l.italy, /The figures below count it|not in these figures/);
@@ -1235,7 +1235,7 @@ test("in Italy: a Craftcloud line riding in another shop's parcel is read by its
   // From Germany with VAT: its word taken, at Germany's 19% up to Italy's 22%, and said, not "every price from Craftcloud".
   const de = quotedHandoff(t, [cnc("bracket"), hook], [...host, ride("hook", "included", "Germany")]);
   assert.ok(de.italy.includes(`you have no say in how the seller declares the parcel. Craftcloud's quote for hook says the partner that makes it ships from Germany (catalog.json shopQuote.shipsFrom), so Sprue takes its word on VAT toward €150. ${R}`), de.italy);
-  assert.ok(de.italy.includes("a price with VAT from a seller in another EU country counts first without Italy's 22%, then without its own country's rate"), de.italy);
+  assert.ok(de.italy.includes("a price with VAT from a seller in another EU country, for a part that ships from there, counts first without Italy's 22%, then without that country's rate"), de.italy);
   assert.doesNotMatch(de.italy, /every price from Craftcloud/);
   // From Poland without VAT: as it is, and said; nothing makes the worth a range.
   const pl = quotedHandoff(t, [cnc("bracket"), hook], [...host, ride("hook", "excluded", "Poland")]);
@@ -1265,6 +1265,10 @@ test("in Italy: a Craftcloud line riding in another shop's parcel is read by its
   // Both naming countries: one sentence for both.
   const both = quotedHandoff(t, [cnc("bracket"), hook, arm], [...host, ride("hook", "excluded", "Germany"), ride("arm", "excluded", "Poland")]);
   assert.ok(both.italy.includes("Craftcloud's quotes for hook and arm say the partners that make them ship from Germany and Poland (catalog.json shopQuote.shipsFrom), so Sprue takes their word on VAT toward €150."), both.italy);
+  // With VAT from Germany and from Poland: only Germany's, where Craftcloud sells from, may be its own rate, and the
+  // words say the seller's rate is for a part that ships from there; Poland's counts without Italy's 22%.
+  const dePl = quotedHandoff(t, [cnc("bracket"), hook, arm], [...host, ride("hook", "included", "Germany"), ride("arm", "included", "Poland")]);
+  assert.ok(dePl.italy.includes("the parcel is worth €165.57 to €166.40 (the goods, with any shipping Craftcloud's prices hold, and without VAT: a price with VAT from a seller in another EU country, for a part that ships from there, counts first without Italy's 22%, then without that country's rate)"), dePl.italy);
   // Two naming one country, spelt two ways: the country said once.
   const same = quotedHandoff(t, [cnc("bracket"), hook, arm], [...host, ride("hook", "excluded", "China"), ride("arm", "excluded", "china ")]);
   assert.ok(same.italy.includes("Craftcloud's quotes for hook and arm say the partners that make them ship from China (catalog.json shopQuote.shipsFrom)"), same.italy);
