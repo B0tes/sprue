@@ -69,7 +69,8 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
     counts as outside the EU, a region that list does not hold too, which `sprue validate` notes, so a misspelt
     member state is seen; partners in two
     countries outside it ship apart, each parcel with its own €150 line, which Sprue does not count apart, so that cart
-    counts from either side). Of another shop's quote, nothing reads it, and `sprue validate` notes that. Where the count a shop's quote prices (of those that
+    counts from either side). A Craftcloud line riding in another shop's parcel (`shipsWith`) is read by its own
+    quote's country alone. Of another shop's quote, nothing reads it, and `sprue validate` notes that. Where the count a shop's quote prices (of those that
     cover the need, the one with the lowest total) is more than an order needs, as one order or as orders A and B, the
     part's `ORDER.md` says to order that count for that price, at that shop.
     Example: `{ "supplier": "Weerg", "sku": "Q-2026-118734", "url": "...", "priceBreaks": [{ "qty": 41, "shopTotal":
@@ -696,7 +697,10 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   ships from (`shopQuote.shipsFrom`), all in the EU or one outside it, lands from that side instead, each quote's VAT
   and its shipping's as recorded: from inside the EU, Germany's 19% (All3DP's own rate) where a partner is in
   Germany (for every line, as Sprue does not split the cart), Italy's 22% where none is; from outside, as JLCCNC's,
-  without DDP. A Craftcloud line riding in another shop's parcel still counts as not saying. From
+  without DDP. A Craftcloud line riding in another shop's parcel counts toward that parcel's €150 by its own quote:
+  where the quote names the country its partner ships from, by its word on VAT (a price with VAT from a partner in
+  Germany counts without Italy's 22% at one reading and without Germany's 19% at the other, from anywhere else
+  without Italy's 22%), and as not saying where it does not, or where the line is at Craftcloud's rate. From
   inside the EU it clears no customs: a price without VAT takes the seller's own country's rate (low) up to Italy's
   22% (high), since a seller in another EU country charges Italy's, but may charge its own where the parcel ships from
   there and its sales to people in other EU countries stayed under €10,000 this year and last; one with VAT stays as
@@ -707,9 +711,10 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   shipping is 0, counts with it), a
   price whose quote does not say first as holding it, then as not; where the two fall on either side, the parcel may
   be over €150 and gets no figure from outside the EU, and it says so. A shop not in `QUOTED` gets Sprue's figure
-  only. A parcel's VAT toward €150 is each price's own: a rider's from Craftcloud (at its rate or from its quote), or
-  one with VAT from a shop Sprue has no rule for, as not saying, and one with VAT from a seller in another EU country
-  at its own rate and at Italy's. A cart of several lines with a quote among them
+  only. A parcel's VAT toward €150 is each price's own: a rider's from Craftcloud at its rate or from a quote that does
+  not say where its partner ships from, or one with VAT from a shop Sprue has no rule for, as not saying, and one with
+  VAT from a seller in another EU country (a Craftcloud rider whose quote says Germany among them) at its own rate and
+  at Italy's. A cart of several lines with a quote among them
   counts as one parcel, and where it may come from outside the EU its words say the shop may ship them apart. For a cart at a print service's rate, the
   shipping is the quote's `ship:<shop>` line when it has one, for `request.json`'s region, not a price to Italy; where a
   cart has none, its figures say they are before shipping (a cart at Craftcloud's rate, whose price holds shipping,

@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { loadRates } from "./explore.ts";
-import { cartsOf, cents, DUTY_EUR, FEE_EUR, FX_OLD_DAYS, fxAge, ITALY, landed, LOW_VALUE_EUR, loadFx, NEAR_EUR, QUOTED, toEur, USD_PER_EUR, VAT_IT, type Cart, type Fx } from "./landed.ts";
+import { cartsOf, cents, DUTY_EUR, FEE_EUR, FX_OLD_DAYS, fxAge, ITALY, landed, LOW_VALUE_EUR, loadFx, NEAR_EUR, QUOTED, riderRule, toEur, USD_PER_EUR, VAT_IT, type Cart, type Fx } from "./landed.ts";
 import type { QuoteLine, Quotes } from "./types.ts";
 
 const FX: Fx = { usdPerEur: 1.25, date: "2026-11-06", source: "test", url: "https://example.org/rate", read: "2026-11-09" };
@@ -565,4 +565,41 @@ test("a line riding in a quoted cart's parcel counts toward €150 without the V
   // A bought line from a shop with no rule keeps its price: it has no VAT word.
   const [b] = cartsOf(quotes([quoteLine("plate", "JLCCNC", 32, "excluded"), { ...q("screw", "Misumi", 20), shipsWith: "JLCCNC" }]), new Set(["plate"]));
   assert.deepEqual([landed(b, FX).value, landed(b, FX).valueLow], [48, undefined]);
+});
+
+test("a Craftcloud line riding in another shop's parcel is read by its own quote's country, line by line", () => {
+  // Craftcloud's €120 rides in JLC3DP's parcel beside its €30 lid; the rider's quote says where its partner ships from.
+  const ride = (vat: "excluded" | "included" | "not stated", shipsFrom?: string, id = "hook") => ({ ...fromPartner(id, 120, vat, shipsFrom), shipsWith: "JLC3DP" });
+  const parcel = (...riders: QuoteLine[]) => {
+    const [c] = cartsOf(quotes([quoteLine("lid", "JLC3DP", 30, "excluded"), ...riders]), new Set(["lid", ...riders.map((r) => r.lineId)]));
+    return { c, x: landed(c, FX) };
+  };
+  // The rider carries its quote's country, as a cart's own line does.
+  assert.equal(parcel(ride("included", "Germany")).c.riders[0].shipsFrom, "Germany");
+  // From Germany, where Craftcloud sells from, its price with VAT may hold Germany's 19%: €100.84 at most, €98.36 at
+  // least, so the parcel is €128.36 to €130.84 where before it was €128.36 to €150.
+  const de = parcel(ride("included", "Germany")).x;
+  assert.deepEqual([de.value, de.valueLow, de.small], [cents(30 + 120 / 1.19), cents(30 + 120 / 1.22), true]);
+  // From Poland or China, Italy's 22% only: €128.36.
+  for (const c of ["Poland", "China"]) {
+    const y = parcel(ride("included", c)).x;
+    assert.deepEqual([y.value, y.valueLow], [cents(30 + 120 / 1.22), undefined], c);
+  }
+  // Without VAT, as it is: €150 at both readings; its quote not saying, both ways, as before.
+  assert.deepEqual([parcel(ride("excluded", "Germany")).x.value, parcel(ride("excluded", "Germany")).x.valueLow], [150, undefined]);
+  const unsaid = parcel(ride("not stated", "Germany")).x;
+  assert.deepEqual([unsaid.value, unsaid.valueLow], [150, cents(30 + 120 / 1.22)]);
+  // A quote naming no country, or a word for none: as not saying, whatever its word, as before.
+  for (const c of [undefined, "not stated", "EU"]) {
+    const y = parcel(ride("excluded", c)).x;
+    assert.deepEqual([y.value, y.valueLow], [150, cents(30 + 120 / 1.22)], String(c));
+  }
+  // Two riders, each by its own quote: one from Germany without VAT, one naming no country with VAT.
+  const two = parcel(ride("excluded", "Germany", "hook"), ride("included", undefined, "arm")).x;
+  assert.deepEqual([two.value, two.valueLow, two.small, two.outside], [270, cents(30 + 120 + 120 / 1.22), false, undefined]);
+  // riderRule: the shop's rule, on the side its own quote says, where it says.
+  const [r] = parcel(ride("included", "Poland")).c.riders, [n] = parcel(ride("included")).c.riders;
+  assert.deepEqual([riderRule(r), riderRule(n)], [{ from: "eu", seller: QUOTED.Craftcloud.seller, partners: ["Poland"] }, QUOTED.Craftcloud]);
+  assert.deepEqual(riderRule({ id: "x", supplier: "JLCCNC", usd: 1 }), QUOTED.JLCCNC);
+  assert.equal(riderRule({ id: "x", supplier: "Acme", usd: 1 }), undefined);
 });
