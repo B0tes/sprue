@@ -204,7 +204,7 @@ export type Cart = { shop: string; order?: string; ids: string[]; partsUsd: numb
 /** Whether a shop's shipping figure holds VAT, as its shipping line says (catalog.json shippingVat). */
 export type ShipVat = "included" | "excluded";
 /** A line riding in a cart's parcel; a made part's, less a tax its rate holds that Italy does not pay (`usTax`). */
-export type Rider = { id: string; supplier: string; usd: number; usTax?: number } & Pick<CartLine, "quoted" | "eur" | "usdPerEur" | "vat">;
+export type Rider = { id: string; supplier: string; usd: number; usTax?: number } & Pick<CartLine, "quoted" | "eur" | "usdPerEur" | "vat" | "shipsFrom">;
 /** A line of a cart; one priced from a shop's quote is `quoted`, with the VAT its quote's totals hold (`vat`). */
 export type CartLine = { id: string; usd: number; quoted?: boolean; eur?: number; usdPerEur?: number; vat?: VatHeld; shipsFrom?: string };
 
@@ -293,8 +293,9 @@ export type Landed = {
    * records (a price that holds its shipping, as Craftcloud's does or a quote's whose shipping is 0, counts with it), at the higher of
    * its two readings (`worth`). A price whose quote says it holds VAT counts without it (from a seller in another EU
    * country, without the lower of its own rate and Italy's); one whose quote does not say counts as it is, as does a
-   * line at a print service's rate in its own cart. A line of Craftcloud's quote, a rider from Craftcloud (at its rate
-   * or quoted), and a rider with VAT from a shop Sprue has no rule for count as not saying, whatever their word. */
+   * line at a print service's rate in its own cart. A line of a Craftcloud cart its quotes do not land on one side
+   * (sided), a rider from Craftcloud at its rate or from a quote that does not say where its partner ships from
+   * (riderRule), and a rider with VAT from a shop Sprue has no rule for count as not saying, whatever their word. */
   value: number;
   /** The parcel's worth at the lower reading: a price that does not say whether it holds VAT as holding Italy's 22%,
    * and one with VAT from a seller in another EU country as holding the higher of its own rate and Italy's; only
@@ -321,12 +322,16 @@ export type Landed = {
  * it is. */
 const worth = (eur: number, held?: VatHeld, home = VAT_IT): [number, number] =>
   held === "included" ? [eur / (1 + Math.max(VAT_IT, home)), eur / (1 + Math.min(VAT_IT, home))] : held === "not stated" ? [eur / (1 + VAT_IT), eur] : [eur, eur];
-/** The VAT a rider's price counts as holding toward €150, and at what rate: every price from a shop on either side of
- * the border (at its rate or from its quote) as not saying, one with VAT from a shop Sprue has no rule for as not saying
- * either, as its rate is not known, and one with VAT from a seller in another EU country at its own rate (or Italy's). */
+/** A rider's rule: its shop's, and for a shop on either side of the border (Craftcloud), the side its own quote says its
+ * partner ships from, where it says (sided): a rider is read line by line, apart from the cart it rides in. */
+export const riderRule = (r: Rider): QuotedRule | undefined => QUOTED[r.supplier] ? sided(QUOTED[r.supplier], [r]) : undefined;
+/** The VAT a rider's price counts as holding toward €150, and at what rate: a price from a shop on either side of the
+ * border (at its rate, or from a quote that does not say where its partner ships from) as not saying, one with VAT from
+ * a shop Sprue has no rule for as not saying either, as its rate is not known, and one with VAT from a seller in another
+ * EU country at its own rate (or Italy's), as ownRate has it. */
 const riderRead = (r: Rider): [VatHeld | undefined, number] => {
-  const q = QUOTED[r.supplier];
-  return [q?.from === "either" || (r.vat === "included" && !q) ? "not stated" : r.vat, q?.from === "eu" && q.seller ? q.seller.vat : VAT_IT];
+  const q = riderRule(r);
+  return [q?.from === "either" || (r.vat === "included" && !q) ? "not stated" : r.vat, ownRate(q)?.vat ?? VAT_IT];
 };
 
 export function landed(c: Cart, fx: Fx): Landed {

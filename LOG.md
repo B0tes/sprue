@@ -2,6 +2,36 @@
 
 Newest entry first. Each run adds one entry; Tobias can reply inline.
 
+## 2026-12-10 (a Craftcloud line riding in another shop's parcel is read by its own quote's country)
+**Shipped:** the next item from PLAN's made-part quotes item, from the Italy rules.
+- Yesterday a Craftcloud cart learnt to land from the side of the border its quotes say its partner ships from. A
+  Craftcloud line riding in another shop's parcel (`shipsWith`) still counted as not saying whether its price holds
+  VAT. Now it is read by its own quote's country: where the quote names one, its price counts toward that parcel's
+  €150 by the quote's word on VAT, and the parcel's ORDER.md says which quote said where. €40 with VAT from a partner
+  in Germany, riding in JLCCNC's €100 parcel, makes the parcel worth €132.79 to €133.61 (Germany's 19% up to Italy's
+  22%); before, €132.79 to €140.00. From Poland or China it is €132.79.
+- A rider whose quote names no country or does not say whether its price holds VAT, or one at Craftcloud's rate,
+  counts as not saying, as before. Where a shop's riders are of both kinds, the words name the ones that count both
+  ways instead of "every price from Craftcloud". The riding part's own ORDER.md says how it counts too.
+- Over €150, the sentences on how Sprue reads the prices now come before why it gives no figure, not after the
+  pointer to the import charges.
+
+**Checked:** new tests work the €150 reading out by hand for riders from Germany, Poland and China, with VAT,
+without and not stated, with no country, one rider or several, of both kinds, under and over €150 and in a parcel at
+JLC3DP's rate, with the words for each. Planted faults: 18 in the new code, 17 caught, three of them only after a new
+test (the verb for two named prices, and a country said once when spelt two ways); the last changes nothing, as
+Craftcloud's rate already counts its prices as holding shipping.
+**Review:** three rounds, each finding checked by a second reader. The first (2) found a quote that does not
+say whether its price holds VAT still had its word taken, and a stale formats.md sentence. The second (2) found the
+riding part's own ORDER.md still saying only how a Craftcloud cart of its own is landed, and the reason for a seller's
+own rate reading as if it held for a partner in Poland too. The third (1) found the riding part's new sentence printed
+for a parcel from inside the EU, which has no €150 line. Each is fixed, with a test.
+**Preview:** https://anatomy-2-git-claude-2026-12-10-craftcloud-rider-b0tes-projects.vercel.app
+**PR:** #73, stacked on #72
+**Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product
+passes, seeded faults 11 of 11 caught with 0 false alarms, the board VERIFIED. Ponder not yet, unchanged ($5,371.43).
+Suite 747 of 747 with KiCad and the browser on.
+
 ## 2026-12-09 (a Craftcloud cart lands from the side of the border its partner ships from, where its quotes say)
 **Shipped:** the next item from PLAN's made-part quotes item, from the Italy rules.
 - A Craftcloud quote can now record the country its partner ships the part from (`shopQuote.shipsFrom`), and the
