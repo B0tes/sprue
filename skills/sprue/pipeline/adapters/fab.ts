@@ -155,6 +155,10 @@ export function heldQuotes(line: BomLine, offers: Offer[]): { held: Offer[]; why
   return { held, why };
 }
 
+/** A count's own value in a record keyed by counts (shopQuote.shipsFrom's), if it has one. */
+const countOf = (by: unknown, qty: number): string | undefined =>
+  by && typeof by === "object" && !Array.isArray(by) && Object.hasOwn(by, String(qty)) ? (by as Record<string, string>)[String(qty)] : undefined;
+
 const money = (currency: "EUR" | "USD", x: number) => `${currency === "EUR" ? "€" : "$"}${x.toFixed(2)}`;
 
 /** Each held quote's price for `need` pieces: the least total of the counts the shop quoted that cover it (the fewest
@@ -170,8 +174,10 @@ function quotedOptions(line: BomLine, need: number, offers: Offer[]): QuoteLine[
     const more = best.qty > need ? `, more than the ${need} this order needs` : "";
     const vat = q.vat === "not stated" ? "VAT not stated" : `VAT ${q.vat}`;
     const at = q.currency === "EUR" ? `, at $${q.usdPerEur} a euro (catalog.json shopQuote.usdPerEur)` : "";
+    // The country its partner ships from: the quote's, for every total, or the order's count's.
+    const from = typeof q.shipsFrom === "string" ? q.shipsFrom : countOf(q.shipsFrom, best.qty);
     const held = { part: q.part, sha256: q.sha256, currency: q.currency, ...(q.usdPerEur !== undefined ? { usdPerEur: q.usdPerEur } : {}), vat: q.vat, expires: q.expires,
-      ...(q.shipsFrom !== undefined ? { shipsFrom: q.shipsFrom } : {}) };
+      ...(from !== undefined ? { shipsFrom: from } : {}) };
     const holds = q.expires === "not stated" ? "its page not saying how long it holds" : `holding until ${q.expires}`;
     return [{
       lineId: line.id, supplier: o.supplier, sku: o.sku, mode: o.source === "estimate" ? "estimate" : "snapshot",

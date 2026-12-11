@@ -139,6 +139,22 @@ test("shopQuote.shipsFrom is read for Craftcloud's quotes only, and a country no
     "catalog.json: offers.hinge[0] (Weerg Q-1): shopQuote.shipsFrom is read only for a shop whose partner may ship from either side of the EU's border (Craftcloud), and Sprue lands Weerg's quotes from inside the EU, so nothing reads it",
     "catalog.json: offers.hinge[1] (JLCCNC Q-1): shopQuote.shipsFrom is read only for a shop whose partner may ship from either side of the EU's border (Craftcloud), and Sprue lands JLCCNC's quotes from outside the EU, so nothing reads it",
   ]);
+  // A country for each count: each said by its count, a member state's not at all, a shop on one side's once.
+  const counts = (supplier: string, shipsFrom: Record<string, string>) => {
+    const o = quote(supplier, shipsFrom);
+    return { ...o, priceBreaks: [{ qty: 1, unitUsd: 90, shopTotal: 90 }, { qty: 10, unitUsd: 80, shopTotal: 800 }, { qty: 50, unitUsd: 70, shopTotal: 3500 }] };
+  };
+  assert.deepEqual(check(counts("Craftcloud", { "1": "Germany", "10": "Holland" })), { problems: [], notes: [] });
+  assert.deepEqual(check(counts("Craftcloud", { _note: "from the quote's page", "1": "Germany" })), { problems: [], notes: [] });
+  assert.deepEqual(check(counts("Craftcloud", { "1": "Germany", "10": "Chnia", "50": "USA" })).notes, ["10", "50"].map((k) =>
+    `catalog.json: offers.hinge[0] (Craftcloud Q-1): shopQuote.shipsFrom["${k}"] ${JSON.stringify(k === "10" ? "Chnia" : "USA")} is not one of the EU's member states as Sprue spells them (landed.ts EU_COUNTRIES), so Sprue counts it as outside the EU, and a Craftcloud cart whose every part is priced from quotes naming one country outside it lands from outside: if the partner is in the EU, spell its country as that list does, and if this names no one country, leave that count out`));
+  assert.deepEqual(check(counts("Weerg", { "1": "Germany", "10": "China" })).notes, [
+    "catalog.json: offers.hinge[0] (Weerg Q-1): shopQuote.shipsFrom is read only for a shop whose partner may ship from either side of the EU's border (Craftcloud), and Sprue lands Weerg's quotes from inside the EU, so nothing reads it",
+  ]);
+  // A count refused for its word is refused, not noted.
+  const refused = check(counts("Craftcloud", { "1": "Germany", "10": "not stated" }));
+  assert.match(refused.problems.join("\n"), /shopQuote\.shipsFrom\["10"\] must be the country/);
+  assert.deepEqual(refused.notes, []);
   // A shop with no rule gets the SHOPS note alone; a line priced from no quote (a plastic print) none of these.
   for (const c of ["Germany", "China"]) assert.equal(check(quote("Acme Machining", c)).notes.filter((n) => /shipsFrom/.test(n)).length, 0, c);
   const plastic = { ...bom, lines: [{ ...bom.lines[0], spec: { material: "PETG", volumeCm3: 1 } }] } as Bom;

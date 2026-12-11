@@ -2,6 +2,30 @@
 
 Newest entry first. Each run adds one entry; Tobias can reply inline.
 
+## 2026-12-11 (a Craftcloud quote can give the country of each count it prices)
+**Shipped:** the next item from PLAN's made-part quotes item, from the Italy rules.
+- A Craftcloud quote recorded one country for all its totals (`shopQuote.shipsFrom`), so a quote whose totals for
+  different counts came from partners in different countries had to leave it out, and its cart counted both ways.
+  Now `shipsFrom` may give each count its own, keyed by the count (`{"4": "Germany", "37": "China"}`), and the quote
+  takes the country of the count its order is priced at: the hand-off lands that cart from that side, as for one
+  country. A count the quote gives no country for says none, as before.
+- `sprue validate` refuses a key that is no count the quote prices and a value that names no one country (both at
+  once), skips `_` comment keys as everywhere in catalog.json, and notes each count's country off the EU's list by its
+  count. The part's ORDER.md offers the per-count form only where it lists more than one count.
+
+**Checked:** new tests resolve the country for orders at each count and between them, refuse each kind of bad key
+and value, note per count, and run the round trip from `sprue validate` through `sprue quote`. Planted faults: 21 in the new code, 20 caught, one only after a new test (a price break whose
+count is no whole number); the last changes nothing, as a count looked up as a number or as text is the same key.
+**Review:** three rounds, each finding checked by a second reader. The first (1) found a `_note` key in the per-count
+map refused, where catalog.json skips such keys everywhere else. The second (1) found a key that is no count said to
+give "a country" when its value named none, with the value's own problem held back until the key was fixed. The third
+found no fault in the code, only the gate records to rebuild. Each is fixed, with a test.
+**Preview:** https://anatomy-2-git-claude-2026-12-11-count-country-b0tes-projects.vercel.app
+**PR:** #74, stacked on #73
+**Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product
+passes, seeded faults 11 of 11 caught with 0 false alarms, the board VERIFIED. Ponder not yet, unchanged ($5,371.43).
+Suite 747 of 747 with KiCad and the browser on.
+
 ## 2026-12-10 (a Craftcloud line riding in another shop's parcel is read by its own quote's country)
 **Shipped:** the next item from PLAN's made-part quotes item, from the Italy rules.
 - Yesterday a Craftcloud cart learnt to land from the side of the border its quotes say its partner ships from. A
