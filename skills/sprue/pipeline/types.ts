@@ -96,9 +96,11 @@ export type ShopQuote = {
   expires: string;
   /** The country the parcel ships from, where the shop's quote says: read for a shop whose partner may make the part on
    * either side of the EU's border (Craftcloud, landed.ts QUOTED), whose cart lands from that side where all its
-   * quotes name countries on it. A word for no one country ("not stated", "EU", a region landed.ts NOT_A_COUNTRY lists)
-   * is refused (landed.ts namesCountry). */
-  shipsFrom?: string;
+   * quotes name countries on it. One country for every total the quote gives, or, where its totals are from partners
+   * in different countries, one for each count it gives one for (`{"1": "Germany", "10": "China"}`, a count of a
+   * price break as its key), the order's count's read and a count with none not saying. A word for no one country
+   * ("not stated", "EU", a region landed.ts NOT_A_COUNTRY lists) is refused (landed.ts namesCountry). */
+  shipsFrom?: string | Record<string, string>;
 };
 export type OfferSource = "api" | "snapshot" | "formula" | "estimate";
 export type Offer = {
@@ -143,7 +145,8 @@ export type QuoteLine = {
   alternate?: string; // the bom.json alternate this offer is of, when it is not the line's own mpn
   /** A made part priced from a shop's quote: what it was held to, the shop's total for orderQty in its currency, the
    * day a person read it (the offer's capturedAt) and the last day it holds. */
-  shopQuote?: Omit<ShopQuote, "spec"> & { total: number; read: string };
+  shopQuote?: Omit<ShopQuote, "spec" | "shipsFrom"> & { total: number; read: string; /** The country the quote says
+   * the partner of the order's count ships from (catalog.json shopQuote.shipsFrom, its own or that count's). */ shipsFrom?: string };
 };
 export type Quotes = {
   slug: string;

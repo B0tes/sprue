@@ -313,7 +313,8 @@ once Inspect is accepted. Otherwise, once Inspect is accepted, the run is where 
    converts the totals, with the shop in `shippingRead` and the address and day in `shippingBasis`, and where the
    checkout said whether that shipping holds VAT, the shop under `shippingVat` as "included" or "excluded"; where a
    Craftcloud quote says every total it gives is from a partner in one country, that country as
-   `shopQuote.shipsFrom`; with orders A
+   `shopQuote.shipsFrom`, and where its totals are from partners in different countries, each count's country under
+   that count (`"shipsFrom": {"4": "Germany", "37": "China"}`); with orders A
    and B, order A's figure goes under `shippingFirstArticle` too, as its `ORDER.md` says. Keep the line's `process`, then run `A all <slug>`. Never open a shop's quote page, upload the
    file, or write a total the user did not give you. The quote rounds up to whole packs (it prints the packs to order), buys up to a higher price break
    when that costs less, adds one shipping charge per shop and picks the cheapest mix of shops. PCB and print

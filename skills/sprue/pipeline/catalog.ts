@@ -44,6 +44,22 @@ const cents = (x: number) => (Math.round(Number((x * 100).toPrecision(12))) / 10
 /** A price a piece as written, to the cent at least: 33.495, 12.83975, 10.10. */
 const piece = (x: number) => (/\.\d\d/.test(decimal(x)) ? decimal(x) : x.toFixed(2));
 
+/** Each problem with the country a shop's quote says its partner ships from: one for every total, or one for each
+ * count it gives one for, keyed by a count a price break quotes. A word for no one country ("not stated", "EU",
+ * "Scandinavia") would land the cart from outside the EU, as any name off the EU's list does. */
+function shipsFromProblems(at: string, from: unknown, breaks: unknown): string[] {
+  const country = `the country the shop's quote says the part ships from, in English ("Germany", "China")`;
+  if (from === undefined || namesCountry(from)) return [];
+  // Each count's, past a key starting with "_", a comment as anywhere in catalog.json.
+  const said = isObj(from) ? Object.entries(from).filter(([k]) => !k.startsWith("_")) : [];
+  if (!said.length)
+    return [`${at}: shopQuote.shipsFrom must be ${country}, or where its totals are from partners in different countries, one for each count ({"1": "Germany", "10": "China"}), not ${say(from)}: leave it out where the quote does not say`];
+  const counts = Array.isArray(breaks) ? breaks.filter((b) => isObj(b) && whole(b.qty, 1)).map((b) => String((b as Obj).qty)) : [];
+  return said.flatMap(([k, c]) => [
+    ...(counts.includes(k) ? [] : [`${at}: shopQuote.shipsFrom is keyed by ${JSON.stringify(k)}, which is not a count priceBreaks quotes (${counts.length ? counts.join(", ") : "none"}): key each country by the count it is for`]),
+    ...(namesCountry(c) ? [] : [`${at}: shopQuote.shipsFrom["${k}"] must be ${country} for ${k}, not ${say(c)}: leave the count out where the quote does not say`])]);
+}
+
 /** Each problem with a shop's quote for a made part: its shopQuote, and each price break's shopTotal, which its unitUsd
  * must be worked out from (to half a cent a piece, so a unit price rounded to the cent passes). */
 function shopQuoteProblems(at: string, o: Obj): string[] {
@@ -62,10 +78,7 @@ function shopQuoteProblems(at: string, o: Obj): string[] {
     out.push(`${at}: a quote in euros needs shopQuote.usdPerEur, the dollars to the euro its unitUsd are worked out at (its ORDER.md gives pipeline/fx.json's), between 0.5 and 2, not ${say(q.usdPerEur)}`);
   if (q.currency === "USD" && q.usdPerEur !== undefined) out.push(`${at}: a quote in dollars takes no shopQuote.usdPerEur: drop it`);
   if (!VAT.includes(q.vat as string)) out.push(`${at}: shopQuote.vat must be "excluded", "included" or "not stated", as the shop's quote shows its totals, not ${say(q.vat)}`);
-  // A word for no one country ("not stated", "EU", "Scandinavia") would land the cart from outside the EU, as any name off
-  // the EU's list does.
-  if (q.shipsFrom !== undefined && !namesCountry(q.shipsFrom))
-    out.push(`${at}: shopQuote.shipsFrom must be the country the shop's quote says the part ships from, in English ("Germany", "China"), not ${say(q.shipsFrom)}: leave it out where the quote does not say`);
+  out.push(...shipsFromProblems(at, q.shipsFrom, o.priceBreaks));
   // The day it was read and the last day it holds, so the hand-off can say when it runs out. A capturedAt that is not
   // text is said once, with every offer's.
   const read = o.capturedAt;
@@ -232,12 +245,15 @@ export function catalogProblems(raw: unknown, file = "catalog.json", bom?: Bom):
         notes.push(`${file}: ${at} is a quote from ${o.supplier}, which handoff.ts's SHOPS does not list, so Sprue has no rule for the charges into Italy from it: \`sprue handoff\` gives a cart of it Sprue's figure and no landed figure of its own`);
       // Where a quote of a part priced from one says the country its partner ships from: read for a shop on either side
       // of the border only, and a country not in the EU's list counts as outside it, so a misspelt member state is said.
-      const from = quoted && isObj(o.shopQuote) && namesCountry(o.shopQuote.shipsFrom) ? o.shopQuote.shipsFrom : undefined;
-      const rule = from && typeof o.supplier === "string" && Object.hasOwn(QUOTED, o.supplier) ? QUOTED[o.supplier] : undefined;
+      // Each as the quote gives it: one for every total, or a count's own ("shipsFrom["10"]").
+      const said = quoted && isObj(o.shopQuote) ? o.shopQuote.shipsFrom : undefined;
+      const from: [string, string][] = namesCountry(said) ? [["shopQuote.shipsFrom", said]]
+        : isObj(said) ? Object.entries(said).flatMap(([k, c]) => (!k.startsWith("_") && namesCountry(c) ? [[`shopQuote.shipsFrom["${k}"]`, c] as [string, string]] : [])) : [];
+      const rule = from.length && typeof o.supplier === "string" && Object.hasOwn(QUOTED, o.supplier) ? QUOTED[o.supplier] : undefined;
       if (rule && rule.from !== "either")
         notes.push(`${file}: ${at}: shopQuote.shipsFrom is read only for a shop whose partner may ship from either side of the EU's border (${eitherShops()}), and Sprue lands ${o.supplier}'s quotes from ${rule.from === "eu" ? "inside" : "outside"} the EU, so nothing reads it`);
-      else if (rule && !euCountry(from!))
-        notes.push(`${file}: ${at}: shopQuote.shipsFrom ${JSON.stringify(from)} is not one of the EU's member states as Sprue spells them (landed.ts EU_COUNTRIES), so Sprue counts it as outside the EU, and a ${o.supplier} cart whose every part is priced from quotes naming one country outside it lands from outside: if the partner is in the EU, spell its country as that list does, and if this names no one country, leave shipsFrom out`);
+      else if (rule) for (const [field, c] of from.filter(([, c]) => !euCountry(c)))
+        notes.push(`${file}: ${at}: ${field} ${JSON.stringify(c)} is not one of the EU's member states as Sprue spells them (landed.ts EU_COUNTRIES), so Sprue counts it as outside the EU, and a ${o.supplier} cart whose every part is priced from quotes naming one country outside it lands from outside: if the partner is in the EU, spell its country as that list does, and if this names no one country, leave ${field === "shopQuote.shipsFrom" ? "shipsFrom" : "that count"} out`);
       const x = unknown(o, OFFER);
       if (x.length) problems.push(`${at} has ${strays(x, OFFER)}`);
       for (const k of ["supplier", "url", "capturedAt"]) if (typeof o[k] !== "string" || !o[k]) problems.push(`${at}: ${k} must be text, not ${say(o[k])}`);

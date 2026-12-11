@@ -67,6 +67,14 @@ test("each order takes the cheapest count the shop quoted that covers it, and ne
   const q = quote(bom(big), none, withQuotes(weerg()), { Weerg: 20 });
   assert.deepEqual(q.unquoted, ["bracket"]);
   assert.match(whyUnpriced(big, withQuotes(weerg())), /^no shop's quote in catalog\.json prices it as it is now \(Weerg Q-1 prices 4, 37 and 41 pieces, fewer than an order of it buys\): Sprue prices a CNC part only from a shop's quote/);
+  // A country for each count the quote gives one for: the order's count's, and none for a count it gives none for.
+  const cc = withQuotes(weerg({ supplier: "Craftcloud" }, { shipsFrom: { "4": "Germany", "41": "China" } }));
+  const fromAt = (need: number) => fabOptions(bracket, need, cc)[0].shopQuote;
+  assert.deepEqual([fromAt(3)?.shipsFrom, fromAt(4)?.shipsFrom, fromAt(38)?.shipsFrom, fromAt(41)?.shipsFrom], ["Germany", "Germany", "China", "China"]);
+  assert.equal(Object.hasOwn(fromAt(37)!, "shipsFrom"), false);
+  // One country for every total goes with every count.
+  const one = withQuotes(weerg({ supplier: "Craftcloud" }, { shipsFrom: "Poland" }));
+  assert.deepEqual([4, 37, 41].map((n) => fabOptions(bracket, n, one)[0].shopQuote?.shipsFrom), ["Poland", "Poland", "Poland"]);
   // Of two shops' quotes, the cheaper for the order.
   const jlc = weerg({ supplier: "JLCCNC", sku: "J-9", priceBreaks: [{ qty: 41, shopTotal: 400, unitUsd: 400 * 1.1165 / 41 }] });
   assert.equal(fabOptions(bracket, 41, withQuotes(weerg(), jlc))[0].supplier, "JLCCNC");
@@ -2252,8 +2260,24 @@ test("catalog.json says how a shop's quote is recorded wrong, each in its own wo
   assert.match(one(q({ quoteNo: 1 })), /shopQuote has a field nothing reads \("quoteNo"; the fields are part, sha256, spec, currency, usdPerEur, vat, expires, shipsFrom\)$/);
   // The country its partner ships from, where the quote says: text, or left out.
   assert.deepEqual([problems(q({ shipsFrom: "Germany" })), problems(q({ shipsFrom: "the Netherlands" }))], [[], []]);
-  for (const shipsFrom of ["", "  ", 49, null, ["Germany"], { country: "Germany" }])
-    assert.equal(one(q({ shipsFrom })), `${at}: shopQuote.shipsFrom must be the country the shop's quote says the part ships from, in English ("Germany", "China"), not ${JSON.stringify(shipsFrom)}: leave it out where the quote does not say`, JSON.stringify(shipsFrom));
+  for (const shipsFrom of ["", "  ", 49, null, ["Germany"], {}])
+    assert.equal(one(q({ shipsFrom })), `${at}: shopQuote.shipsFrom must be the country the shop's quote says the part ships from, in English ("Germany", "China"), or where its totals are from partners in different countries, one for each count ({"1": "Germany", "10": "China"}), not ${JSON.stringify(shipsFrom)}: leave it out where the quote does not say`, JSON.stringify(shipsFrom));
+  // Or one for each count it gives one for, keyed by a count priceBreaks quotes (4, 37 and 41), each a country.
+  assert.deepEqual(problems(q({ shipsFrom: { "4": "Germany", "41": "China" } })), []);
+  // A key starting with "_" is a comment, as anywhere in catalog.json: skipped, so a map of comments alone gives no count.
+  assert.deepEqual(problems(q({ shipsFrom: { _note: "per count, from the quote's page", "4": "Germany" } })), []);
+  assert.equal(one(q({ shipsFrom: { _note: "Germany" } })), `${at}: shopQuote.shipsFrom must be the country the shop's quote says the part ships from, in English ("Germany", "China"), or where its totals are from partners in different countries, one for each count ({"1": "Germany", "10": "China"}), not {"_note":"Germany"}: leave it out where the quote does not say`);
+  for (const k of ["country", "5", "04", "4.0", " 4", "1"])
+    assert.equal(one(q({ shipsFrom: { [k]: "Germany" } })), `${at}: shopQuote.shipsFrom is keyed by ${JSON.stringify(k)}, which is not a count priceBreaks quotes (4, 37, 41): key each country by the count it is for`, k);
+  // A key that is no count and a value that is no country: each said, so one pass shows both.
+  assert.deepEqual(problems(q({ shipsFrom: { "5": "not stated" } })), [
+    `${at}: shopQuote.shipsFrom is keyed by "5", which is not a count priceBreaks quotes (4, 37, 41): key each country by the count it is for`,
+    `${at}: shopQuote.shipsFrom["5"] must be the country the shop's quote says the part ships from, in English ("Germany", "China") for 5, not "not stated": leave the count out where the quote does not say`]);
+  // A break whose qty is no whole count is no count to key by, whatever else is said of it.
+  const half = problems(weerg({ priceBreaks: [{ qty: 4.5, shopTotal: 45, unitUsd: 10 }] }, { shipsFrom: { "4.5": "Germany" } }));
+  assert.ok(half.includes(`${at}: shopQuote.shipsFrom is keyed by "4.5", which is not a count priceBreaks quotes (none): key each country by the count it is for`), half.join("\n"));
+  for (const c of ["", "not stated", "EU", 7, null, { "4": "Germany" }])
+    assert.equal(one(q({ shipsFrom: { "4": "Germany", "37": c } })), `${at}: shopQuote.shipsFrom["37"] must be the country the shop's quote says the part ships from, in English ("Germany", "China") for 37, not ${JSON.stringify(c)}: leave the count out where the quote does not say`, JSON.stringify(c));
   // The day it was read and the last day it holds: each a day on the calendar, the last not before the first.
   for (const expires of [undefined, "", "16/12/2026", "2026-12-32", "2026-02-29", "2026-12-16T00:00:00Z", 20261216, "not given"])
     assert.match(one(q({ expires })), /shopQuote\.expires must be the last day the shop's quote holds, as its page says \(YYYY-MM-DD\), or "not stated", not /, String(expires));

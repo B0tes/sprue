@@ -640,7 +640,7 @@ test("the round trip: ORDER.md's own snippet, filled in from a shop's quote, pri
   assert.equal(s.status, 0, s.stdout + s.stderr);
   assert.doesNotMatch(s.stdout, /held until|otherwise now/);
   // The country a partner ships from, said of Weerg's quote: nothing reads it, so validate notes it and the price stays.
-  const from = (supplier: string, shipsFrom: string) => ({ ...offer, supplier, shopQuote: { ...offer.shopQuote, shipsFrom } });
+  const from = (supplier: string, shipsFrom: string | Record<string, string>) => ({ ...offer, supplier, shopQuote: { ...offer.shopQuote, shipsFrom } });
   p.put("catalog.json", { shipping: { Weerg: 20, Craftcloud: 5 }, shippingRead: ["Weerg", "Craftcloud"], offers: { bracket: [from("Weerg", "Germany")] } });
   assert.match(p.run("validate", "lid").stdout, /· catalog\.json: offers\.bracket\[0\] \(Weerg Q-1\): shopQuote\.shipsFrom is read only for a shop whose partner may ship from either side of the EU's border \(Craftcloud\)/);
   assert.equal(p.run("quote", "lid").status, 0);
@@ -651,6 +651,19 @@ test("the round trip: ORDER.md's own snippet, filled in from a shop's quote, pri
   const cq = p.run("quote", "lid");
   assert.equal(cq.status, 0, cq.stdout + cq.stderr);
   assert.equal(p.read("quotes.json").lines.find((l: { lineId: string }) => l.lineId === "bracket").shopQuote.shipsFrom, "Germany");
+  // One for each count, keyed by the count: validate notes only the count whose country is outside the EU, and the
+  // quote takes the order's count's, here the larger count, which costs less.
+  const [b0] = offer.priceBreaks as { qty: number; shopTotal: number; unitUsd: number }[], more = { qty: b0.qty * 2, shopTotal: b0.shopTotal * 0.9, unitUsd: (b0.unitUsd * 0.9) / 2 };
+  const byCount = { ...from("Craftcloud", { [String(b0.qty)]: "Poland", [String(more.qty)]: "China" }), priceBreaks: [b0, more] };
+  p.put("catalog.json", { shipping: { Craftcloud: 5 }, shippingRead: ["Craftcloud"], offers: { bracket: [byCount] } });
+  const checked = p.run("validate", "lid");
+  assert.equal(checked.status, 0, checked.stdout + checked.stderr);
+  assert.deepEqual((checked.stdout + checked.stderr).match(/shipsFrom\S*|priceBreaks/g), [`shipsFrom["${more.qty}"]`]);
+  assert.equal(p.run("quote", "lid").status, 0);
+  const took = p.read("quotes.json").lines.find((l: { lineId: string }) => l.lineId === "bracket");
+  assert.deepEqual([took.orderQty, took.shopQuote.shipsFrom], [more.qty, "China"]);
+  p.put("catalog.json", { shipping: { Craftcloud: 5 }, shippingRead: ["Craftcloud"], offers: { bracket: [from("Craftcloud", "Germany")] } });
+  assert.equal(p.run("quote", "lid").status, 0);
   assert.equal(p.handoff().status, 0);
   assert.match(readFileSync(join(p.order, "bracket", "ORDER.md"), "utf8"), /^From a partner in the EU: €\d+\.\d\d to €\d+\.\d\d\. A parcel from inside the EU clears no customs\. Craftcloud sells to you from Germany \(its terms, 4\.4\), whichever partner makes them\. Its parts are not all priced from quotes saying the country the partner ships from \(catalog\.json shopQuote\.shipsFrom\)\. That partner may be on either side of the border, so Sprue counts/m);
 });

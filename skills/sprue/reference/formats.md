@@ -61,8 +61,9 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
     the shop's own total, and a cart whose quotes are in euros at one rate has its shipping in euros at that rate, beside a line at Sprue's rate too; the cart lands
     by its shop's rule (`QUOTED` in `landed.ts`) and each quote's `vat` (Craftcloud's as not saying, unless its quotes say where its partner ships from), as "In Italy, in euros" below says.
     `shipsFrom` is the country a Craftcloud quote says its partner ships the part from, in English ("Germany", "China"),
-    for every total it records, left out where it does not say or its totals are from partners in different countries
-    (a word for no one country, such as "not stated", "EU", "Europe" or a region `landed.ts`'s `NOT_A_COUNTRY` lists,
+    for every total it records, or, where its totals are from partners in different countries, one for each count it
+    says one for, keyed by that price break's `qty` (`{"4": "Germany", "37": "China"}`: the order takes its count's,
+    and a count left out does not say), left out where it says none (a word for no one country, such as "not stated", "EU", "Europe" or a region `landed.ts`'s `NOT_A_COUNTRY` lists,
     such as "Scandinavia", is refused): where every line of a Craftcloud cart
     is priced from a quote naming a country, all in the EU or one outside it, the hand-off lands the cart from that
     side (a name not on `landed.ts`'s `EU_COUNTRIES`, or its `EU_ALIASES` such as the Czech Republic and Holland,
@@ -407,7 +408,8 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   left, no print service for its material or pin, no filament for a home print, or a CNC, sheet-metal or
   metal-printed part with no shop's quote that prices it as it is now) or a shop with no shipping figure: run
   `sprue all` again. A line priced from a shop's quote carries `shopQuote: { part, sha256, currency, usdPerEur?, vat,
-  expires, shipsFrom?, total, read }`, what the quote was held to, the shop's total for `orderQty` in its currency, the last day it
+  expires, shipsFrom?, total, read }`, what the quote was held to, the country it says the partner of `orderQty` ships
+  from (one, its own or that count's), the shop's total for `orderQty` in its currency, the last day it
   holds and the day it was read (the offer's `capturedAt`); they refuse it too while
   the part's STL in `fab/` is another file than the one quoted.
 - `build-plan.md`, from `sprue plan`: the build plan, ending in a Markdown comment that records the sha256 of the
