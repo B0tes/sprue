@@ -200,12 +200,32 @@ test("€150: up to it the €3 duty and IOSS; over it, no figure from outside t
   assert.equal(over.small, false);
   assert.equal(over.outside, undefined);
   assert.ok(over.eu);
+  // Within €20 at a reading: at a rate that leaves VAT out (JLC3DP's, without its US tax), the price as it is.
+  const jlc = (eur: number) => landed({ shop: "JLC3DP", ids: ["a"], partsUsd: eur * FX.usdPerEur * 1.4, riders: [] }, FX);
   for (const [eur, isNear] of [[129.99, false], [130, true], [150, true], [170, true], [170.01, false]] as const)
-    assert.equal(at(eur).near, isNear, `€${eur}`);
+    assert.equal(jlc(eur).near, isNear, `€${eur}`);
   assert.equal(NEAR_EUR, 20);
+  // At Craftcloud's rate, whose shop's price holds VAT where it applies, a price counts as not saying: first as holding
+  // Italy's 22%, then as not, as it does riding in another's parcel. €170.01 is €139.35 at the first, so it is near;
+  // €160 is €131.15 at the first and over €150 at the second, so it may be over and gets no figure from outside.
+  assert.deepEqual([at(LOW_VALUE_EUR).valueLow, at(170.01).valueLow, at(170.01).near], [122.95, 139.35, true]);
+  const straddle = at(160);
+  assert.deepEqual([straddle.valueLow, straddle.value, straddle.small, straddle.near, straddle.outside], [131.15, 160, false, true, undefined]);
   // JLC3DP's value is its parts without the US tax: $200 with it is €114.29, under €150.
   assert.equal(landed({ shop: "JLC3DP", ids: ["a"], partsUsd: 200, riders: [] }, FX).small, true);
   assert.equal(landed({ shop: "JLC3DP", ids: ["a"], partsUsd: 270, riders: [] }, FX).small, false);
+});
+
+test("a price at Craftcloud's rate counts toward €150 as not saying, in its own cart as riding in another's parcel", () => {
+  // $61 is €48.80: first as holding Italy's 22%, €40.00, then as it is, as Craftcloud's own price holds VAT where it applies.
+  const own = landed({ shop: "Craftcloud", ids: ["lid"], partsUsd: 61, lines: [{ id: "lid", usd: 61 }], riders: [] }, FX);
+  assert.deepEqual([own.valueLow, own.value], [40, 48.8]);
+  // The same price riding in JLC3DP's parcel adds the same two readings to it.
+  const host = { shop: "JLC3DP", ids: ["jig"], partsUsd: 14, lines: [{ id: "jig", usd: 14 }], riders: [] };
+  const alone = landed(host, FX), riding = landed({ ...host, riders: [{ id: "lid", supplier: "Craftcloud", usd: 61 }] }, FX);
+  assert.deepEqual([riding.valueLow, riding.value], [alone.value + 40, alone.value + 48.8]);
+  // JLC3DP's rate leaves VAT out (its own price adds it at checkout): its cart counts as it is, at one reading.
+  assert.deepEqual([alone.valueLow, alone.value], [undefined, 8]);
 });
 
 test("a shop with no rule: its figure in euros, and nothing Sprue can't stand behind", () => {

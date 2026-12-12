@@ -1229,8 +1229,12 @@ function worthText(x: Landed): string {
   // another EU country, which may hold its own rate.
   const either = (y: Rider) => riderRule(y)?.from === "either", abroad = (y: Rider) => !!ownRate(riderRule(y));
   const unsaid = (x.landing?.from !== "either" && (x.held ?? []).includes("not stated")) || riders.some((y) => y.vat === "not stated" && !either(y));
-  // Whose prices count both ways for that: the cart's own, and each shop's riders, by name where its others do not.
+  // Whose prices count both ways for that: the cart's own (from Craftcloud's quotes that do not land it on one side, or
+  // at a print service's rate that may hold VAT, as its shop's price does), and each shop's riders, by name where its
+  // others do not.
+  const mine = x.cart.lines?.length ?? 1;
   const whose = [...(x.landing?.from === "either" ? [{ text: `every price from ${md(x.cart.shop)}`, many: false }] : []),
+    ...(r?.allIn ? [{ text: `${md(x.cart.shop)}'s ${mine > 1 ? "prices" : "price"} at Sprue's rate`, many: mine > 1 }] : []),
     ...[...new Set(riders.filter(either).map((y) => y.supplier))].map((s) => {
       const ids = [...new Set(riders.filter((y) => y.supplier === s && either(y)).map((y) => md(y.id)))];
       return riders.every((y) => y.supplier !== s || either(y)) ? { text: `every price from ${md(s)}`, many: false }
@@ -1242,12 +1246,11 @@ function worthText(x: Landed): string {
     ...(riders.some((y) => y.vat === "included" && !QUOTED[y.supplier]) ? ["a price with VAT from a shop Sprue has no rule for counts first without Italy's 22%, then as it is, as its rate is not known"] : []),
   ];
   const noVat = x.quoted || riders.some((y) => y.vat === "included" || y.vat === "not stated");
-  // Prices that count as they are, though Sprue does not know whether they hold VAT: a print service's rate that may
-  // hold it, as its shop's price does, and a rider's price not from a quote nor at a rate that leaves VAT out.
+  // Prices that count as they are, though Sprue does not know whether they hold VAT: a rider's price not from a quote
+  // nor at a print service's rate.
   const knownOut = (s: string) => !!ITALY[s] && !ITALY[s].allIn;
   const unknownRiders = riders.filter((y) => y.vat === undefined && !either(y) && !knownOut(y.supplier));
-  const asIs = [...(r?.allIn ? [[md(x.cart.shop), (x.cart.lines?.length ?? 1)] as const] : []),
-    ...[...new Set(unknownRiders.map((y) => y.supplier))].map((s) => [md(s), unknownRiders.filter((y) => y.supplier === s).length] as const)];
+  const asIs = [...new Set(unknownRiders.map((y) => y.supplier))].map((s) => [md(s), unknownRiders.filter((y) => y.supplier === s).length] as const);
   // Prices that may hold shipping, which then counts with the goods: Craftcloud's (its terms, 8.1.2), at its rate or
   // quoted, and a quote whose shop's shipping catalog.json records as 0, as its total holds it (step 4).
   const allIn = (s: string) => QUOTED[s]?.from === "either" || !!ITALY[s]?.allIn;
@@ -1256,9 +1259,14 @@ function worthText(x: Landed): string {
   const goods = shipIn.length
     ? `the goods, with any shipping ${and(shipIn.map(([s, n]) => `${s}'s ${n > 1 ? "prices" : "price"}`))} hold${shipIn.length > 1 || shipIn[0][1] > 1 ? "" : "s"}`
     : "the goods, without shipping", orVat = shipIn.length ? ", and without VAT" : " or VAT";
-  const priced = asIs.reduce((t, [, n]) => t + n, 0), asIsText = `${and(asIs.map(([s, n]) => `${s}'s ${n > 1 ? "prices" : "price"}${r?.allIn && s === md(x.cart.shop) ? " at Sprue's rate" : ""}`))} count${priced > 1 ? "" : "s"} as ${priced > 1 ? "they are" : "it is"}, as Sprue does not know whether ${priced > 1 ? "they hold" : "it holds"} VAT`;
+  // Prices that count without VAT though no reason above names them, said after those that count as they are: a cart's
+  // own from a quote that lands it on one side and says it holds VAT or leaves it out, and a rider's with VAT from a quote
+  // of a shop Sprue has a rule for, Italy's 22% off (not a seller's own rate in another EU country).
+  const netOther = (x.quoted && x.landing?.from !== "either" && (x.held ?? []).some((h) => h !== "not stated"))
+    || riders.some((y) => y.vat === "included" && !either(y) && !abroad(y) && !!QUOTED[y.supplier]);
+  const priced = asIs.reduce((t, [, n]) => t + n, 0), asIsText = `${and(asIs.map(([s, n]) => `${s}'s ${n > 1 ? "prices" : "price"}`))} count${priced > 1 ? "" : "s"} as ${priced > 1 ? "they are" : "it is"}, as Sprue does not know whether ${priced > 1 ? "they hold" : "it holds"} VAT`;
   const value = x.valueLow !== undefined
-    ? `${eur(x.valueLow)} to ${eur(x.value)} (${goods}${asIs.length ? "" : orVat}: ${[...why, ...(asIs.length ? [asIsText] : [])].join("; ")})`
+    ? `${eur(x.valueLow)} to ${eur(x.value)} (${goods}${asIs.length ? "" : orVat}: ${[...why, ...(asIs.length ? [`${asIsText}${netOther ? ", and every other price without VAT" : ""}`] : [])].join("; ")})`
     : `${eur(x.value)} (${goods}${!noVat ? "" : !asIs.length ? orVat : `: ${asIsText}, and every other price without VAT`})`;
   const side = straddle ? "up to €150 at the first and over it at the second" : x.small ? "up to €150" : "over €150";
   const near = !x.near || straddle ? ""

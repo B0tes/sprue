@@ -2,6 +2,30 @@
 
 Newest entry first. Each run adds one entry; Tobias can reply inline.
 
+## 2026-12-12 (a cart at Craftcloud's rate counts its own prices toward €150 as not saying)
+**Shipped:** the next item from PLAN's made-part quotes item, from the Italy rules.
+- A cart at Craftcloud's rate counted its own prices toward €150 as they are, though Craftcloud's price holds VAT
+  where it applies and the same price riding in another shop's parcel already counted as not saying whether it holds
+  VAT. Now the cart's own prices count as not saying too: first as holding Italy's 22%, then as not, so the parcel's
+  worth is a range, and the part's ORDER.md says "Craftcloud's price at Sprue's rate counts first as holding VAT, then
+  as not". A cart at JLC3DP's rate, which leaves VAT out, counts as before.
+- The keypad's Craftcloud parcel (top and bot) is now worth €8.80 to €10.74, not €10.74, still up to €150, and its
+  landed figures are as before. Ponder's hand-off still waits on its whole-product check.
+
+**Checked:** new tests count a price at Craftcloud's rate both ways in its own cart and riding in a JLC3DP cart, and
+JLC3DP's alone as it is, and check the words for one line, two lines, a split order and a JLCCNC quote riding along.
+Planted faults: 15, all caught (9 in the count and the words, 6 in the review's fix).
+**Review:** one round, two readers (numbers and words), each finding checked by a second reader. The numbers reader
+found nothing. The words reader found that a Craftcloud-rate parcel with a bought part riding along no longer said a
+JLCCNC price with VAT counts without it, so the words did not add up to the figures. Fixed, with tests for that, for a
+bought part alone, for a quoted cart beside one and for a Craftcloud quote beside one.
+**Preview:** https://anatomy-2-git-claude-2026-12-12-craftcloud-rate-b0tes-projects.vercel.app
+**PR:** #75, stacked on #74
+**Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product
+passes, seeded faults 11 of 11 caught with 0 false alarms, the board VERIFIED. Ponder not yet, unchanged ($5,371.43).
+Suite 748 tests: 743 pass here. The other 5 are the browser's quiet-console checks, which fail the same way on #74's
+commit in this container, whose Chromium warns of a GPU stall; CI's browser job runs them.
+
 ## 2026-12-11 (a Craftcloud quote can give the country of each count it prices)
 **Shipped:** the next item from PLAN's made-part quotes item, from the Italy rules.
 - A Craftcloud quote recorded one country for all its totals (`shopQuote.shipsFrom`), so a quote whose totals for

@@ -429,8 +429,8 @@ test("in Italy: a Craftcloud cart of two prints, from a partner in the EU and fr
     // From the EU: the parts alone, up to (9.60 + 8.20) x 1.22.
     "From a partner in the EU: €9.60 to €21.72. Craftcloud's own price holds regular shipping and VAT where it applies (its terms, 8.1.2), and a parcel from inside the EU clears no customs, so its checkout price is the whole price.",
     "€9.60 is the parts as Sprue prices them, as if its rate holds both, and €21.72 adds the quote's shipping and 22% VAT.",
-    // From outside: 9.60 + 3 + 2, up to (9.60 + 8.20 + 3 x 2) x 1.22 + 2.44 x 2.
-    "From a partner outside the EU: €14.60 to €33.92, and the courier's own fee if it collects VAT or duty on delivery. The parcel is worth €9.60 (the goods, with any shipping Craftcloud's prices hold), up to €150, so the EU's €3 duty and €2 handling fee come on top, for 1 to 2 items (1 if lid and cap go on one line of the customs declaration, with one tariff classification and description, 2 if each has a line of its own): you have no say in how the seller declares the parcel.",
+    // From outside: 9.60 + 3 + 2, up to (9.60 + 8.20 + 3 x 2) x 1.22 + 2.44 x 2. Worth 4.80 / 1.22 twice, €7.87, up to €9.60.
+    "From a partner outside the EU: €14.60 to €33.92, and the courier's own fee if it collects VAT or duty on delivery. The parcel is worth €7.87 to €9.60 (the goods, with any shipping Craftcloud's prices hold, and without VAT: Craftcloud's prices at Sprue's rate count first as holding VAT, then as not), up to €150, so the EU's €3 duty and €2 handling fee come on top, for 1 to 2 items (1 if lid and cap go on one line of the customs declaration, with one tariff classification and description, 2 if each has a line of its own): you have no say in how the seller declares the parcel.",
     "The low figure, €14.60, is the parts as Sprue prices them, as if its rate holds VAT and shipping as Craftcloud's price does and the checkout collects that VAT, plus €5.00: the duty and the fee for 1 item without VAT, as when you pay them at clearance. The high one, €33.92, adds the quote's shipping, a duty and a fee for each of 2 items, and 22% VAT on the parts, shipping, duties and fees, as when the courier collects the VAT on delivery. See the import charges under Shops.",
     "Sources: https://example.org/rate (read 2026-11-09) · ",
   ]) assert.ok(italy.includes(s), s);
@@ -577,7 +577,8 @@ test("in Italy: an order split in two is two parcels, and one over €150 is not
   const b = quote(bom, { lines: [] } as never, rates, {}, (l) => Math.max(0, batchNeed(l, bom.units) - got));
   const whole = quote(bom, { lines: [] } as never, rates, {});
   whole.phases = [{ ...a, name: "A", units: fa }, { ...b, name: "B", units: bom.units - fa }];
-  // 30 cm3 at $0.30 is $9 a piece: order A's 6 are $54 (€43.20), order B's 26 are $234 (€187.20).
+  // 30 cm3 at $0.30 is $9 a piece: order A's 6 are $54 (€43.20), order B's 26 are $234 (€187.20). At Craftcloud's rate a
+  // price counts toward €150 first as holding 22% VAT, then as not: order B's €153.44 to €187.20 is over it either way.
   assert.deepEqual([a, b].map((x) => x.lines.find((l) => l.lineId === "lid")!.orderUsd), [54, 234]);
   const files = renderHandoff({ ...rig(t, [lid], { units: 10, firstArticle: fa, quotes: whole }), fx: FX });
   const italy = sectionOf(text(files, "lid/ORDER.md"), "In Italy, in euros");
@@ -585,9 +586,9 @@ test("in Italy: an order split in two is two parcels, and one over €150 is not
   assert.ok(italy.includes("**The Craftcloud, order A cart: lid**"));
   assert.ok(italy.includes("**The Craftcloud, order B cart: lid**"));
   const orderB = italy.slice(italy.indexOf("order B cart"));
-  assert.ok(orderB.includes("From a partner outside the EU: the parcel is worth €187.20 (the goods, with any shipping Craftcloud's price holds), over €150, so the duty is the parts' own tariff rate, not €3, and the VAT and the courier's fee are paid on import, with the EU's €2 handling fee for 1 item: you have no say in how the seller declares the parcel. Sprue can't price the duty or the courier's fee, so it gives no figure from outside the EU."), orderB);
+  assert.ok(orderB.includes("From a partner outside the EU: the parcel is worth €153.44 to €187.20 (the goods, with any shipping Craftcloud's price holds, and without VAT: Craftcloud's price at Sprue's rate counts first as holding VAT, then as not), over €150 (within €20 of it: customs converts at its own rate, so it may fall on either side), so the duty is the parts' own tariff rate, not €3, and the VAT and the courier's fee are paid on import, with the EU's €2 handling fee for 1 item: you have no say in how the seller declares the parcel. Sprue can't price the duty or the courier's fee, so it gives no figure from outside the EU."), orderB);
   assert.match(orderB, /From a partner in the EU: €187\.20 to €\d+\.\d\d\./);
-  assert.ok(italy.slice(0, italy.indexOf("order B cart")).includes("The parcel is worth €43.20 (the goods, with any shipping Craftcloud's price holds), up to €150"));
+  assert.ok(italy.slice(0, italy.indexOf("order B cart")).includes("The parcel is worth €35.41 to €43.20 (the goods, with any shipping Craftcloud's price holds, and without VAT: Craftcloud's price at Sprue's rate counts first as holding VAT, then as not), up to €150"));
   // The sources are every cart's, not order B's: the line says so.
   assert.match(italy, /\nSources for every cart above: https:\/\/example\.org\/rate \(read 2026-11-09\) · /);
   const table = sectionOf(text(files, "README.md"), "In Italy, in euros");
@@ -1299,10 +1300,26 @@ test("in Italy: the parcel's worth names the prices it counts as they are, DDP o
   // A quote that does not say beside it: the range's reasons, then the price that counts as it is.
   const ns = quotedHandoff(t, [cnc("bracket")], [quoted("bracket", "JLCCNC", 100, "not stated", "USD"), ql("ship:JLCCNC", "JLCCNC", 10), screw]);
   assert.ok(ns.italy.includes("The parcel is worth €81.57 to €96.00 (the goods, without shipping: a price whose quote does not say whether it holds VAT counts first as holding it, then as not; Misumi's price counts as it is, as Sprue does not know whether it holds VAT), up to €150"), ns.italy);
-  // Craftcloud at Sprue's rate, whose price may hold VAT, carrying JLCCNC's quote with VAT included.
+  // A second JLCCNC quote without VAT ($40.00, €32.00) beside it: the words say it counts without VAT. Low 65.57 + 32 +
+  // 16; high 80 + 32 + 16.
+  const nx = quotedHandoff(t, [cnc("bracket"), cnc("plate")], [quoted("bracket", "JLCCNC", 100, "not stated", "USD", "J-1"), quoted("plate", "JLCCNC", 40, "excluded", "USD", "J-2"), ql("ship:JLCCNC", "JLCCNC", 10), screw]);
+  assert.ok(nx.italy.includes("The parcel is worth €113.57 to €128.00 (the goods, without shipping: a price whose quote does not say whether it holds VAT counts first as holding it, then as not; Misumi's price counts as it is, as Sprue does not know whether it holds VAT, and every other price without VAT), up to €150"), nx.italy);
+  // A Craftcloud quote that does not say where its partner ships from counts as not saying, whatever it records, so with
+  // the screw beside it no other price counts without VAT. Low 30 / 1.22 + 16; high 30 + 16.
+  const cq = quotedHandoff(t, [cnc("bracket")], [quoted("bracket", "Craftcloud", 30, "excluded", "EUR"), ql("ship:Craftcloud", "Craftcloud", 12.5), { ...screw, shipsWith: "Craftcloud" }]);
+  assert.ok(cq.italy.includes("The parcel is worth €40.59 to €46.00 (the goods, with any shipping Craftcloud's price holds: every price from Craftcloud counts first as holding VAT, then as not; Misumi's price counts as it is, as Sprue does not know whether it holds VAT), up to €150"), cq.italy);
+  // Craftcloud at Sprue's rate, whose price may hold VAT, carrying JLCCNC's quote with VAT included: its price counts as
+  // not saying (€48.00 / 1.22, then €48.00), as it does riding in another's parcel, and JLCCNC's without VAT.
   const lid = line({ id: "lid", process: "print", file: "fab/lid.stl", spec: { material: "PA12", volumeCm3: 1 } });
   const c = quotedHandoff(t, [lid, cnc("a")], [ql("lid", "Craftcloud", 60), ql("ship:Craftcloud", "Craftcloud", 10.25), { ...quoted("a", "JLCCNC", 50, "included", "USD"), shipsWith: "Craftcloud" }], "lid");
-  assert.ok(c.italy.includes("The parcel is worth €80.79 (the goods, with any shipping Craftcloud's price holds: Craftcloud's price at Sprue's rate counts as it is, as Sprue does not know whether it holds VAT, and every other price without VAT), up to €150"), c.italy);
+  assert.ok(c.italy.includes("The parcel is worth €72.13 to €80.79 (the goods, with any shipping Craftcloud's price holds, and without VAT: Craftcloud's price at Sprue's rate counts first as holding VAT, then as not), up to €150"), c.italy);
+  // With a screw bought from Misumi riding too: the screw's price counts as it is, and the words still say JLCCNC's counts
+  // without VAT (€40.00 / 1.22). Low 39.34 + 16 + 32.79; high 48 + 16 + 32.79.
+  const cs = quotedHandoff(t, [lid, cnc("a")], [ql("lid", "Craftcloud", 60), ql("ship:Craftcloud", "Craftcloud", 10.25), { ...ql("screw", "Misumi", 20), shipsWith: "Craftcloud" }, { ...quoted("a", "JLCCNC", 50, "included", "USD"), shipsWith: "Craftcloud" }], "lid");
+  assert.ok(cs.italy.includes("The parcel is worth €88.13 to €96.79 (the goods, with any shipping Craftcloud's price holds: Craftcloud's price at Sprue's rate counts first as holding VAT, then as not; Misumi's price counts as it is, as Sprue does not know whether it holds VAT, and every other price without VAT), up to €150"), cs.italy);
+  // The screw alone: no other price, so nothing more is said. Low 39.34 + 16; high 48 + 16.
+  const cm = quotedHandoff(t, [lid], [ql("lid", "Craftcloud", 60), ql("ship:Craftcloud", "Craftcloud", 10.25), { ...ql("screw", "Misumi", 20), shipsWith: "Craftcloud" }], "lid");
+  assert.ok(cm.italy.includes("The parcel is worth €55.34 to €64.00 (the goods, with any shipping Craftcloud's price holds: Craftcloud's price at Sprue's rate counts first as holding VAT, then as not; Misumi's price counts as it is, as Sprue does not know whether it holds VAT), up to €150"), cm.italy);
   // Craftcloud has no DDP: its high figure is the courier collecting the VAT on delivery.
   const hook = line({ id: "hook", process: "print", file: "fab/hook.stl", spec: { material: "PA12", volumeCm3: 1 } });
   const cc = quotedHandoff(t, [hook], [quoted("hook", "Craftcloud", 140, "excluded"), ql("ship:Craftcloud", "Craftcloud", 12.5)]);
