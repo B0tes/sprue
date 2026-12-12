@@ -713,8 +713,10 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   shipping is 0, counts with it), a
   price whose quote does not say first as holding it, then as not; where the two fall on either side, the parcel may
   be over €150 and gets no figure from outside the EU, and it says so. A shop not in `QUOTED` gets Sprue's figure
-  only. A parcel's VAT toward €150 is each price's own: a rider's from Craftcloud at its rate or from a quote that does
-  not say where its partner ships from, or one with VAT from a shop Sprue has no rule for, as not saying, and one with
+  only. A parcel's VAT toward €150 is each price's own: one at Craftcloud's rate, in its own cart or riding in another's
+  (its shop's price holds VAT where it applies), a rider's from a quote that does not say where its partner ships
+  from, or one with VAT from a shop Sprue has no rule for, as not saying, one at JLC3DP's rate, which leaves VAT out,
+  as it is, and one with
   VAT from a seller in another EU country for a part that ships from there (a Craftcloud rider's only where its quote
   says Germany, where Craftcloud sells from) at its own rate and at Italy's. A cart of several lines with a quote among them
   counts as one parcel, and where it may come from outside the EU its words say the shop may ship them apart. For a cart at a print service's rate, the

@@ -293,11 +293,13 @@ export type Landed = {
    * records (a price that holds its shipping, as Craftcloud's does or a quote's whose shipping is 0, counts with it), at the higher of
    * its two readings (`worth`). A price whose quote says it holds VAT counts without it (from a seller in another EU
    * country, without the lower of its own rate and Italy's); one whose quote does not say counts as it is, as does a
-   * line at a print service's rate in its own cart. A line of a Craftcloud cart its quotes do not land on one side
-   * (sided), a rider from Craftcloud at its rate or from a quote that does not say where its partner ships from
-   * (riderRule), and a rider with VAT from a shop Sprue has no rule for count as not saying, whatever their word. */
+   * line at a print service's rate. A line of a Craftcloud cart its quotes do not land on one side (sided), a line at
+   * Craftcloud's rate, in its own cart or riding in another's, a rider from a quote that does not say where its partner
+   * ships from (riderRule), and a rider with VAT from a shop Sprue has no rule for count as not saying, whatever their
+   * word. */
   value: number;
-  /** The parcel's worth at the lower reading: a price that does not say whether it holds VAT as holding Italy's 22%,
+  /** The parcel's worth at the lower reading: a price that does not say whether it holds VAT (or counts as not saying,
+   * as one at Craftcloud's rate does) as holding Italy's 22%,
    * and one with VAT from a seller in another EU country as holding the higher of its own rate and Italy's; only
    * where it differs from `value`. */
   valueLow?: number;
@@ -353,7 +355,10 @@ export function landed(c: Cart, fx: Fx): Landed {
   const helds = quoted ? ownLines.map(heldOf) : [], counted = landing?.from === "either" ? helds.map((): VatHeld => "not stated") : helds;
   // A price with VAT from a seller in another EU country may hold its own rate, in the cart's own lines as in a rider.
   const home = ownRate(landing)?.vat ?? VAT_IT;
-  const reads = [...eurs.map((e, i) => worth(e, quoted ? counted[i] : undefined, home)), ...riderEurs.map((e, i) => worth(e, ...riderRead(c.riders[i])))];
+  // A cart at a print service's rate: a price at a rate whose shop's price holds VAT where it applies (Craftcloud's)
+  // counts toward €150 as not saying, as it does riding in another's parcel; one at a rate that leaves VAT out, as it is.
+  const rateHeld: VatHeld | undefined = ITALY[c.shop]?.allIn ? "not stated" : undefined;
+  const reads = [...eurs.map((e, i) => worth(e, quoted ? counted[i] : rateHeld, home)), ...riderEurs.map((e, i) => worth(e, ...riderRead(c.riders[i])))];
   const value = sum(reads.map((r) => r[1])), valueLow = sum(reads.map((r) => r[0]));
   const lines = new Set([...c.ids, ...c.riders.map((x) => x.id)]).size, low = c.riders.length ? 2 : 1;
   const shipHeld = landing && landing.from !== "either" && ship !== undefined ? c.shipVat : undefined;
