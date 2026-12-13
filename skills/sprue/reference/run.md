@@ -311,7 +311,8 @@ once Inspect is accepted. Otherwise, once Inspect is accepted, the run is where 
    gives (formats.md): the day they read it as `capturedAt`, the last day the quote holds as `expires` ("not stated"
    when its page does not say), and the shipping its checkout showed under `shipping`, in dollars as the snippet
    converts the totals, with the shop in `shippingRead` and the address and day in `shippingBasis`, and where the
-   checkout said whether that shipping holds VAT, the shop under `shippingVat` as "included" or "excluded"; where a
+   checkout said whether that shipping holds VAT, the shop under `shippingVat` as "included" or "excluded", and where
+   it showed euros, the shop under `shippingUsdPerEur` with the rate the snippet converts at; where a
    Craftcloud quote says every total it gives is from a partner in one country, that country as
    `shopQuote.shipsFrom`, and where its totals are from partners in different countries, each count's country under
    that count (`"shipsFrom": {"4": "Germany", "37": "China"}`); with orders A

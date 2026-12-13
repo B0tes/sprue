@@ -321,6 +321,20 @@ test("a part priced from a shop's quote: no print rate's rule but its shop's, no
   assert.equal(z.ship, 16);
   assert.equal(z.shipRate, undefined);
   nearAll(z.eu, [140 * 1.22 + 16, (140 + 16) * 1.22], "two rates");
+  // Where catalog.json records the rate the shipping was converted at (shippingUsdPerEur, on its line as usdPerEur), its
+  // euros go back at that rate, whatever the quotes' rates: €17.91 at quotes of two rates, and at quotes of one other.
+  const at = (lines: QuoteLine[], rate: number) => landed(cartsOf(quotes([...lines, { ...q(`ship:${lines[0].supplier}`, lines[0].supplier, 20), usdPerEur: rate }]),
+    new Set(lines.map((l) => l.lineId)))[0], FX);
+  const zr = at([eurQuote, other], 1.1165);
+  assert.deepEqual([zr.cart.shipUsdPerEur, zr.ship, zr.shipRate], [1.1165, 17.91, 1.1165]);
+  nearAll(zr.eu, [140 * 1.22 + 17.91, (140 + 17.91) * 1.22], "two rates, the shipping's recorded");
+  const yr = at([eurQuote], 1.25);
+  assert.deepEqual([yr.ship, yr.shipRate], [16, 1.25]);
+  // A quote in dollars, with euro shipping: at its recorded rate too.
+  assert.deepEqual([at([usdQuote], 1.1).ship, at([usdQuote], 1.1).shipRate], [18.18, 1.1]);
+  // A cart at Sprue's rate takes its shipping at fx.json's, as before: only a cart priced from a shop's quote reads it.
+  const rated = landed(cartsOf(quotes([q("jig", "JLC3DP", 14), { ...q("ship:JLC3DP", "JLC3DP", 20), usdPerEur: 1.1 }]), new Set(["jig"]))[0], FX);
+  assert.deepEqual([rated.quoted, rated.ship, rated.shipRate], [false, 16, undefined]);
   // A cart with a rate-priced print beside a quoted one: the print's US tax still comes off, the quote's never does.
   const both = cartsOf(quotes([usdQuote, q("jig", "JLC3DP", 1.4)]), new Set(["hook", "jig"]))[0];
   near(landed(both, FX).parts, 100 + 0.8, "parts");

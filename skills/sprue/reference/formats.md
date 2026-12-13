@@ -35,7 +35,7 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   from "Home printer": `volumeCm3 x gPerCm3` grams at `usdPerKg` from catalog.json `filament`, with no shipping.
   Without a `filament` entry for its material the line has no price.
 - `catalog.json`: `{ shipping: { "<supplier>": usd }, shippingFirstArticle?: { "<supplier>": usd },
-  shippingRead?: ["<supplier>"], shippingBasis?: { "<supplier>": text }, shippingVat?: { "<supplier>": "excluded" | "included" | "not stated" }, shipsWith?: { "<supplier>": "<fab>" }, filament?: { "<material>": { usdPerKg,
+  shippingRead?: ["<supplier>"], shippingBasis?: { "<supplier>": text }, shippingVat?: { "<supplier>": "excluded" | "included" | "not stated" }, shippingUsdPerEur?: { "<supplier>": number }, shipsWith?: { "<supplier>": "<fab>" }, filament?: { "<material>": { usdPerKg,
   gPerCm3, url, capturedAt, densityUrl?, leadDays? } }, offers: { "<bom line id>": [{ supplier, sku, mpn?, url,
   packSize?, priceBreaks: [{ qty, unitUsd }], stock: number | "in stock" | "unknown", leadDays, source: "snapshot",
   capturedAt: "YYYY-MM-DD", note? }] } }`. A key starting with `_` (such as `_note`) is a comment the commands skip.
@@ -58,7 +58,7 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
     to the STL's bytes wherever `fab/` is there: the STL, not the STEP a CNC or sheet-metal part is uploaded as, since
     the STEP holds the time of export and changes on every export. A quote's shop with no `shipping` figure stops the
     quote as any other does; a shop whose total holds shipping takes 0. The hand-off's euro figure for a quote in euros is
-    the shop's own total, and a cart whose quotes are in euros at one rate has its shipping in euros at that rate, beside a line at Sprue's rate too; the cart lands
+    the shop's own total, and a cart's shipping is in euros at the rate `shippingUsdPerEur` records for its shop or, where it records none, at its quotes' rate where they are all in euros at one rate, beside a line at Sprue's rate too (at the ECB's otherwise); the cart lands
     by its shop's rule (`QUOTED` in `landed.ts`) and each quote's `vat` (Craftcloud's as not saying, unless its quotes say where its partner ships from), as "In Italy, in euros" below says.
     `shipsFrom` is the country a Craftcloud quote says its partner ships the part from, in English ("Germany", "China"),
     for every total it records, or, where its totals are from partners in different countries, one for each count it
@@ -96,8 +96,12 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
     Advantage retail, 1 lb, Zone 8, from USPS Notice 123, read 2026-10-13"). `shippingVat` says, for a shop in
     `shippingRead` with a shop's quote, whether the figure its checkout showed holds VAT ("included" or "excluded";
     "not stated", or no entry, where it did not say): the quote's `ship:<shop>` line carries it as `vat`, and the
-    hand-off's figures into Italy take the shipping so (see "In Italy, in euros"). Said of a shop not in
-    `shippingRead`, whose figure is an estimate, or with no offer holding a `shopQuote`, nothing reads it, and
+    hand-off's figures into Italy take the shipping so (see "In Italy, in euros"). `shippingUsdPerEur` gives, for such
+    a shop whose checkout showed euros, the dollars to the euro you converted them at (`{ "Weerg": 1.1165 }`, between
+    0.5 and 2): the quote's `ship:<shop>` line carries it as `usdPerEur`, and the hand-off takes the euros back at it,
+    for orders A and B alike, where without it it takes the rate recorded with the shop's quotes where they are all
+    in euros at one rate, else the ECB's. Said of a shop not in
+    `shippingRead`, whose figure is an estimate, or with no offer holding a `shopQuote`, nothing reads either, and
     `sprue validate` notes it. `shippingFirstArticle` is a shop's
     charge on the small order A, when it differs. `shipsWith` names a shop whose parts travel in a fab's parcel
     (`{ "JLCMC": "JLCPCB" }`: JLCMC's parts ship with a JLCPCB board order). When that fab makes a line in the
@@ -693,7 +697,7 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   quote records it (`shopQuote.vat`, a total with VAT taken as read for an address in Italy, which the words say; a
   line at a print rate beside it as that rate's rule has it; Craftcloud's every price as not saying, since the
   partner that makes the part may be on either side of the border) and the shipping
-  `catalog.json` records for the shop, counted as the shipping to Italy: with VAT or without as `shippingVat` says,
+  `catalog.json` records for the shop (in euros at the rate `shippingUsdPerEur` records, where it records one), counted as the shipping to Italy: with VAT or without as `shippingVat` says,
   taken as a price whose quote says the same (Craftcloud's as not saying), and where it does not say, as it is (low)
   and with 22% VAT (high). A Craftcloud cart whose every line is priced from a quote naming the country its partner
   ships from (`shopQuote.shipsFrom`), all in the EU or one outside it, lands from that side instead, each quote's VAT
