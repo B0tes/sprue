@@ -598,6 +598,20 @@ test("the round trip: ORDER.md's own snippet, filled in from a shop's quote, pri
   const estimate = p.run("quote", "lid");
   assert.equal(estimate.status, 0, estimate.stdout + estimate.stderr);
   assert.equal(p.read("quotes.json").lines.find((l: { lineId: string }) => l.lineId === "ship:Weerg").vat, undefined);
+  // Its checkout showed euros, converted at 1.12 (shippingUsdPerEur): the quote's shipping line carries the rate, and the
+  // hand-off takes the euros back at it, not at the quote's. Said of a shop whose figure is an estimate, validate notes it.
+  const shipLine = (shop: string) => p.read("quotes.json").lines.find((l: { lineId: string }) => l.lineId === `ship:${shop}`);
+  p.put("catalog.json", { shipping: { Weerg: 20, Craftcloud: 5 }, shippingRead: ["Weerg", "Craftcloud"], shippingUsdPerEur: { Weerg: 1.12 },
+    shippingBasis: { Weerg: "€17.86 at the checkout to Milan, read 2026-11-16" }, offers: { bracket: [offer] } });
+  assert.equal(p.run("quote", "lid").status, 0);
+  assert.deepEqual([shipLine("Weerg").usdPerEur, shipLine("Craftcloud").usdPerEur], [1.12, undefined]);
+  assert.equal(p.handoff().status, 0);
+  assert.match(readFileSync(join(p.order, "bracket", "ORDER.md"), "utf8"),
+    /The shipping catalog\.json records for Weerg is €17\.86 \(\$20\.00, at the rate catalog\.json's shippingUsdPerEur records for it, 1\.12 USD a euro\)\./);
+  p.put("catalog.json", { shipping: { Weerg: 20, Craftcloud: 5 }, shippingRead: ["Craftcloud"], shippingUsdPerEur: { Weerg: 1.12 }, offers: { bracket: [offer] } });
+  assert.match(p.run("validate", "lid").stdout, /· catalog\.json: shippingUsdPerEur\.Weerg gives the rate Weerg's shipping was converted at, but Weerg is not in shippingRead/);
+  assert.equal(p.run("quote", "lid").status, 0);
+  assert.equal(shipLine("Weerg").usdPerEur, undefined);
   p.put("catalog.json", { shipping: { Weerg: 20, Craftcloud: 5 }, shippingRead: ["Weerg", "Craftcloud"],
     shippingBasis: { Weerg: "€17.91 at the checkout to Milan, read 2026-11-16", Craftcloud: "its shipping page" }, offers: { bracket: [offer] } });
   assert.equal(p.run("quote", "lid").status, 0);

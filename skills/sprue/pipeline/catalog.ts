@@ -5,7 +5,7 @@
 
 import { quotedPart } from "./adapters/fab.ts";
 import { isDay } from "./io.ts";
-import { euCountry, namesCountry, QUOTED } from "./landed.ts";
+import { euCountry, namesCountry, QUOTED, USD_PER_EUR } from "./landed.ts";
 
 /** The shops whose partner may ship from either side of the EU's border (landed.ts QUOTED). */
 const eitherShops = () => Object.keys(QUOTED).filter((s) => QUOTED[s].from === "either").join(", ");
@@ -18,7 +18,7 @@ const VAT = ["excluded", "included", "not stated"];
 const SOURCES = ["api", "snapshot", "formula", "estimate"];
 const FILAMENT = ["usdPerKg", "gPerCm3", "url", "capturedAt", "densityUrl", "leadDays"];
 const TOP: Record<string, string[]> = {
-  "catalog.json": ["shipping", "shippingFirstArticle", "shippingRead", "shippingBasis", "shippingVat", "shipsWith", "filament", "offers"],
+  "catalog.json": ["shipping", "shippingFirstArticle", "shippingRead", "shippingBasis", "shippingVat", "shippingUsdPerEur", "shipsWith", "filament", "offers"],
   "offers.digikey.json": ["fetchedAt", "offers"],
 };
 
@@ -72,7 +72,7 @@ function shopQuoteProblems(at: string, o: Obj): string[] {
   if (typeof q.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(q.sha256))
     out.push(`${at}: shopQuote.sha256 must be the 64 hex digits its ORDER.md gives for the part's STL, not ${say(q.sha256)}`);
   if (!isObj(q.spec)) out.push(`${at}: shopQuote.spec must be bom.json's spec for the line as the shop priced it (an object, as its ORDER.md gives it), not ${say(q.spec)}`);
-  const eur = q.currency === "EUR", rateOk = num(q.usdPerEur) && (q.usdPerEur as number) >= 0.5 && (q.usdPerEur as number) <= 2;
+  const eur = q.currency === "EUR", rateOk = num(q.usdPerEur) && (q.usdPerEur as number) >= USD_PER_EUR[0] && (q.usdPerEur as number) <= USD_PER_EUR[1];
   if (!eur && q.currency !== "USD") out.push(`${at}: shopQuote.currency must be "EUR" or "USD", the currency of the shop's totals, not ${say(q.currency)}`);
   if (eur && !rateOk)
     out.push(`${at}: a quote in euros needs shopQuote.usdPerEur, the dollars to the euro its unitUsd are worked out at (its ORDER.md gives pipeline/fx.json's), between 0.5 and 2, not ${say(q.usdPerEur)}`);
@@ -137,7 +137,7 @@ function builtInNames(raw: Obj): string[] {
   const named = (name: unknown, where: string) => {
     if (typeof name === "string" && name in Object.prototype) at.set(name, [...(at.get(name) ?? []), where]);
   };
-  for (const key of ["shipping", "shippingFirstArticle", "shippingBasis", "shippingVat", "shipsWith"])
+  for (const key of ["shipping", "shippingFirstArticle", "shippingBasis", "shippingVat", "shippingUsdPerEur", "shipsWith"])
     if (isObj(raw[key])) for (const k of Object.keys(raw[key] as Obj)) if (!k.startsWith("_")) named(k, `${key}.${k}`);
   if (isObj(raw.shipsWith)) for (const [k, fab] of Object.entries(raw.shipsWith)) if (!k.startsWith("_")) named(fab, `shipsWith.${k}'s fab`);
   if (Array.isArray(raw.shippingRead)) raw.shippingRead.forEach((s, i) => named(s, `shippingRead[${i}]`));
@@ -169,17 +169,31 @@ export function catalogProblems(raw: unknown, file = "catalog.json", bom?: Bom):
   // Whether the shipping read at a shop's checkout holds VAT: the hand-off's figures into Italy take it so, where it
   // lands a cart priced from that shop's quote. Said of a shop not in shippingRead, or with no offer that holds a
   // shop's quote (as when a quote for a changed part is taken out), nothing reads it: a note, as it changes no price.
+  const read = Array.isArray(raw.shippingRead) ? raw.shippingRead : [];
+  const quoting = new Set(isObj(raw.offers) ? Object.entries(raw.offers).filter(([line, o]) => !line.startsWith("_") && Array.isArray(o))
+    .flatMap(([, o]) => (o as unknown[]).filter((x) => isObj(x) && x.shopQuote !== undefined).map((x) => (x as Obj).supplier)) : []);
   if (raw.shippingVat !== undefined) {
     const said = isObj(raw.shippingVat) ? Object.entries(raw.shippingVat).filter(([k]) => !k.startsWith("_")) : undefined;
     if (!said || said.some(([, v]) => !VAT.includes(v as string)))
       problems.push(`shippingVat must map each shop to "excluded", "included" or "not stated" (whether the shipping its checkout showed holds VAT), not ${say(raw.shippingVat)}`);
     else {
-      const read = Array.isArray(raw.shippingRead) ? raw.shippingRead : [];
-      const quoting = new Set(isObj(raw.offers) ? Object.entries(raw.offers).filter(([line, o]) => !line.startsWith("_") && Array.isArray(o))
-        .flatMap(([, o]) => (o as unknown[]).filter((x) => isObj(x) && x.shopQuote !== undefined).map((x) => (x as Obj).supplier)) : []);
       for (const [shop] of said) {
         if (!read.includes(shop)) notes.push(`${file}: shippingVat.${shop} says whether ${shop}'s shipping holds VAT, but ${shop} is not in shippingRead, so its figure is an estimate and nothing reads it: say it only of a figure read at the shop's checkout`);
         else if (!quoting.has(shop)) notes.push(`${file}: shippingVat.${shop} says whether ${shop}'s shipping holds VAT, but no offer from ${shop} holds a shopQuote, so nothing reads it: only a cart priced from a shop's quote takes its shipping with or without VAT`);
+      }
+    }
+  }
+  // The dollars to the euro a shop's shipping, read at its checkout in euros, was converted to its `shipping` figure at:
+  // the hand-off takes the euros back at that rate, where it lands a cart priced from that shop's quote, whatever rate
+  // the quotes were recorded at. Notes as for shippingVat, where nothing reads it.
+  if (raw.shippingUsdPerEur !== undefined) {
+    const said = isObj(raw.shippingUsdPerEur) ? Object.entries(raw.shippingUsdPerEur).filter(([k]) => !k.startsWith("_")) : undefined;
+    if (!said || said.some(([, v]) => !(num(v) && (v as number) >= USD_PER_EUR[0] && (v as number) <= USD_PER_EUR[1])))
+      problems.push(`shippingUsdPerEur must map each shop to the dollars to the euro you converted the euros its checkout showed at, between ${USD_PER_EUR[0]} and ${USD_PER_EUR[1]}, not ${say(raw.shippingUsdPerEur)}`);
+    else {
+      for (const [shop] of said) {
+        if (!read.includes(shop)) notes.push(`${file}: shippingUsdPerEur.${shop} gives the rate ${shop}'s shipping was converted at, but ${shop} is not in shippingRead, so its figure is an estimate and nothing reads it: give it only for a figure read at the shop's checkout in euros`);
+        else if (!quoting.has(shop)) notes.push(`${file}: shippingUsdPerEur.${shop} gives the rate ${shop}'s shipping was converted at, but no offer from ${shop} holds a shopQuote, so nothing reads it: only a cart priced from a shop's quote takes its shipping back into euros at it`);
       }
     }
   }

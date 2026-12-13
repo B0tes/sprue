@@ -35,7 +35,7 @@ test("a misspelt price break is named, field and offer, instead of pricing at Na
 
 test("fields nothing reads, at the top, in an offer or a filament, are problems; _comments and an offer's note are not", () => {
   assert.deepEqual(problems({ shiping: {}, offers: {} }),
-    ['its top level has a field nothing reads ("shiping"; the fields are shipping, shippingFirstArticle, shippingRead, shippingBasis, shippingVat, shipsWith, filament, offers)']);
+    ['its top level has a field nothing reads ("shiping"; the fields are shipping, shippingFirstArticle, shippingRead, shippingBasis, shippingVat, shippingUsdPerEur, shipsWith, filament, offers)']);
   assert.deepEqual(problems({ offers: { cap: [offer({ price: 3 })] } }),
     ['offers.cap[0] (Adafruit 4997) has a field nothing reads ("price"; the fields are supplier, sku, mpn, url, packSize, priceBreaks, stock, leadDays, source, capturedAt, note, shopQuote)']);
   assert.deepEqual(problems({ filament: { PETG: { usdPerKg: 20, gPerCm3: 1.27, url: "u", capturedAt: "d", density: 1 } }, offers: {} }),
@@ -196,6 +196,34 @@ test("shippingVat says, for a shop whose shipping was read at its checkout and t
   assert.deepEqual(catalogProblems(raw({ Weerg: "included" }, { offers: { cap: [offer()] } })).notes.length, 1);
   // A shop so named as a property every object has is refused as in every other map of shops.
   assert.match(problems(raw({ toString: "included" }))[0], /^"toString" \(shippingVat\.toString\) is a name every object/);
+});
+
+test("shippingUsdPerEur gives, for a shop whose shipping was read at its checkout in euros and that quoted a part, the rate it was converted at", () => {
+  const quote = (supplier: string) => ({ supplier, sku: "Q-1", url: "https://example.com/q", stock: "unknown", leadDays: 9, source: "snapshot",
+    capturedAt: "2026-11-16", priceBreaks: [{ qty: 1, unitUsd: 90, shopTotal: 90 }],
+    shopQuote: { part: "fab/bracket.stl", sha256: "0".repeat(64), spec: {}, currency: "USD", vat: "excluded", expires: "not stated" } });
+  const raw = (shippingUsdPerEur: unknown, more: Record<string, unknown> = {}) =>
+    ({ shipping: { Weerg: 12, Laserboost: 30, JLCCNC: 20 }, shippingRead: ["Weerg", "JLCCNC"], shippingUsdPerEur,
+      offers: { bracket: [quote("Weerg"), quote("JLCCNC")], cap: [offer()] }, ...more });
+  // A rate for each shop, either end of the range, and a comment, are read.
+  assert.deepEqual(problems(raw({ Weerg: 1.1165, JLCCNC: 0.5, _note: "fx.json's of 2026-12-12" })), []);
+  assert.deepEqual(problems(raw({ Weerg: 2 })), []);
+  // Anything else is named, whole: a rate past the range, one as text, none, or no map.
+  for (const bad of [{ Weerg: 2.01 }, { Weerg: 0.49 }, { Weerg: "1.17" }, { Weerg: null }, { Weerg: -1 }, [1.17], 1.17])
+    assert.deepEqual(problems(raw(bad)), [
+      `shippingUsdPerEur must map each shop to the dollars to the euro you converted the euros its checkout showed at, between 0.5 and 2, not ${JSON.stringify(bad)}`,
+    ], JSON.stringify(bad));
+  // A shop whose shipping is an estimate, or that quoted nothing, has no checkout figure a cart of its quote takes back
+  // into euros: a note, and prices go on.
+  assert.deepEqual(catalogProblems(raw({ Laserboost: 1.17 })), { problems: [], notes: [
+    "catalog.json: shippingUsdPerEur.Laserboost gives the rate Laserboost's shipping was converted at, but Laserboost is not in shippingRead, so its figure is an estimate and nothing reads it: give it only for a figure read at the shop's checkout in euros",
+  ] });
+  assert.deepEqual(catalogProblems(raw({ Adafruit: 1.17 }, { shippingRead: ["Adafruit"] })), { problems: [], notes: [
+    "catalog.json: shippingUsdPerEur.Adafruit gives the rate Adafruit's shipping was converted at, but no offer from Adafruit holds a shopQuote, so nothing reads it: only a cart priced from a shop's quote takes its shipping back into euros at it",
+  ] });
+  // Beside shippingVat, each is noted on its own.
+  assert.deepEqual(catalogProblems(raw({ Laserboost: 1.17 }, { shippingVat: { Laserboost: "included" } })).notes.length, 2);
+  assert.match(problems(raw({ toString: 1.17 }))[0], /^"toString" \(shippingUsdPerEur\.toString\) is a name every object/);
 });
 
 test("offers for a line bom.json lacks, or makes, are notes: they change no price", () => {

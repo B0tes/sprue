@@ -162,6 +162,7 @@ test("a CNC part: not priced and no dollar figure, the metal warning, the featur
   assert.match(md, /`capturedAt` is the day you read the quote and `expires` the last day its page says it holds, both YYYY-MM-DD\. Past that day Sprue still prices the part from it, and says the quote ran out\./);
   assert.match(md, /Add the shop to `shippingRead` when you read the figure at its checkout: without it, the quote and the page call the figure an estimate\./);
   assert.match(md, /Where the checkout says whether its shipping holds VAT, add the shop to `shippingVat` too, as `"included"` or `"excluded"`: without it, the figures into Italy count it as it is and with 22% VAT on it\./);
+  assert.ok(md.includes(`Where its checkout showed euros, add the shop to \`shippingUsdPerEur\` with the rate you converted them at (${loadFx().usdPerEur}), so the figures into Italy take back the euros it showed: without it, they take its dollars back at the rate recorded with its quotes where those are all in euros at one rate, else at the ECB's.`), "the shipping's rate");
   for (const n of [4, 37, 41]) assert.ok(md.includes(`{"qty": ${n}, "shopTotal": <its total for ${n}>, "unitUsd": <that total x ${loadFx().usdPerEur} / ${n}>}`), String(n));
   assert.match(md, /Ask the shop for 4 \(order A\), 37 \(order B\) and 41 \(all in one order/);
   assert.ok(md.includes('"supplier": "<Weerg, JLCCNC or Xometry Europe, spelt so>"'));
@@ -765,6 +766,33 @@ function quotedHandoff(t: { after: (f: () => void) => void }, parts: BomLine[], 
   wellFormed(files);
   return { md: text(files, `${id}/ORDER.md`), italy: sectionOf(text(files, `${id}/ORDER.md`), "In Italy, in euros"), readme: sectionOf(text(files, "README.md"), "In Italy, in euros") };
 }
+
+test("in Italy: a cart's shipping goes back into euros at the rate catalog.json records for it, or says why it is at the ECB's", (t) => {
+  // A second Weerg quote recorded on another day, at 1.10 USD a euro: its €40.00 is $44.00.
+  const q2 = quoted("plate", "Weerg", 40, "excluded", "EUR", "Q-2"), later = { ...q2, orderUsd: 44, shopQuote: { ...q2.shopQuote!, usdPerEur: 1.1 } };
+  const both = [quoted("bracket", "Weerg", 90, "excluded"), later];
+  // At two rates, with none recorded for the shipping: $25.00 at the ECB's 1.25, €20.00, and the words say why.
+  const two = quotedHandoff(t, [cnc("bracket"), cnc("plate")], [...both, ql("ship:Weerg", "Weerg", 25)]);
+  assert.ok(two.italy.includes("The shipping catalog.json records for Weerg is €20.00 ($25.00, at the ECB's rate above, as its quotes in euros are at different rates and its shipping takes no rate from catalog.json's shippingUsdPerEur, which counts only for a shop in shippingRead). Where it comes from: test."), two.italy);
+  // Recorded at 1.10 (shippingUsdPerEur, on its line): $25.00 is €22.73, in the figures too. 130 x 1.22 + 22.73, and
+  // (130 + 22.73) x 1.22.
+  const rec = quotedHandoff(t, [cnc("bracket"), cnc("plate")], [...both, { ...ql("ship:Weerg", "Weerg", 25), usdPerEur: 1.1 }]);
+  assert.ok(rec.italy.includes("The shipping catalog.json records for Weerg is €22.73 ($25.00, at the rate catalog.json's shippingUsdPerEur records for it, 1.1 USD a euro). Where it comes from: test."), rec.italy);
+  assert.ok(rec.italy.includes("From Weerg, in the EU: €181.33 to €186.33."), rec.italy);
+  // At one rate, with another recorded for the shipping: the recorded one.
+  const one = quotedHandoff(t, [cnc("bracket")], [quoted("bracket", "Weerg", 90, "excluded"), { ...ql("ship:Weerg", "Weerg", 25), usdPerEur: 1.1 }]);
+  assert.ok(one.italy.includes("The shipping catalog.json records for Weerg is €22.73 ($25.00, at the rate catalog.json's shippingUsdPerEur records for it, 1.1 USD a euro)."), one.italy);
+  // Quotes in dollars, none recorded: nothing said of a rate, as before.
+  const usd = quotedHandoff(t, [cnc("bracket")], [quoted("bracket", "JLCCNC", 100, "excluded", "USD"), ql("ship:JLCCNC", "JLCCNC", 10)]);
+  assert.ok(usd.italy.includes("The shipping catalog.json records for JLCCNC is €8.00 ($10.00). Where it comes from: test."), usd.italy);
+  // A quote in euros at 1.10 beside one in dollars: at fx.json's rate, as before, not the euro quote's, and the words say
+  // why; with a rate recorded, at that one.
+  const eur110 = { ...quoted("bracket", "Weerg", 90, "excluded"), orderUsd: 99 }, mix = [{ ...eur110, shopQuote: { ...eur110.shopQuote!, usdPerEur: 1.1 } }, quoted("plate", "Weerg", 50, "excluded", "USD", "Q-2")];
+  const mixed = quotedHandoff(t, [cnc("bracket"), cnc("plate")], [...mix, ql("ship:Weerg", "Weerg", 25)]);
+  assert.ok(mixed.italy.includes("The shipping catalog.json records for Weerg is €20.00 ($25.00, at the ECB's rate above, as its quotes are in euros and in dollars and its shipping takes no rate from catalog.json's shippingUsdPerEur, which counts only for a shop in shippingRead). Where it comes from: test."), mixed.italy);
+  const mixedRec = quotedHandoff(t, [cnc("bracket"), cnc("plate")], [...mix, { ...ql("ship:Weerg", "Weerg", 25), usdPerEur: 1.1 }]);
+  assert.ok(mixedRec.italy.includes("The shipping catalog.json records for Weerg is €22.73 ($25.00, at the rate catalog.json's shippingUsdPerEur records for it, 1.1 USD a euro)."), mixedRec.italy);
+});
 
 test("in Italy: a shop's quote from inside the EU lands with the seller's VAT and no customs, and its shipping counted to Italy", (t) => {
   // Weerg's €90.00 for the bracket, VAT excluded, and €20.00 of shipping recorded at the quote's rate.

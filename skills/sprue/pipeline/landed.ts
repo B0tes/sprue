@@ -200,7 +200,7 @@ export const QUOTED: Record<string, QuotedRule> = {
  * own shop rides in a fab's parcel names the fab whose parcel it is, `ridesWith` (past a fab that rides in another's
  * itself): its parts are in that parcel, not one of their own. */
 export type Cart = { shop: string; order?: string; ids: string[]; partsUsd: number; lines?: CartLine[];
-  shipUsd?: number; shipBasis?: string; shipVat?: ShipVat; riders: Rider[]; ridesWith?: string };
+  shipUsd?: number; shipBasis?: string; shipVat?: ShipVat; shipUsdPerEur?: number; riders: Rider[]; ridesWith?: string };
 /** Whether a shop's shipping figure holds VAT, as its shipping line says (catalog.json shippingVat). */
 export type ShipVat = "included" | "excluded";
 /** A line riding in a cart's parcel; a made part's, less a tax its rate holds that Italy does not pay (`usTax`). */
@@ -237,7 +237,8 @@ export function cartsOf(q: Quotes | undefined, ids: Set<string>, made: Set<strin
           ...(ids.has(x.lineId) ? { ...quotedOf(x), ...(!x.shopQuote && ITALY[x.supplier]?.usTax ? { usTax: ITALY[x.supplier].usTax } : {}) } : {}) }));
       out.push({ shop, order: g.order, ids: [...new Set(mine.map((x) => x.lineId))], partsUsd: mine.reduce((s, x) => s + x.orderUsd, 0),
         lines: mine.map((x) => ({ id: x.lineId, usd: x.orderUsd, ...quotedOf(x) })), shipUsd: ship?.orderUsd, shipBasis: ship?.basis,
-        ...(ship?.vat === "included" || ship?.vat === "excluded" ? { shipVat: ship.vat } : {}), riders,
+        ...(ship?.vat === "included" || ship?.vat === "excluded" ? { shipVat: ship.vat } : {}),
+        ...(typeof ship?.usdPerEur === "number" ? { shipUsdPerEur: ship.usdPerEur } : {}), riders,
         ...(parcelOf(shop) !== shop ? { ridesWith: parcelOf(shop) } : {}) });
     }
   }
@@ -283,9 +284,10 @@ export type Landed = {
    * shippingVat records it (`cart.shipVat`), but from a shop on either side of the border, whose words on VAT count as
    * not saying; undefined where they take it both ways. */
   shipHeld?: ShipVat;
-  /** The rate the shipping is in euros at when it is not fx.json's: that of the shop's quotes in euros, every quoted
-   * line of the cart one, all at one rate (beside any line at Sprue's rate), whose shipping catalog.json holds in
-   * dollars at that rate (ORDER.md, step 4). */
+  /** The rate the shipping is in euros at when it is not fx.json's: for a cart with a line priced from a shop's quote,
+   * the one catalog.json's shippingUsdPerEur records for the shop (`cart.shipUsdPerEur`), else that of the shop's quotes
+   * in euros, every quoted line of the cart one, all at one rate (beside any line at Sprue's rate), whose shipping
+   * catalog.json holds in dollars at that rate (ORDER.md, step 4). */
   shipRate?: number;
   /** The lines riding in the parcel, in euros. */
   riders: number;
@@ -340,10 +342,12 @@ export function landed(c: Cart, fx: Fx): Landed {
   const quoted = !!c.lines?.some((x) => x.quoted), rule = quoted ? undefined : ITALY[c.shop], sum = (xs: number[]) => cents(xs.reduce((t, x) => t + x, 0));
   const ownLines = c.lines ?? [{ id: "", usd: c.partsUsd }];
   const eurs = ownLines.map((x) => lineEur(x, fx, ITALY[c.shop]?.usTax)), parts = sum(eurs);
-  // The shipping of a cart whose quotes are in euros at one rate was recorded at that rate, beside a line at Sprue's rate
-  // too; one with a quote in dollars, or none, at fx.json's.
+  // The shipping of a cart priced from a shop's quote is in euros at the rate catalog.json records its checkout's euros
+  // were converted at (shippingUsdPerEur); where it records none, that of a cart whose quotes are in euros at one rate
+  // was recorded at that rate, beside a line at Sprue's rate too; one with a quote in dollars, quotes at two rates, or
+  // none, at fx.json's.
   const rates = new Set((c.lines ?? []).filter((x) => x.quoted).map((x) => x.usdPerEur));
-  const shipRate = rates.size === 1 ? [...rates][0] : undefined;
+  const shipRate = quoted && c.shipUsdPerEur ? c.shipUsdPerEur : rates.size === 1 ? [...rates][0] : undefined;
   const ship = c.shipUsd === undefined ? undefined : shipRate ? cents(c.shipUsd / shipRate) : toEur(c.shipUsd, fx);
   const riderEurs = c.riders.map((x) => lineEur(x, fx, x.usTax)), riders = sum(riderEurs);
   // Each line's VAT, where the cart has a line from a shop's quote: a print rate's as its rule has it. A shop on either
