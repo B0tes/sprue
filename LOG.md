@@ -2,6 +2,33 @@
 
 Newest entry first. Each run adds one entry; Tobias can reply inline.
 
+## 2026-12-13 (a shop's shipping goes back into euros at the rate it was converted at)
+**Shipped:** the next item from PLAN's made-part quotes item, from the Italy rules.
+- catalog.json's `shippingUsdPerEur` gives the dollars to the euro a shop's shipping, read at its checkout in euros,
+  was converted to its `shipping` figure at (`{ "Weerg": 1.1165 }`). The quote's shipping line carries it, and the
+  hand-off takes the cart's shipping back into the euros its checkout showed at that rate, in orders A and B alike.
+  Before, a cart whose quotes were in euros at two rates took its shipping at fx.json's rate, which may not be the
+  one it was converted at, and said nothing of it.
+- Where none is recorded the shipping goes back as before, and the part's ORDER.md now says when that is at the ECB's
+  rate because the quotes are in euros at different rates, or in euros and in dollars. Step 4 asks for the rate.
+  `sprue validate` refuses a rate outside 0.5 to 2 and notes one said of a shop whose figure is an estimate or that
+  quoted nothing, as for `shippingVat`. The examples record none, so their figures are as before.
+
+**Checked:** new tests read the field in validate, carry it through the quote to ORDER.md (a round trip through the
+CLI), take the shipping back at it at quotes of one rate, two and in dollars but not for a cart at Sprue's rate, and
+check the words in each case. Planted faults: 19, all caught.
+**Review:** two rounds, two readers (numbers and words), each finding checked by a second reader. The first found, on
+both readers, that step 4 and formats.md described the fallback as the quotes' rate even beside a quote in dollars,
+where the code takes the ECB's, and that the ECB reason said catalog.json gave no rate where it gave one for a shop not
+in `shippingRead`. Both fixed, with tests. The second round's three findings were each refuted: the words are true in
+each case they reproduced.
+**Preview:** https://anatomy-2-git-claude-2026-12-13-shipping-rate-b0tes-projects.vercel.app
+**PR:** #76, stacked on #75
+**Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product
+passes, seeded faults 11 of 11 caught with 0 false alarms, the board VERIFIED. Ponder not yet, unchanged ($5,371.43).
+Suite 750 tests: 745 pass here. The other 5 are the browser's quiet-console checks, which this container's Chromium
+fails with a GPU-stall warning on the base commit too (CI passed them on #75); CI's browser job runs them.
+
 ## 2026-12-12 (a cart at Craftcloud's rate counts its own prices toward €150 as not saying)
 **Shipped:** the next item from PLAN's made-part quotes item, from the Italy rules.
 - A cart at Craftcloud's rate counted its own prices toward €150 as they are, though Craftcloud's price holds VAT
