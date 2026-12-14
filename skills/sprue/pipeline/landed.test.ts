@@ -478,12 +478,11 @@ test("Craftcloud's quotes that say the one country its partner ships from: the c
   // A region is matched whole: a country with one in its name is a country.
   for (const c of ["South Africa", "United States of America", "USA"])
     assert.deepEqual(landedQuote([fromPartner("hook", 100, "excluded", c)], 10).landing, { from: "outside", seller: de, partners: [c] }, c);
-  // Countries on both sides, two outside the EU (whose parcels ship apart, each with its own €150 line), a quote that
-  // does not say, a line at Sprue's rate, a country of no text, or a word for no country: either side, as before.
+  // Countries on both sides, a quote that does not say, a line at Sprue's rate, a country of no text, or a word for no
+  // country: either side, as before. (Two countries outside the EU land from outside it, a parcel from each: below.)
   for (const lines of [
     [fromPartner("hook", 100, "excluded", "Germany"), fromPartner("lid", 50, "excluded", "China")],
     [fromPartner("hook", 60, "excluded", "Germany"), fromPartner("lid", 40, "excluded", "germany"), fromPartner("pin", 10, "excluded", "China")],
-    [fromPartner("hook", 60, "excluded", "China"), fromPartner("lid", 40, "included", "Japan")],
     [fromPartner("hook", 100, "excluded", "Germany"), fromPartner("lid", 50, "excluded")],
     [fromPartner("hook", 100, "excluded", "Germany"), q("lid", "Craftcloud", 62.5)],
     [fromPartner("hook", 100, "excluded", "  ")],
@@ -509,6 +508,55 @@ test("Craftcloud's quotes that say the one country its partner ships from: the c
   // A shop that lands from one side already reads no country: Weerg's partner is itself.
   assert.deepEqual(landedQuote([{ ...quoteLine("plate", "JLCCNC", 100, "excluded"), shopQuote: { ...quoteLine("plate", "JLCCNC", 100, "excluded").shopQuote!, shipsFrom: "Germany" } }], 10).landing,
     { from: "outside", ddp: true });
+});
+
+test("Craftcloud's quotes that say partners in two countries outside the EU: a parcel from each, each with its own €150 line", () => {
+  const de = { country: "Germany", vat: 0.19 };
+  // The hook €100.00 from China, the lid €61.00 with VAT from Japan: as one parcel counted from either side, €161.00 at
+  // its higher reading, over €150, so no figure from outside the EU. As a parcel from each country, €100.00 and €50.00
+  // (the lid's quote says its price holds VAT, now taken), each up to €150, the duty and the fee for an item each.
+  const two = landedQuote([fromPartner("hook", 100, "excluded", "China"), fromPartner("lid", 61, "included", "Japan")], 10);
+  assert.deepEqual(two.landing, { from: "outside", seller: de, partners: ["China", "Japan"] });
+  assert.deepEqual(two.parcels, [{ country: "China", ids: ["hook"], value: 100, small: true, near: false }, { country: "Japan", ids: ["lid"], value: 50, small: true, near: false }]);
+  assert.deepEqual([two.value, two.valueLow, two.small, two.near, two.items, two.eu, two.held], [100, undefined, true, false, [2, 2], undefined, ["excluded", "included"]]);
+  nearAll(two.outside, [122 + 61 + 10 + 5 * 2, 122 + 61 + 12.2 + 5 * 1.22 * 2], "China and Japan");
+  // Its shipping is taken as catalog.json's shippingVat says, as from one country outside the EU.
+  assert.equal(landedShip([fromPartner("hook", 100, "excluded", "China"), fromPartner("lid", 61, "included", "Japan")], 10, "included").shipHeld, "included");
+  // Two lines from one country are one parcel, however its name is spelt: 1 item a parcel, up to one a line.
+  const three = landedQuote([fromPartner("hook", 60, "excluded", "China"), fromPartner("lid", 40, "excluded", "Japan"), fromPartner("pin", 30, "excluded", " china")], 10);
+  assert.deepEqual(three.parcels?.map((p) => [p.country, p.ids, p.value]), [["China", ["hook", "pin"], 90], ["Japan", ["lid"], 40]]);
+  assert.deepEqual(three.items, [2, 3]);
+  nearAll(three.outside, [130 * 1.22 + 10 + 5 * 2, 130 * 1.22 + 12.2 + 5 * 1.22 * 3], "three lines, two parcels");
+  // One parcel over €150 at every reading: no figure from outside the EU, as for one parcel over it; within €20 of it.
+  const over = landedQuote([fromPartner("hook", 160, "excluded", "China"), fromPartner("lid", 20, "excluded", "Japan")], 10);
+  assert.deepEqual([over.parcels?.map((p) => [p.small, p.near]), over.value, over.valueLow, over.small, over.near, over.outside],
+    [[[false, true], [true, false]], 160, undefined, false, true, undefined]);
+  // One that may be over (a price that does not say whether it holds VAT, €140.00 to €170.80) beside one well under:
+  // the highest readings, €140.00 and €170.80, are the cart's, so it may be over and has no figure either.
+  const may = landedQuote([fromPartner("hook", 170.8, "not stated", "China"), fromPartner("lid", 20, "excluded", "Japan")], 10);
+  assert.deepEqual([may.parcels?.[0].valueLow, may.parcels?.[0].value, may.parcels?.[1].valueLow, may.value, may.valueLow, may.small, may.near, may.outside],
+    [140, 170.8, undefined, 170.8, 140, false, true, undefined]);
+  // A parcel whose readings differ beside one worth more at both: the cart's highest readings meet, so it has no lower.
+  const unsaid = landedQuote([fromPartner("hook", 100, "not stated", "China"), fromPartner("lid", 120, "excluded", "Japan")], 10);
+  assert.deepEqual([unsaid.parcels?.map((p) => [p.valueLow, p.value]), unsaid.value, unsaid.valueLow], [[[cents(100 / 1.22), 100], [undefined, 120]], 120, undefined]);
+  // A parcel near €150 makes the cart near, though the parcel worth the most is not: the lid at €135.00 beside the
+  // hook over €170.
+  assert.deepEqual([landedQuote([fromPartner("hook", 180, "excluded", "China"), fromPartner("lid", 135, "excluded", "Japan")], 10).near], [true]);
+  assert.deepEqual([landedQuote([fromPartner("hook", 180, "excluded", "China"), fromPartner("lid", 100, "excluded", "Japan")], 10).near], [false]);
+  // A line riding in the cart (catalog.json shipsWith) goes in one of the parcels, Sprue can't say which, so each counts
+  // it, €20.00, and the items one more: the hook's €120.00, the lid's €70.00, 3 items.
+  const cable = { ...q("cable", "Adafruit", 25), shipsWith: "Craftcloud" };
+  const rides = landed(cartsOf(quotes([fromPartner("hook", 100, "excluded", "China"), fromPartner("lid", 50, "excluded", "Japan"), cable, q("ship:Craftcloud", "Craftcloud", 12.5)]), new Set(["hook", "lid"]))[0], FX);
+  assert.deepEqual([rides.parcels?.map((p) => p.value), rides.items, rides.riders], [[120, 70], [3, 3], 20]);
+  nearAll(rides.outside, [150 * 1.22 + 10 + 5 * 3, 150 * 1.22 + 12.2 + 5 * 1.22 * 3], "with a rider");
+  // A cart riding in another's parcel has no parcels of its own: that parcel's are its.
+  const riding = cartsOf(quotes([q("lid", "JLC3DP", 1.4), { ...fromPartner("hook", 100, "excluded", "China"), shipsWith: "JLC3DP" }, { ...fromPartner("cap", 50, "excluded", "Japan"), shipsWith: "JLC3DP" }]),
+    new Set(["lid", "hook", "cap"])).map((c) => landed(c, FX)).find((x) => x.cart.shop === "Craftcloud")!;
+  assert.deepEqual([riding.cart.ridesWith, riding.parcels], ["JLC3DP", undefined]);
+  // One country outside the EU, or partners in the EU: no parcels, as before.
+  for (const lines of [[fromPartner("hook", 100, "excluded", "China")], [fromPartner("hook", 100, "excluded", "China"), fromPartner("lid", 50, "excluded", "china")],
+    [fromPartner("hook", 100, "excluded", "Germany"), fromPartner("lid", 50, "excluded", "Poland")], [fromPartner("hook", 100, "excluded", "Germany"), fromPartner("lid", 50, "excluded", "China")]])
+    assert.equal(landedQuote(lines, 10).parcels, undefined, lines.map((y) => y.shopQuote?.shipsFrom).join());
 });
 
 /** As landedQuote, with its shipping line saying whether the €`ship` holds VAT (catalog.json shippingVat), or not saying. */

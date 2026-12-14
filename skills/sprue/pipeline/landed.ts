@@ -17,7 +17,8 @@
 // A cart with a line priced from a shop's quote (catalog.json shopQuote) lands by where its shop ships from (QUOTED)
 // and the VAT each line's price holds, as its quote records it (Craftcloud's as not saying, as the partner that makes
 // the part may be on either side of the border, but where every line's quote says the country its partner ships
-// from, shopQuote.shipsFrom, all on one side: then from that side, as its quotes say). Its shipping is the figure catalog.json records for the
+// from, shopQuote.shipsFrom, all on one side: then from that side, as its quotes say, and from partners in more than
+// one country outside the EU as a parcel from each country, each with its own €150 line and items). Its shipping is the figure catalog.json records for the
 // shop, which Sprue counts as the shipping to Italy, holding VAT as catalog.json's shippingVat says (but Craftcloud's,
 // as its quotes' word), or where it does not say, either way. From inside the EU it clears no customs; the
 // seller charges VAT: Italy's 22% from a seller in Italy, and from one in another EU country Italy's, though it may
@@ -144,7 +145,7 @@ export type QuotedRule = {
   /** It ships DDP where you choose it: the shop collects the import charges at its checkout. */
   ddp?: boolean;
   /** A cart from a shop on either side of the border whose every line's quote says the country its partner ships from
-   * (shopQuote.shipsFrom), all in the EU or one outside it (sided): those countries, in the order the cart first names
+   * (shopQuote.shipsFrom), all in the EU or all outside it (sided): those countries, in the order the cart first names
    * them, from which side `from` then is. */
   partners?: string[];
 };
@@ -166,14 +167,14 @@ export function partnersOf(lines: CartLine[]): string[] | undefined {
 
 /** The rule a cart priced from a shop's quote lands by: its shop's, but from a shop on either side of the border
  * (Craftcloud), the side its partners ship from where every line of the cart is priced from a quote saying the
- * country (partnersOf) and those countries are all in the EU, or are one outside it. A line priced at its rate, or a
- * quote that does not say, may be a parcel from either side, as may quotes naming countries on both; and partners in
- * two countries outside the EU ship apart, each parcel with its own €150 line, which Sprue does not count apart. */
+ * country (partnersOf) and those countries are all in the EU, or all outside it (partners in two countries outside the
+ * EU ship apart, a parcel from each, which landed() counts apart). A line priced at its rate, or a quote that does not
+ * say, may be a parcel from either side, as may quotes naming countries on both. */
 function sided(rule: QuotedRule, lines: CartLine[]): QuotedRule {
   const partners = rule.from === "either" ? partnersOf(lines) : undefined;
   if (!partners) return rule;
   const eu = partners.every((c) => euCountry(c));
-  if (!eu && partners.length > 1) return rule;
+  if (!eu && partners.some((c) => euCountry(c))) return rule;
   return { from: eu ? "eu" : "outside", ...(rule.seller ? { seller: rule.seller } : {}), partners };
 }
 
@@ -291,6 +292,11 @@ export type Landed = {
   shipRate?: number;
   /** The lines riding in the parcel, in euros. */
   riders: number;
+  /** A cart whose quotes say partners in more than one country outside the EU (sided): a parcel from each country, in
+   * the order the cart first names them, each with its own €150 line. Then `value` and `valueLow` are the highest of
+   * the parcels', `small` says every parcel is up to €150, `near` that one may fall on either side, and `items` counts
+   * at least one item a parcel. */
+  parcels?: Parcel[];
   /** What the parcel is worth for the €150 line: the parts and the riders, without VAT or the shipping catalog.json
    * records (a price that holds its shipping, as Craftcloud's does or a quote's whose shipping is 0, counts with it), at the higher of
    * its two readings (`worth`). A price whose quote says it holds VAT counts without it (from a seller in another EU
@@ -311,7 +317,8 @@ export type Landed = {
   /** Within NEAR_EUR of €150, or on either side of it at its two readings, so it may fall on either side. */
   near: boolean;
   /** How many items the duty and the fee count: 1 if its parts go on one line of the declaration (with riders, 2: one
-   * of the made parts and one of what rides with them), up to one a line. */
+   * of the made parts and one of what rides with them), up to one a line; a cart in parcels, one a parcel (with riders,
+   * one more, in whichever parcel they go), up to one a line. */
   items: [number, number];
   /** From inside the EU (a partner, or the shop itself), which clears no customs. */
   eu?: [number, number];
@@ -319,6 +326,14 @@ export type Landed = {
    * courier's own fee. */
   outside?: [number, number];
 };
+
+/** A parcel of a cart whose quotes say partners in more than one country outside the EU: the parts its partners in
+ * `country` ship, `ids`, and what it is worth for the €150 line as Landed's `value`, `valueLow`, `small` and `near`
+ * are of a cart, counting the lines that ride in the cart, as Sprue can't say which of the parcels they go in. */
+export type Parcel = { country: string; ids: string[]; value: number; valueLow?: number; small: boolean; near: boolean };
+
+/** Within NEAR_EUR of €150 at either reading, or on either side of it at the two: a parcel that may fall on either side. */
+const nearOf = (low: number, high: number) => [low, high].some((v) => Math.abs(v - LOW_VALUE_EUR) <= NEAR_EUR) || (low <= LOW_VALUE_EUR && high > LOW_VALUE_EUR);
 
 /** What a line counts toward €150, without VAT, at a low and a high reading: a total whose quote says it holds VAT
  * without it (Italy's 22%, as a seller outside the EU charges it; from a seller in another EU country, its own rate
@@ -363,14 +378,22 @@ export function landed(c: Cart, fx: Fx): Landed {
   // counts toward €150 as not saying, as it does riding in another's parcel; one at a rate that leaves VAT out, as it is.
   const rateHeld: VatHeld | undefined = ITALY[c.shop]?.allIn ? "not stated" : undefined;
   const reads = [...eurs.map((e, i) => worth(e, quoted ? counted[i] : rateHeld, home)), ...riderEurs.map((e, i) => worth(e, ...riderRead(c.riders[i])))];
-  const value = sum(reads.map((r) => r[1])), valueLow = sum(reads.map((r) => r[0]));
-  const lines = new Set([...c.ids, ...c.riders.map((x) => x.id)]).size, low = c.riders.length ? 2 : 1;
+  // Partners in more than one country outside the EU ship a parcel from each country, each with its own €150 line:
+  // each counts its own parts and, as Sprue can't say which parcel they go in, what rides with the cart.
+  const split = !c.ridesWith && landing?.from === "outside" && (landing.partners?.length ?? 0) > 1 ? landing.partners! : undefined;
+  const parcels = split?.map((country): Parcel => {
+    const mine = ownLines.flatMap((x, i) => (x.shipsFrom !== undefined && sameCountry(x.shipsFrom, country) ? [i] : []));
+    const rs = [...mine.map((i) => reads[i]), ...reads.slice(eurs.length)], hi = sum(rs.map((r) => r[1])), lo = sum(rs.map((r) => r[0]));
+    return { country, ids: [...new Set(mine.map((i) => ownLines[i].id))], value: hi, ...(lo < hi ? { valueLow: lo } : {}), small: hi <= LOW_VALUE_EUR, near: nearOf(lo, hi) };
+  });
+  const value = parcels ? Math.max(...parcels.map((p) => p.value)) : sum(reads.map((r) => r[1]));
+  const valueLow = parcels ? Math.max(...parcels.map((p) => p.valueLow ?? p.value)) : sum(reads.map((r) => r[0]));
+  const lines = new Set([...c.ids, ...c.riders.map((x) => x.id)]).size, low = (parcels?.length ?? 1) + (c.riders.length ? 1 : 0);
   const shipHeld = landing && landing.from !== "either" && ship !== undefined ? c.shipVat : undefined;
   const base: Landed = { cart: c, rule, quoted, ...(landing ? { landing } : {}), ...(quoted ? { held: [...new Set(helds)] } : {}), parts, ship, ...(shipRate ? { shipRate } : {}),
     ...(shipHeld ? { shipHeld } : {}), riders,
-    value, ...(valueLow < value ? { valueLow } : {}), small: value <= LOW_VALUE_EUR,
-    near: [valueLow, value].some((v) => Math.abs(v - LOW_VALUE_EUR) <= NEAR_EUR) || (valueLow <= LOW_VALUE_EUR && value > LOW_VALUE_EUR),
-    items: [Math.min(low, lines), Math.max(1, lines)] };
+    ...(parcels ? { parcels } : {}), value, ...(valueLow < value ? { valueLow } : {}), small: value <= LOW_VALUE_EUR,
+    near: parcels ? parcels.some((p) => p.near) : nearOf(valueLow, value), items: [Math.min(low, lines), Math.max(1, lines)] };
   // A cart that rides in another's parcel has no landing of its own: that parcel's is its.
   if (c.ridesWith) return base;
   if (landing) return landQuoted(base, landing, eurs, counted);

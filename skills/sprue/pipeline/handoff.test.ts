@@ -947,7 +947,7 @@ test("in Italy: Craftcloud's quotes that say the one country its partner ships f
   assert.doesNotMatch(de.italy, /From a partner outside the EU|whichever partner|counts its price as not saying/);
   assert.ok(de.readme.includes("| Craftcloud | hook | €50.00 | €57.60 to €61.00 | None: it ships from inside the EU |"), de.readme);
   for (const s of [
-    "Where every part of a Craftcloud cart is priced from a quote saying the country its partner ships from (catalog.json shopQuote.shipsFrom), all in the EU or one outside it, Sprue lands the cart from that side and takes its quotes' word on VAT.",
+    "Where every part of a Craftcloud cart is priced from a quote saying the country its partner ships from (catalog.json shopQuote.shipsFrom), all in the EU or all outside it, Sprue lands the cart from that side and takes its quotes' word on VAT.",
     "Craftcloud sells from Germany: a seller in another EU country charges a person in Italy Italy's 22% VAT, but may charge its own country's rate where the parcel ships from there",
   ]) assert.ok(de.readme.includes(s), `${s}\n\n${de.readme}`);
   for (const k of ["S3", "EU_UNION", "EU_PLACE", "EU_OSS", "EU_RATES", "EU_B2B"] as const) assert.ok(de.italy.includes(SOURCES[k].url), k);
@@ -983,15 +983,12 @@ test("in Italy: Craftcloud's quotes that say the one country its partner ships f
   const itPl = quotedHandoff(t, [hook, lid], [from("hook", 40, "excluded", "Italy"), from("lid", 20, "excluded", "Poland"), ship]);
   assert.ok(itPl.italy.includes("ship from Italy and Poland (catalog.json shopQuote.shipsFrom), inside the EU. A parcel a partner ships from another country than Germany takes Italy's 22% VAT: a seller may charge its own country's rate only on a parcel from there."), itPl.italy);
   for (const k of ["EU_PLACE", "EU_OSS"] as const) assert.ok(itPl.italy.includes(SOURCES[k].url), k);
-  // China and Japan: two parcels from outside the EU, each with its own €150 line, which Sprue does not count apart,
-  // so either side, as before, and the words say why.
-  const far = quotedHandoff(t, [hook, lid], [from("hook", 40, "excluded", "China"), from("lid", 20, "excluded", "Japan"), ship]);
-  assert.ok(far.italy.includes("Craftcloud sells to you from Germany (its terms, 4.4), whichever partner makes them. Its quotes say the partners that make them ship from China and Japan (catalog.json shopQuote.shipsFrom), outside the EU. Each country's parcel has its own €150 line, which Sprue does not count apart, so it counts the cart from either side of the border, and its prices as not saying whether they hold VAT, whatever catalog.json records."), far.italy);
-  // Its shipping's word on VAT, and the README's, give that reason too, not that the partner may be on either side.
-  const farShip = quotedHandoff(t, [hook, lid], [from("hook", 40, "excluded", "China"), from("lid", 20, "excluded", "Japan"), { ...ship, vat: "included" as const }]);
-  assert.ok(farShip.italy.includes("but Sprue counts Craftcloud's word on VAT as not saying, as its quotes say partners in more than one country outside the EU, whose parcels Sprue does not count apart."), farShip.italy);
-  assert.ok(farShip.readme.includes("It counts Craftcloud's as not saying, as its quotes say partners in more than one country outside the EU, whose parcels Sprue does not count apart."), farShip.readme);
-  assert.doesNotMatch(farShip.md + farShip.readme, /may be on either side of the border/);
+  // China and Japan: from outside the EU, a parcel from each (the test below), the quotes' word on VAT and the
+  // shipping's taken, and none of the words of a cart from either side.
+  const far = quotedHandoff(t, [hook, lid], [from("hook", 40, "excluded", "China"), from("lid", 20, "excluded", "Japan"), { ...ship, vat: "included" as const }]);
+  assert.ok(far.italy.includes("From Craftcloud's partners in China and Japan (catalog.json shopQuote.shipsFrom), outside the EU, a parcel from each: €93.20 to €95.40"), far.italy);
+  assert.ok(far.italy.includes("and as holding VAT, as catalog.json's shippingVat says."), far.italy);
+  assert.doesNotMatch(far.md + far.readme, /may be on either side of the border|count apart|whichever partner|in the EU:|counts? first as holding/);
   // Countries on both sides of the border: either side, as before, and the words say why.
   const both = quotedHandoff(t, [hook, lid], [from("hook", 40, "excluded", "Germany"), from("lid", 20, "included", "China"), ship]);
   assert.ok(both.italy.includes("From a partner in the EU: €70.00 to €85.40. A parcel from inside the EU clears no customs. Craftcloud sells to you from Germany (its terms, 4.4), whichever partner makes them. Its quotes say the partners that make them ship from Germany and China (catalog.json shopQuote.shipsFrom), on both sides of the border, so Sprue counts its prices as not saying whether they hold VAT, whatever catalog.json records."), both.italy);
@@ -1002,6 +999,60 @@ test("in Italy: Craftcloud's quotes that say the one country its partner ships f
   // A quote that says no country beside one that does: not every part is priced from a quote saying it.
   const half = quotedHandoff(t, [hook, lid], [from("hook", 40, "excluded", "Germany"), from("lid", 20, "included"), ship]);
   assert.ok(half.italy.includes("whichever partner makes them. Its parts are not all priced from quotes saying the country the partner ships from (catalog.json shopQuote.shipsFrom). That partner may be on either side of the border, so Sprue counts its prices"), half.italy);
+});
+
+test("in Italy: a Craftcloud cart from partners in two countries outside the EU is a parcel from each, with its own €150 line and items", (t) => {
+  const from = (id: string, total: number, vat: "excluded" | "included" | "not stated", shipsFrom: string) => {
+    const x = quoted(id, "Craftcloud", total, vat);
+    return { ...x, shopQuote: { ...x.shopQuote!, shipsFrom } };
+  };
+  const print = (id: string) => line({ id, process: "print", file: `fab/${id}.stl`, spec: { material: "PA12", volumeCm3: 1 } });
+  const [hook, lid, pin] = ["hook", "lid", "pin"].map(print), ship = ql("ship:Craftcloud", "Craftcloud", 12.5);
+  // The hook's €100.00 from China and the lid's €61.00 with VAT from Japan: €100.00 and €50.00 of goods, each up to
+  // €150, though together over it, so a figure from outside the EU: 122 + 61 + 10 + 5 x 2, up to 122 + 61 + 12.2 +
+  // 5 x 1.22 x 2.
+  const two = quotedHandoff(t, [hook, lid], [from("hook", 100, "excluded", "China"), from("lid", 61, "included", "Japan"), ship]);
+  for (const s of [
+    "From Craftcloud's partners in China and Japan (catalog.json shopQuote.shipsFrom), outside the EU, a parcel from each: €203.00 to €207.40, and the courier's own fee if it collects VAT or duty on delivery.",
+    "The parcels are worth €100.00 from China and €50.00 from Japan (the goods, with any shipping Craftcloud's prices hold, and without VAT), each up to €150, so the EU's €3 duty and €2 handling fee come on top, for 2 items, one a parcel: you have no say in how the seller declares the parcels.",
+    "and €10.00: the duty and the fee for 2 items without VAT",
+  ]) assert.ok(two.italy.includes(s), `${s}\n\n${two.italy}`);
+  assert.doesNotMatch(two.italy, /Sprue counts hook and lid as one parcel/);
+  assert.ok(two.readme.includes("| Craftcloud | 2 parcels: hook (China), lid (Japan) | €171.00 | None: it ships from outside the EU | €203.00 to €207.40 |"), two.readme);
+  assert.ok(two.readme.includes("all in the EU or all outside it, Sprue lands the cart from that side, from outside it as a parcel from each country, each with its own €150 line and items, and takes its quotes' word on VAT."), two.readme);
+  // Two lines from one country are one parcel, which its checkout may still ship apart: 2 to 3 items.
+  const three = quotedHandoff(t, [hook, lid, pin], [from("hook", 60, "excluded", "China"), from("lid", 40, "excluded", "Japan"), from("pin", 30, "excluded", "China"), ship]);
+  for (const s of [
+    "The parcels are worth €90.00 from China and €40.00 from Japan",
+    "for 2 to 3 items (2 if the parts from each country go on one line of its parcel's customs declaration, 3 if each has a line of its own): you have no say in how the seller declares the parcels.",
+    "Sprue counts hook and pin, from China, as one parcel: if Craftcloud's checkout ships them apart, each parcel has its own €150 line, items, charges and shipping.",
+  ]) assert.ok(three.italy.includes(s), `${s}\n\n${three.italy}`);
+  assert.ok(three.readme.includes("| Craftcloud | 2 parcels: hook and pin (China), lid (Japan) |"), three.readme);
+  // One parcel over €150: no figure, the words naming it, the other's side said too.
+  const over = quotedHandoff(t, [hook, lid], [from("hook", 160, "excluded", "China"), from("lid", 20, "excluded", "Japan"), ship]);
+  assert.ok(over.italy.includes("outside the EU, a parcel from each: the parcels are worth €160.00 from China and €20.00 from Japan (the goods, with any shipping Craftcloud's prices hold, and without VAT), the one from China over €150 (within €20 of it: customs converts at its own rate, so it may fall on either side) and the one from Japan up to €150. Over €150, the duty is the parts' own tariff rate, not €3,"), over.italy);
+  assert.ok(over.italy.includes("so it gives no figure from outside the EU, as the parcel from China is over €150."), over.italy);
+  assert.ok(over.readme.includes("| None: it ships from outside the EU | Over €150: no figure |"), over.readme);
+  // One that may be over: its two readings, and why.
+  const may = quotedHandoff(t, [hook, lid], [from("hook", 170.8, "not stated", "China"), from("lid", 20, "excluded", "Japan"), ship]);
+  assert.ok(may.italy.includes("the parcels are worth €140.00 to €170.80 from China and €20.00 from Japan (the goods, with any shipping Craftcloud's prices hold, and without VAT: a price whose quote does not say whether it holds VAT counts first as holding it, then as not), the one from China up to €150 at the first and over it at the second and the one from Japan up to €150."), may.italy);
+  assert.ok(may.italy.includes("as the parcel from China may be over €150."), may.italy);
+  assert.ok(may.readme.includes("| May be over €150: no figure |"), may.readme);
+  // A parcel whose readings differ beside one worth more at both: its range said, and why, though the cart's highest
+  // readings meet.
+  const unsaid = quotedHandoff(t, [hook, lid], [from("hook", 100, "not stated", "China"), from("lid", 120, "excluded", "Japan"), ship]);
+  assert.ok(unsaid.italy.includes("The parcels are worth €81.97 to €100.00 from China and €120.00 from Japan (the goods, with any shipping Craftcloud's prices hold, and without VAT: a price whose quote does not say whether it holds VAT counts first as holding it, then as not), each up to €150, so"), unsaid.italy);
+  // Both near €150, on one side: said once.
+  assert.ok(quotedHandoff(t, [hook, lid], [from("hook", 140, "excluded", "China"), from("lid", 135, "excluded", "Japan"), ship]).italy
+    .includes("The parcels are worth €140.00 from China and €135.00 from Japan (the goods, with any shipping Craftcloud's prices hold, and without VAT), each up to €150 (within €20 of it: customs converts at its own rate, so it may fall on either side), so"));
+  // A line riding in the cart goes in one of the parcels, Sprue can't say which: each counts it, and the items one more.
+  const panel = line({ id: "panel", process: "sheet", file: "fab/panel.step", spec: { material: "stainless steel 304", thicknessMm: 1.5 } });
+  const rides = quotedHandoff(t, [hook, lid, panel], [from("hook", 90, "excluded", "China"), from("lid", 50, "excluded", "Japan"), ship, { ...quoted("panel", "Laserboost", 30, "excluded"), shipsWith: "Craftcloud" }]);
+  for (const s of [
+    "The parcels are worth €120.00 from China and €80.00 from Japan (the goods, with any shipping Craftcloud's prices hold, and without VAT; each counts panel, as it rides in one of them and Sprue can't say which), each up to €150,",
+    "for 3 items, one a parcel and one for panel: you have no say in how the seller declares the parcels.",
+  ]) assert.ok(rides.italy.includes(s), `${s}\n\n${rides.italy}`);
+  assert.ok(rides.readme.includes("| Craftcloud | 2 parcels: hook (China), lid (Japan), with panel riding along in one |"), rides.readme);
 });
 
 test("in Italy: shipping read at the checkout with VAT or without it, as catalog.json's shippingVat says, is taken so", (t) => {

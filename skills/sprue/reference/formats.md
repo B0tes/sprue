@@ -65,12 +65,12 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
     says one for, keyed by that price break's `qty` (`{"4": "Germany", "37": "China"}`: the order takes its count's,
     and a count left out does not say), left out where it says none (a word for no one country, such as "not stated", "EU", "Europe" or a region `landed.ts`'s `NOT_A_COUNTRY` lists,
     such as "Scandinavia", is refused): where every line of a Craftcloud cart
-    is priced from a quote naming a country, all in the EU or one outside it, the hand-off lands the cart from that
+    is priced from a quote naming a country, all in the EU or all outside it, the hand-off lands the cart from that
     side (a name not on `landed.ts`'s `EU_COUNTRIES`, or its `EU_ALIASES` such as the Czech Republic and Holland,
     counts as outside the EU, a region that list does not hold too, which `sprue validate` notes, so a misspelt
     member state is seen; partners in two
-    countries outside it ship apart, each parcel with its own €150 line, which Sprue does not count apart, so that cart
-    counts from either side). A Craftcloud line riding in another shop's parcel (`shipsWith`) is read by its own
+    countries outside it ship apart, so that cart lands as a parcel from each country, each with its own €150 line and
+    items). A Craftcloud line riding in another shop's parcel (`shipsWith`) is read by its own
     quote's country alone. Of another shop's quote, nothing reads it, and `sprue validate` notes that. Where the count a shop's quote prices (of those that
     cover the need, the one with the lowest total) is more than an order needs, as one order or as orders A and B, the
     part's `ORDER.md` says to order that count for that price, at that shop.
@@ -700,10 +700,12 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   `catalog.json` records for the shop (in euros at the rate `shippingUsdPerEur` records, where it records one), counted as the shipping to Italy: with VAT or without as `shippingVat` says,
   taken as a price whose quote says the same (Craftcloud's as not saying), and where it does not say, as it is (low)
   and with 22% VAT (high). A Craftcloud cart whose every line is priced from a quote naming the country its partner
-  ships from (`shopQuote.shipsFrom`), all in the EU or one outside it, lands from that side instead, each quote's VAT
+  ships from (`shopQuote.shipsFrom`), all in the EU or all outside it, lands from that side instead, each quote's VAT
   and its shipping's as recorded: from inside the EU, Germany's 19% (All3DP's own rate) where a partner is in
   Germany (for every line, as Sprue does not split the cart), Italy's 22% where none is; from outside, as JLCCNC's,
-  without DDP. A Craftcloud line riding in another shop's parcel counts toward that parcel's €150 by its own quote:
+  without DDP, and from partners in two countries outside it, as a parcel from each country, each with its own €150
+  line and at least an item (each counting a line riding in the cart, as Sprue can't say which parcel it goes in),
+  where every parcel is up to €150 the figures adding up their duties and fees and the one shipping figure. A Craftcloud line riding in another shop's parcel counts toward that parcel's €150 by its own quote:
   where the quote names the country its partner ships from, by its word on VAT (a price with VAT from a partner in
   Germany counts without Italy's 22% at one reading and without Germany's 19% at the other, from anywhere else
   without Italy's 22%), and as not saying where it does not, or where the line is at Craftcloud's rate. From
