@@ -555,7 +555,8 @@ shipping" where it counts none; nothing over
 quote lands by where its shop ships from and the VAT its quote records (a total with VAT as read for an address in
 Italy, which its words say; Craftcloud's as not saying, as the partner
 that makes the part may be on either side of the border, unless every part of its cart is priced from a quote saying
-the country the partner ships from, `shopQuote.shipsFrom`, all in the EU or one outside it; a Craftcloud line riding
+the country the partner ships from, `shopQuote.shipsFrom`, all in the EU or all outside it, from two countries outside
+it as a parcel from each, each with its own €150 line and items; a Craftcloud line riding
 in another shop's parcel is read by its own quote's country alone), with the shipping `catalog.json` records for
 the shop counted as the shipping to Italy.
 A part with no price still gets its folder: its `ORDER.md` is how it gets one. The folder's `README.md` lists the
