@@ -132,7 +132,7 @@ test("shopQuote.shipsFrom is read for Craftcloud's quotes only, and a country no
   // Any other name counts as outside the EU, which is right for China and wrong for a misspelt Germany.
   for (const c of ["China", "Germnay", "Deutschland", "South Africa", "USA"])
     assert.deepEqual(check(quote("Craftcloud", c)), { problems: [], notes: [
-      `catalog.json: offers.hinge[0] (Craftcloud Q-1): shopQuote.shipsFrom ${JSON.stringify(c)} is not one of the EU's member states as Sprue spells them (landed.ts EU_COUNTRIES), so Sprue counts it as outside the EU, and a Craftcloud cart whose every part is priced from quotes naming one country outside it lands from outside: if the partner is in the EU, spell its country as that list does, and if this names no one country, leave shipsFrom out`,
+      `catalog.json: offers.hinge[0] (Craftcloud Q-1): shopQuote.shipsFrom ${JSON.stringify(c)} is not one of the EU's member states as Sprue spells them (landed.ts EU_COUNTRIES), so Sprue counts it as outside the EU, and a Craftcloud cart whose every part is priced from quotes naming countries outside it lands from outside, as a parcel from each country they name (landed.ts OUTSIDE_ALIASES reads a few other names as one), so spell one country one way: if the partner is in the EU, spell its country as that list does, and if this names no one country, leave shipsFrom out`,
     ] }, c);
   // A shop that lands from one side reads no country: said, as nothing reads it.
   assert.deepEqual(check(quote("Weerg", "Germany"), quote("JLCCNC", "China")).notes, [
@@ -147,7 +147,7 @@ test("shopQuote.shipsFrom is read for Craftcloud's quotes only, and a country no
   assert.deepEqual(check(counts("Craftcloud", { "1": "Germany", "10": "Holland" })), { problems: [], notes: [] });
   assert.deepEqual(check(counts("Craftcloud", { _note: "from the quote's page", "1": "Germany" })), { problems: [], notes: [] });
   assert.deepEqual(check(counts("Craftcloud", { "1": "Germany", "10": "Chnia", "50": "USA" })).notes, ["10", "50"].map((k) =>
-    `catalog.json: offers.hinge[0] (Craftcloud Q-1): shopQuote.shipsFrom["${k}"] ${JSON.stringify(k === "10" ? "Chnia" : "USA")} is not one of the EU's member states as Sprue spells them (landed.ts EU_COUNTRIES), so Sprue counts it as outside the EU, and a Craftcloud cart whose every part is priced from quotes naming one country outside it lands from outside: if the partner is in the EU, spell its country as that list does, and if this names no one country, leave that count out`));
+    `catalog.json: offers.hinge[0] (Craftcloud Q-1): shopQuote.shipsFrom["${k}"] ${JSON.stringify(k === "10" ? "Chnia" : "USA")} is not one of the EU's member states as Sprue spells them (landed.ts EU_COUNTRIES), so Sprue counts it as outside the EU, and a Craftcloud cart whose every part is priced from quotes naming countries outside it lands from outside, as a parcel from each country they name (landed.ts OUTSIDE_ALIASES reads a few other names as one), so spell one country one way: if the partner is in the EU, spell its country as that list does, and if this names no one country, leave that count out`));
   assert.deepEqual(check(counts("Weerg", { "1": "Germany", "10": "China" })).notes, [
     "catalog.json: offers.hinge[0] (Weerg Q-1): shopQuote.shipsFrom is read only for a shop whose partner may ship from either side of the EU's border (Craftcloud), and Sprue lands Weerg's quotes from inside the EU, so nothing reads it",
   ]);

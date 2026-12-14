@@ -725,7 +725,8 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   as it is, and one with
   VAT from a seller in another EU country for a part that ships from there (a Craftcloud rider's only where its quote
   says Germany, where Craftcloud sells from) at its own rate and at Italy's. A cart of several lines with a quote among them
-  counts as one parcel, and where it may come from outside the EU its words say the shop may ship them apart. For a cart at a print service's rate, the
+  counts as one parcel (a Craftcloud cart from partners in two countries outside the EU, as one from each), and where it
+  may come from outside the EU its words say the shop may ship a parcel's lines apart. For a cart at a print service's rate, the
   shipping is the quote's `ship:<shop>` line when it has one, for `request.json`'s region, not a price to Italy; where a
   cart has none, its figures say they are before shipping (a cart at Craftcloud's rate, whose price holds shipping,
   only the high ones). JLC3DP's figure leaves

@@ -108,11 +108,18 @@ export const EU_COUNTRIES = ["Austria", "Belgium", "Bulgaria", "Croatia", "Cypru
 /** Other English names of member states, as Sprue reads them. */
 const EU_ALIASES: Record<string, string> = { "czech republic": "czechia", holland: "netherlands", "slovak republic": "slovakia",
   "republic of ireland": "ireland", eire: "ireland" };
+/** Other names of countries outside the EU, by their letters only, as Sprue reads them: landed() counts a parcel from
+ * each country a cart's quotes name, so two names of one are one country. A name not here is its own country, which
+ * `sprue validate` notes (catalog.ts), so a country spelt two other ways is seen. */
+const OUTSIDE_ALIASES: Record<string, string> = { us: "united states", usa: "united states", unitedstatesofamerica: "united states",
+  uk: "united kingdom", gb: "united kingdom", greatbritain: "united kingdom", britain: "united kingdom", prc: "china",
+  peoplesrepublicofchina: "china", mainlandchina: "china", korea: "south korea", republicofkorea: "south korea",
+  turkiye: "turkey", uae: "united arab emirates", russianfederation: "russia", vietnam: "viet nam" };
 /** A country's name as Sprue compares it: in lower case, without a leading "the", a member state's other English name
- * (EU_ALIASES) as EU_COUNTRIES spells it. */
+ * (EU_ALIASES) as EU_COUNTRIES spells it, and another name of a country outside the EU (OUTSIDE_ALIASES) as one. */
 const countryKey = (name: string) => {
-  const k = name.trim().toLowerCase().replace(/^the\s+/, "").replace(/\s+/g, " ");
-  return Object.hasOwn(EU_ALIASES, k) ? EU_ALIASES[k] : k;
+  const k = name.trim().toLowerCase().replace(/^the\s+/, "").replace(/\s+/g, " "), l = k.normalize("NFD").replace(/[^a-z]/g, "");
+  return Object.hasOwn(EU_ALIASES, k) ? EU_ALIASES[k] : Object.hasOwn(OUTSIDE_ALIASES, l) ? OUTSIDE_ALIASES[l] : k;
 };
 /** A name's letters only, as NOT_A_COUNTRY is compared: "Not stated.", "E.U." and "n.a." are "notstated", "eu", "na". */
 const letters = (name: string) => countryKey(name).replace(/[^a-z]/g, "");

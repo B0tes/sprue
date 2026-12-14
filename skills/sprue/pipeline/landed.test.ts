@@ -534,8 +534,8 @@ test("Craftcloud's quotes that say partners in two countries outside the EU: a p
   // One that may be over (a price that does not say whether it holds VAT, €140.00 to €170.80) beside one well under:
   // the highest readings, €140.00 and €170.80, are the cart's, so it may be over and has no figure either.
   const may = landedQuote([fromPartner("hook", 170.8, "not stated", "China"), fromPartner("lid", 20, "excluded", "Japan")], 10);
-  assert.deepEqual([may.parcels?.[0].valueLow, may.parcels?.[0].value, may.parcels?.[1].valueLow, may.value, may.valueLow, may.small, may.near, may.outside],
-    [140, 170.8, undefined, 170.8, 140, false, true, undefined]);
+  assert.deepEqual([may.parcels?.[0].valueLow, may.parcels?.[0].value, may.parcels?.[1].valueLow, may.parcels?.map((p) => p.small), may.value, may.valueLow, may.small, may.near, may.outside],
+    [140, 170.8, undefined, [false, true], 170.8, 140, false, true, undefined]);
   // A parcel whose readings differ beside one worth more at both: the cart's highest readings meet, so it has no lower.
   const unsaid = landedQuote([fromPartner("hook", 100, "not stated", "China"), fromPartner("lid", 120, "excluded", "Japan")], 10);
   assert.deepEqual([unsaid.parcels?.map((p) => [p.valueLow, p.value]), unsaid.value, unsaid.valueLow], [[[cents(100 / 1.22), 100], [undefined, 120]], 120, undefined]);
@@ -553,6 +553,14 @@ test("Craftcloud's quotes that say partners in two countries outside the EU: a p
   const riding = cartsOf(quotes([q("lid", "JLC3DP", 1.4), { ...fromPartner("hook", 100, "excluded", "China"), shipsWith: "JLC3DP" }, { ...fromPartner("cap", 50, "excluded", "Japan"), shipsWith: "JLC3DP" }]),
     new Set(["lid", "hook", "cap"])).map((c) => landed(c, FX)).find((x) => x.cart.shop === "Craftcloud")!;
   assert.deepEqual([riding.cart.ridesWith, riding.parcels], ["JLC3DP", undefined]);
+  // Other names of one country outside the EU are that country, so one parcel, its partner as the first quote spells
+  // it: here €160.00, over €150, where two parcels would each be up to it.
+  for (const [a, b] of [["USA", "the United States"], ["U.S.", "United States of America"], ["UK", "Great Britain"], ["PRC", "China"], ["Türkiye", "Turkey"], ["Republic of Korea", "South Korea"], ["Viet Nam", "Vietnam"]]) {
+    const one = landedQuote([fromPartner("hook", 100, "excluded", a), fromPartner("lid", 60, "excluded", b)], 10);
+    assert.deepEqual([one.landing?.partners, one.parcels, one.value, one.small, one.outside], [[a], undefined, 160, false, undefined], `${a} and ${b}`);
+  }
+  // A place with its own customs is not another name: Hong Kong and China are two parcels.
+  assert.deepEqual(landedQuote([fromPartner("hook", 100, "excluded", "Hong Kong"), fromPartner("lid", 60, "excluded", "China")], 10).parcels?.map((p) => p.country), ["Hong Kong", "China"]);
   // One country outside the EU, or partners in the EU: no parcels, as before.
   for (const lines of [[fromPartner("hook", 100, "excluded", "China")], [fromPartner("hook", 100, "excluded", "China"), fromPartner("lid", 50, "excluded", "china")],
     [fromPartner("hook", 100, "excluded", "Germany"), fromPartner("lid", 50, "excluded", "Poland")], [fromPartner("hook", 100, "excluded", "Germany"), fromPartner("lid", 50, "excluded", "China")]])
