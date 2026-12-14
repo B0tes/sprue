@@ -1237,22 +1237,25 @@ function worthText(x: Landed): string {
   // every price but a rider's whose own quote says where its partner ships from), and a price with VAT from a seller in
   // another EU country, which may hold its own rate.
   const either = (y: Rider) => riderRule(y)?.from === "either", abroad = (y: Rider) => !!ownRate(riderRule(y));
-  const unsaid = (x.landing?.from !== "either" && (x.held ?? []).includes("not stated")) || riders.some((y) => y.vat === "not stated" && !either(y));
+  // In a cart in parcels, what rides with it counts in a parcel's higher reading only (landed.ts Parcel), so its own two
+  // readings make no range: the one it counts at is said with it (each, below).
+  const ranging = x.parcels ? [] : riders;
+  const unsaid = (x.landing?.from !== "either" && (x.held ?? []).includes("not stated")) || ranging.some((y) => y.vat === "not stated" && !either(y));
   // Whose prices count both ways for that: the cart's own (from Craftcloud's quotes that do not land it on one side, or
   // at a print service's rate that may hold VAT, as its shop's price does), and each shop's riders, by name where its
   // others do not.
   const mine = x.cart.lines?.length ?? 1;
   const whose = [...(x.landing?.from === "either" ? [{ text: `every price from ${md(x.cart.shop)}`, many: false }] : []),
     ...(r?.allIn ? [{ text: `${md(x.cart.shop)}'s ${mine > 1 ? "prices" : "price"} at Sprue's rate`, many: mine > 1 }] : []),
-    ...[...new Set(riders.filter(either).map((y) => y.supplier))].map((s) => {
-      const ids = [...new Set(riders.filter((y) => y.supplier === s && either(y)).map((y) => md(y.id)))];
-      return riders.every((y) => y.supplier !== s || either(y)) ? { text: `every price from ${md(s)}`, many: false }
+    ...[...new Set(ranging.filter(either).map((y) => y.supplier))].map((s) => {
+      const ids = [...new Set(ranging.filter((y) => y.supplier === s && either(y)).map((y) => md(y.id)))];
+      return ranging.every((y) => y.supplier !== s || either(y)) ? { text: `every price from ${md(s)}`, many: false }
         : { text: `${md(s)}'s ${ids.length > 1 ? "prices" : "price"} for ${and(ids)}`, many: ids.length > 1 };
     })];
   const why = [
     ...(unsaid || whose.length ? [`${and([...(unsaid ? ["a price whose quote does not say whether it holds VAT"] : []), ...whose.map((w) => w.text)])} count${(unsaid ? 1 : 0) + whose.length > 1 || whose.some((w) => w.many) ? "" : "s"} first as holding ${unsaid && !whose.length ? "it" : "VAT"}, then as not`] : []),
-    ...(riders.some((y) => y.vat === "included" && abroad(y)) ? ["a price with VAT from a seller in another EU country, for a part that ships from there, counts first without Italy's 22%, then without that country's rate"] : []),
-    ...(riders.some((y) => y.vat === "included" && !QUOTED[y.supplier]) ? ["a price with VAT from a shop Sprue has no rule for counts first without Italy's 22%, then as it is, as its rate is not known"] : []),
+    ...(ranging.some((y) => y.vat === "included" && abroad(y)) ? ["a price with VAT from a seller in another EU country, for a part that ships from there, counts first without Italy's 22%, then without that country's rate"] : []),
+    ...(ranging.some((y) => y.vat === "included" && !QUOTED[y.supplier]) ? ["a price with VAT from a shop Sprue has no rule for counts first without Italy's 22%, then as it is, as its rate is not known"] : []),
   ];
   const noVat = x.quoted || riders.some((y) => y.vat === "included" || y.vat === "not stated");
   // Prices that count as they are, though Sprue does not know whether they hold VAT: a rider's price not from a quote
@@ -1278,9 +1281,14 @@ function worthText(x: Landed): string {
   const ps = x.parcels, ranged = ps ? ps.some((p) => p.valueLow !== undefined) : x.valueLow !== undefined;
   const amount = ps ? and(ps.map((p) => `${p.valueLow !== undefined ? `${eur(p.valueLow)} to ` : ""}${eur(p.value)} from ${place(p.country)}`))
     : x.valueLow !== undefined ? `${eur(x.valueLow)} to ${eur(x.value)}` : eur(x.value);
-  // What rides with a cart in parcels counts in a parcel's higher reading only (landed.ts Parcel), so it is a range.
+  // What rides with a cart in parcels counts in a parcel's higher reading only (landed.ts Parcel), so it is a range,
+  // each rider at the higher of its own readings where it has two (riderRead).
   const rids = riderIds(x), many = rids.length > 1;
-  const each = !ps || !riders.length ? "" : ranged ? `each parcel is first without ${and(rids)}, then with ${many ? "them" : "it"}, as ${many ? "they ride" : "it rides"} in one of the parcels and Sprue can't say which`
+  const highOf = (y: Rider) => either(y) || y.vat === "not stated" ? "as not holding VAT" : y.vat === "included" && !QUOTED[y.supplier] ? "as it is, as its rate is not known"
+    : y.vat === "included" && abroad(y) ? "without its seller's own rate" : "";
+  const highs = [...new Set(riders.map(highOf).filter((h) => h))].map((h) => [h, [...new Set(riders.filter((y) => highOf(y) === h).map((y) => md(y.id)))]] as [string, string[]]);
+  const highText = highs.length ? `, counting ${and(highs.map(([h, ids]) => `${and(ids)}'s ${ids.length > 1 ? "prices" : "price"} ${h}`))}` : "";
+  const each = !ps || !riders.length ? "" : ranged ? `each parcel is first without ${and(rids)}, then with ${many ? "them" : "it"}${highText}, as ${many ? "they ride" : "it rides"} in one of the parcels and Sprue can't say which`
     : `each counts ${and(rids)}, as ${many ? "they ride" : "it rides"} in one of them and Sprue can't say which`;
   const value = ranged
     ? `${amount} (${goods}${asIs.length ? "" : orVat}: ${[...why, ...(asIs.length ? [`${asIsText}${netOther ? ", and every other price without VAT" : ""}`] : []), ...(each ? [each] : [])].join("; ")})`
@@ -1490,7 +1498,7 @@ function italyNotes(input: HandoffInput, carts: Landed[]): string[] {
     ...(own.some((x) => x.ship === undefined && ((x.rule && !x.rule.allIn) || x.landing)) ? [`Where a figure says before shipping, the quote counts none: the shop gives it at checkout${own.some((x) => x.ship === undefined && x.landing && anySide(x)) ? `, where ${shops(own.filter((x) => x.ship === undefined && x.landing && anySide(x)))} may add none, as its terms put regular shipping in its price` : ""}.`] : []),
     ...(carts.some((x) => x.outside || (x.eu && !x.landing)) ? [`No figure holds the courier's own fee for collecting VAT or duty${carts.some((x) => x.rule?.ddp || (x.landing?.ddp && x.outside)) ? `: JLCPCB's FAQ gives Italy's as ${COURIER_FEES}` : ""}.`] : []),
     ...(ridden.length ? [`A line riding along is in the same parcel (catalog.json shipsWith)${!ridden.some((x) => x.rule || x.landing!.from !== "eu") ? ", but"
-      : ridden.some((x) => x.landing?.from === "eu") ? ": in a parcel that may come from outside the EU it counts toward the €150 and the items, and in any parcel" : ": it counts toward the €150 and the items, but"} its own price and VAT are not in these figures${ridden.some((x) => x.parcels) ? "; in a cart that is a parcel from each country, it counts toward each parcel's €150, as Sprue can't say which it rides in" : ""}.`] : []),
+      : ridden.some((x) => x.landing?.from === "eu") ? ": in a parcel that may come from outside the EU it counts toward the €150 and the items, and in any parcel" : ": it counts toward the €150 and the items, but"} its own price and VAT are not in these figures${ridden.some((x) => x.parcels) ? "; in a cart that is a parcel from each country, it counts toward each parcel's €150 at that parcel's higher reading, as Sprue can't say which it rides in" : ""}.`] : []),
     ...(riding.length ? [`A cart in another order's parcel (catalog.json shipsWith) is not landed on its own: ${riding.every((x) => fromEu(hostOf(carts, x)))
       ? "that parcel ships from inside the EU and clears no customs, so its parts add no import charges."
       : `its parts count toward that parcel's €150 and items, in that order's cart where Sprue lands one${riding.some((x) => hostOf(carts, x)?.parcels) ? " (toward each parcel's, where that cart is a parcel from each country, as Sprue can't say which they go in)" : ""}${riding.some((x) => fromEu(hostOf(carts, x))) ? ", and add no import charges to a parcel from inside the EU, which clears no customs" : ""}.`}`] : []),

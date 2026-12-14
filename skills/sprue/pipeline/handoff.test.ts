@@ -1054,7 +1054,7 @@ test("in Italy: a Craftcloud cart from partners in two countries outside the EU 
   ]) assert.ok(rides.italy.includes(s), `${s}\n\n${rides.italy}`);
   assert.ok(rides.readme.includes("| Craftcloud | 2 parcels: hook (China), lid (Japan), with panel riding along in one |"), rides.readme);
   assert.ok(rides.italy.includes("One of the parcels also holds panel, bought from Laserboost in the same checkout (catalog.json shipsWith), worth €30.00, and Sprue can't say which. It counts toward each parcel's €150 and the items below, but its own price and VAT are not in these figures."), rides.italy);
-  assert.ok(rides.readme.includes("its own price and VAT are not in these figures; in a cart that is a parcel from each country, it counts toward each parcel's €150, as Sprue can't say which it rides in."), rides.readme);
+  assert.ok(rides.readme.includes("its own price and VAT are not in these figures; in a cart that is a parcel from each country, it counts toward each parcel's €150 at that parcel's higher reading, as Sprue can't say which it rides in."), rides.readme);
   // The cart riding in it is in one of those parcels too, which Sprue can't say.
   const riding = quotedHandoff(t, [hook, lid, panel], [from("hook", 90, "excluded", "China"), from("lid", 50, "excluded", "Japan"), ship, { ...quoted("panel", "Laserboost", 30, "excluded"), shipsWith: "Craftcloud" }], "panel");
   for (const s of [
@@ -1085,6 +1085,20 @@ test("in Italy: a Craftcloud cart from partners in two countries outside the EU 
   ]) assert.ok(pushed.italy.includes(s), `${s}\n\n${pushed.italy}`);
   assert.doesNotMatch(pushed.italy, /not in these figures/);
   assert.ok(pushed.readme.includes("| May be over €150: no figure |"), pushed.readme);
+  // A rider whose own quote gives two readings counts in each parcel's higher reading at the higher of them, said with
+  // it: its lower reading is in no figure, so it is not said.
+  const rider = (id: string, shop: string, total: number, vat: "excluded" | "included" | "not stated") => ({ ...quoted(id, shop, total, vat), shipsWith: "Craftcloud" });
+  const notSaid = quotedHandoff(t, [hook, lid, panel], [from("hook", 100, "excluded", "China"), from("lid", 30, "excluded", "Japan"), ship, rider("panel", "Laserboost", 20, "not stated")]);
+  assert.ok(notSaid.italy.includes("The parcels are worth €100.00 to €120.00 from China and €30.00 to €50.00 from Japan (the goods, with any shipping Craftcloud's prices hold, and without VAT: each parcel is first without panel, then with it, counting panel's price as not holding VAT, as it rides in one of the parcels and Sprue can't say which), each up to €150,"), notSaid.italy);
+  assert.doesNotMatch(notSaid.italy, /counts first as holding it/);
+  // With VAT from Laserboost in Spain, without Spain's 21%: €24.20 is €20.00. With VAT from a shop Sprue has no rule
+  // for, as it is.
+  const abroad = quotedHandoff(t, [hook, lid, panel, plate], [from("hook", 100, "excluded", "China"), from("lid", 30, "excluded", "Japan"), ship, rider("panel", "Laserboost", 24.2, "included"), rider("plate", "Acme Parts", 5, "included")]);
+  assert.ok(abroad.italy.includes("The parcels are worth €100.00 to €125.00 from China and €30.00 to €55.00 from Japan (the goods, with any shipping Craftcloud's prices hold, and without VAT: each parcel is first without panel and plate, then with them, counting panel's price without its seller's own rate and plate's price as it is, as its rate is not known, as they ride in one of the parcels and Sprue can't say which),"), abroad.italy);
+  assert.doesNotMatch(abroad.italy, /counts first without Italy's 22%/);
+  // A rider worth nothing makes no range: each parcel counts it as it is.
+  const free = quotedHandoff(t, [hook, lid], [from("hook", 90, "excluded", "China"), from("lid", 50, "excluded", "Japan"), ship, { ...ql("cable", "Adafruit", 0), shipsWith: "Craftcloud" }]);
+  assert.ok(free.italy.includes("The parcels are worth €90.00 from China and €50.00 from Japan (the goods, with any shipping Craftcloud's prices hold: Adafruit's price counts as it is, as Sprue does not know whether it holds VAT, and every other price without VAT; each counts cable, as it rides in one of them and Sprue can't say which), each up to €150,"), free.italy);
 });
 
 test("in Italy: a Craftcloud cart from partners in three countries outside the EU says each parcel's side and duty", (t) => {

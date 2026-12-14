@@ -704,7 +704,8 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   and its shipping's as recorded: from inside the EU, Germany's 19% (All3DP's own rate) where a partner is in
   Germany (for every line, as Sprue does not split the cart), Italy's 22% where none is; from outside, as JLCCNC's,
   without DDP, and from partners in two countries outside it, as a parcel from each country, each with its own €150
-  line and at least an item (each counting a line riding in the cart, as Sprue can't say which parcel it goes in),
+  line and at least an item (each counting a line riding in the cart at its higher reading only, as Sprue can't say
+  which parcel it goes in, so a parcel over €150 only with it may be over it),
   where every parcel is up to €150 the figures adding up their duties and fees and the one shipping figure. A Craftcloud line riding in another shop's parcel counts toward that parcel's €150 by its own quote:
   where the quote names the country its partner ships from, by its word on VAT (a price with VAT from a partner in
   Germany counts without Italy's 22% at one reading and without Germany's 19% at the other, from anywhere else
@@ -717,7 +718,8 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   22% on every price without it, on the shipping (but one `shippingVat` says holds VAT), the duty and the fee. Its parcel counts toward €150 without VAT or
   the shipping `catalog.json` records (a price that holds its shipping, as Craftcloud's does or one whose shop's
   shipping is 0, counts with it), a
-  price whose quote does not say first as holding it, then as not; where the two fall on either side, the parcel may
+  price whose quote does not say first as holding it, then as not (and a parcel of a cart in parcels first without
+  what rides with the cart, then with it); where the two fall on either side, the parcel may
   be over €150 and gets no figure from outside the EU, and it says so. A shop not in `QUOTED` gets Sprue's figure
   only. A parcel's VAT toward €150 is each price's own: one at Craftcloud's rate, in its own cart or riding in another's
   (its shop's price holds VAT where it applies), a rider's from a quote that does not say where its partner ships
