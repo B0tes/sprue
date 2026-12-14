@@ -2,6 +2,40 @@
 
 Newest entry first. Each run adds one entry; Tobias can reply inline.
 
+## 2026-12-14 (a Craftcloud cart from two countries outside the EU is a parcel from each)
+**Shipped:** the next item from PLAN's made-part quotes item, from the Italy rules.
+- A Craftcloud cart whose quotes say partners in two or more countries outside the EU (`shopQuote.shipsFrom`) now
+  lands from outside it as a parcel from each country, each with its own €150 line and at least an item, and takes
+  its quotes' word on VAT and its shipping's. Before, it counted from either side of the border, every price as not
+  saying whether it holds VAT, as one parcel: a hook at €100.00 from China and a lid at €61.00 with VAT from Japan came
+  to €161.00 and got no figure from outside the EU. Now they are €100.00 and €50.00, each up to €150, and the figure is
+  €203.00 to €207.40.
+- The figure comes only where every parcel is up to €150. The part's ORDER.md gives each parcel's worth and side,
+  names a parcel that is or may be over €150 and says the €3 duty still holds for one up to it, counts the items at
+  least one a parcel (2 to 3 items where one country ships two parts), and the README's row lists the parcels. A line
+  riding in such a cart counts in each parcel's higher reading only, as Sprue can't say which it goes in, so a parcel
+  over €150 only with it may be over; which parcel it goes in is the new residual on PLAN's line.
+- One country spelt two ways is one parcel: Sprue now compares countries by their letters, without accents, and reads
+  a few other names as one (the USA and the United States, the UK and Great Britain, the PRC and China). Hong Kong
+  stays its own. The examples have no such cart, so their figures are as before.
+
+**Checked:** new tests land two and three countries, one parcel over, one that may be over, riders of each kind, a
+cart riding in a cart of parcels and the spellings, and check the words in each case. Planted faults: 60, all caught.
+**Review:** six rounds, each finding checked by a second reader; the first three by two readers (numbers and words),
+the last three by one. Round one found 9 (a doubled comma, stale docs, spellings splitting one country into two
+parcels each under €150, riding words that named one parcel, over-€150 words that denied a small parcel its €3 duty,
+missing tests); round two 5 (a parcel called over €150 only because a rider was counted in it, punctuation still
+splitting a country, a handling-fee sentence, riders' words naming figures where there were none, missing tests);
+round three 3 (a rider's own two readings said where only one counts, an untested branch, docs); round four 2
+(several riders' readings said in the singular, the cart's own unsaid price read of a rider too); round five 1 (a
+clause in the wrong order); round six, over every kind of rider, none. All fixed, with tests.
+**Preview:** https://anatomy-2-git-claude-2026-12-14-two-parcels-b0tes-projects.vercel.app
+**PR:** #77, stacked on #76
+**Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product
+passes, seeded faults 11 of 11 caught with 0 false alarms, the board VERIFIED. Ponder not yet, unchanged ($5,371.43).
+Suite 753 tests: 748 pass here. The other 5 are the browser's quiet-console checks, which this container's Chromium
+fails with a GPU-stall warning on the base commit too (CI passed them on #76); CI's browser job runs them.
+
 ## 2026-12-13 (a shop's shipping goes back into euros at the rate it was converted at)
 **Shipped:** the next item from PLAN's made-part quotes item, from the Italy rules.
 - catalog.json's `shippingUsdPerEur` gives the dollars to the euro a shop's shipping, read at its checkout in euros,
