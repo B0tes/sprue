@@ -1293,7 +1293,7 @@ function worthText(x: Landed): string {
   const each = !ps || !riders.length ? "" : ranged ? `each parcel is first without ${and(rids)}, then with ${many ? "them" : "it"}${highText}, as ${many ? "they ride" : "it rides"} in one of the parcels and Sprue can't say which`
     : `each counts ${and(rids)}, as ${many ? "they ride" : "it rides"} in one of them and Sprue can't say which`;
   const value = ranged
-    ? `${amount} (${goods}${asIs.length ? "" : orVat}: ${[...why, ...(asIs.length ? [`${asIsText}${netOther ? ", and every other price without VAT" : ""}`] : []), ...(each ? [each] : [])].join("; ")})`
+    ? `${amount} (${goods}${asIs.length ? "" : orVat}: ${[...why, ...(each ? [each] : []), ...(asIs.length ? [`${asIsText}${netOther ? ", and every other price without VAT" : ""}`] : [])].join("; ")})`
     : `${amount} (${goods}${!noVat ? "" : !asIs.length ? orVat : `: ${asIsText}, and every other price without VAT`}${each ? `; ${each}` : ""})`;
   // Which side of €150 it is on, and whether it is near enough to fall on either: a cart in parcels, each parcel's,
   // said once where they agree.
