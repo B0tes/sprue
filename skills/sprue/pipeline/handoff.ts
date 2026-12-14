@@ -1192,7 +1192,7 @@ function cartText(input: HandoffInput, x: Landed): string[] {
   // Riders count toward the €150 and the items of a cart Sprue lands from outside the EU (a parcel from inside it has
   // neither), never toward its figures; another's checkout charges them with its own.
   const landsHere = !c.ridesWith && (x.quoted ? landsQuoted : !!r);
-  const ridersText = c.riders.length ? [`${x.parcels ? "One of the parcels" : "The parcel"} also holds ${and(riderIds(x))}, bought from ${and([...new Set(c.riders.map((y) => md(y.supplier)))])} in the same checkout (catalog.json shipsWith), worth ${eur(x.riders)}${x.parcels ? ", and Sprue can't say which" : ""}. ${x.parcels ? `${c.riders.length > 1 ? "They count" : "It counts"} toward each parcel's €150 and the items below, but ${c.riders.length > 1 ? "their" : "its"} own price and VAT are not in these figures.` : !landsHere ? "They are in the parcel's value and its items too, for its charges into Italy." : x.landing?.from === "eu" ? "Their own price and VAT are not in the figures below." : x.eu || x.outside ? "They count toward the €150 and the items below, but their own price and VAT are not in these figures." : "They count toward the €150 and the items below."}`, ""] : [];
+  const ridersText = c.riders.length ? [`${x.parcels ? "One of the parcels" : "The parcel"} also holds ${and(riderIds(x))}, bought from ${and([...new Set(c.riders.map((y) => md(y.supplier)))])} in the same checkout (catalog.json shipsWith), worth ${eur(x.riders)}${x.parcels ? ", and Sprue can't say which" : ""}. ${x.parcels ? `${c.riders.length > 1 ? "They count" : "It counts"} toward each parcel's €150 and the items below${x.eu || x.outside ? `, but ${c.riders.length > 1 ? "their" : "its"} own price and VAT are not in these figures` : ""}.` : !landsHere ? "They are in the parcel's value and its items too, for its charges into Italy." : x.landing?.from === "eu" ? "Their own price and VAT are not in the figures below." : x.eu || x.outside ? "They count toward the €150 and the items below, but their own price and VAT are not in these figures." : "They count toward the €150 and the items below."}`, ""] : [];
   // Its parts are in another's parcel: that parcel's landing is theirs.
   const inParcel = !c.ridesWith ? "" : fromEu(host)
     ? `Its parts go in the ${md(c.ridesWith)} order's parcel, not one of their own. That parcel ships from inside the EU and clears no customs, so they add no import charges.`
@@ -1278,10 +1278,13 @@ function worthText(x: Landed): string {
   const ps = x.parcels, ranged = ps ? ps.some((p) => p.valueLow !== undefined) : x.valueLow !== undefined;
   const amount = ps ? and(ps.map((p) => `${p.valueLow !== undefined ? `${eur(p.valueLow)} to ` : ""}${eur(p.value)} from ${place(p.country)}`))
     : x.valueLow !== undefined ? `${eur(x.valueLow)} to ${eur(x.value)}` : eur(x.value);
-  const each = ps && riders.length ? `; each counts ${and(riderIds(x))}, as ${riderIds(x).length > 1 ? "they ride" : "it rides"} in one of them and Sprue can't say which` : "";
+  // What rides with a cart in parcels counts in a parcel's higher reading only (landed.ts Parcel), so it is a range.
+  const rids = riderIds(x), many = rids.length > 1;
+  const each = !ps || !riders.length ? "" : ranged ? `each parcel is first without ${and(rids)}, then with ${many ? "them" : "it"}, as ${many ? "they ride" : "it rides"} in one of the parcels and Sprue can't say which`
+    : `each counts ${and(rids)}, as ${many ? "they ride" : "it rides"} in one of them and Sprue can't say which`;
   const value = ranged
-    ? `${amount} (${goods}${asIs.length ? "" : orVat}: ${[...why, ...(asIs.length ? [`${asIsText}${netOther ? ", and every other price without VAT" : ""}`] : [])].join("; ")}${each})`
-    : `${amount} (${goods}${!noVat ? "" : !asIs.length ? orVat : `: ${asIsText}, and every other price without VAT`}${each})`;
+    ? `${amount} (${goods}${asIs.length ? "" : orVat}: ${[...why, ...(asIs.length ? [`${asIsText}${netOther ? ", and every other price without VAT" : ""}`] : []), ...(each ? [each] : [])].join("; ")})`
+    : `${amount} (${goods}${!noVat ? "" : !asIs.length ? orVat : `: ${asIsText}, and every other price without VAT`}${each ? `; ${each}` : ""})`;
   // Which side of €150 it is on, and whether it is near enough to fall on either: a cart in parcels, each parcel's,
   // said once where they agree.
   const nearText = ` (within €${NEAR_EUR} of it: customs converts at its own rate${r?.from === "outside" && !r.allIn ? ", and JLCPCB's VAT page says JLC collects VAT at checkout on orders up to $170" : ""}, so it may fall on either side)`;
@@ -1326,7 +1329,7 @@ const overDuty = (x: Landed) => {
   const ddp = (x.rule ?? x.landing)?.ddp, over = x.parcels?.filter((p) => !p.small) ?? [], small = x.parcels?.filter((p) => p.small) ?? [];
   const from = (ps: Parcel[]) => `${ps.length > 1 ? "parcels" : "parcel"} from ${and(ps.map((p) => place(p.country)))}`;
   return !small.length ? `the duty is the parts' own tariff rate, not €3, and the VAT and the courier's fee are paid on import${ddp ? `, or at the checkout if the parcel ships ${DDP}` : ""}, with the EU's €2 handling fee`
-    : `the duty on the ${from(over)} is the parts' own tariff rate, not €3, and ${over.length > 1 ? "their" : "its"} VAT and the courier's fee are paid on import${ddp ? `, or at the checkout if it ships ${DDP}` : ""}; the ${small.length > 1 ? "ones" : "one"} from ${and(small.map((p) => place(p.country)))}, up to €150, ${small.length > 1 ? "take" : "takes"} the €3 duty an item. Each parcel pays the EU's €2 handling fee`;
+    : `the duty on the ${from(over)} is the parts' own tariff rate, not €3, and ${over.length > 1 ? "their" : "its"} VAT and the courier's fee are paid on import${ddp ? `, or at the checkout if it ships ${DDP}` : ""}; the ${small.length > 1 ? "ones" : "one"} from ${and(small.map((p) => place(p.country)))}, up to €150, ${small.length > 1 ? "take" : "takes"} the €3 duty an item. The parcels pay the EU's €2 handling fee`;
 };
 /** A cart of several lines with a shop's quote among them: Sprue counts one parcel, but the shop may ship them apart;
  * a cart in parcels, one a country, each parcel of several lines. */

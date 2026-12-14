@@ -1030,7 +1030,7 @@ test("in Italy: a Craftcloud cart from partners in two countries outside the EU 
   assert.ok(three.readme.includes("| Craftcloud | 2 parcels: hook and pin (China), lid (Japan) |"), three.readme);
   // One parcel over €150: no figure, the words naming it, the other's side said too.
   const over = quotedHandoff(t, [hook, lid], [from("hook", 160, "excluded", "China"), from("lid", 20, "excluded", "Japan"), ship]);
-  assert.ok(over.italy.includes("outside the EU, a parcel from each: the parcels are worth €160.00 from China and €20.00 from Japan (the goods, with any shipping Craftcloud's prices hold, and without VAT), the one from China over €150 (within €20 of it: customs converts at its own rate, so it may fall on either side) and the one from Japan up to €150. Over €150, the duty on the parcel from China is the parts' own tariff rate, not €3, and its VAT and the courier's fee are paid on import; the one from Japan, up to €150, takes the €3 duty an item. Each parcel pays the EU's €2 handling fee for 2 items, one a parcel: you have no say in how the seller declares the parcels."), over.italy);
+  assert.ok(over.italy.includes("outside the EU, a parcel from each: the parcels are worth €160.00 from China and €20.00 from Japan (the goods, with any shipping Craftcloud's prices hold, and without VAT), the one from China over €150 (within €20 of it: customs converts at its own rate, so it may fall on either side) and the one from Japan up to €150. Over €150, the duty on the parcel from China is the parts' own tariff rate, not €3, and its VAT and the courier's fee are paid on import; the one from Japan, up to €150, takes the €3 duty an item. The parcels pay the EU's €2 handling fee for 2 items, one a parcel: you have no say in how the seller declares the parcels."), over.italy);
   assert.ok(over.italy.includes("so it gives no figure from outside the EU, as the parcel from China is over €150."), over.italy);
   assert.ok(over.readme.includes("| None: it ships from outside the EU | Over €150: no figure |"), over.readme);
   // One that may be over: its two readings, and why.
@@ -1049,7 +1049,7 @@ test("in Italy: a Craftcloud cart from partners in two countries outside the EU 
   const panel = line({ id: "panel", process: "sheet", file: "fab/panel.step", spec: { material: "stainless steel 304", thicknessMm: 1.5 } });
   const rides = quotedHandoff(t, [hook, lid, panel], [from("hook", 90, "excluded", "China"), from("lid", 50, "excluded", "Japan"), ship, { ...quoted("panel", "Laserboost", 30, "excluded"), shipsWith: "Craftcloud" }]);
   for (const s of [
-    "The parcels are worth €120.00 from China and €80.00 from Japan (the goods, with any shipping Craftcloud's prices hold, and without VAT; each counts panel, as it rides in one of them and Sprue can't say which), each up to €150,",
+    "The parcels are worth €90.00 to €120.00 from China and €50.00 to €80.00 from Japan (the goods, with any shipping Craftcloud's prices hold, and without VAT: each parcel is first without panel, then with it, as it rides in one of the parcels and Sprue can't say which), each up to €150,",
     "for 3 items, one a parcel and one for panel: you have no say in how the seller declares the parcels.",
   ]) assert.ok(rides.italy.includes(s), `${s}\n\n${rides.italy}`);
   assert.ok(rides.readme.includes("| Craftcloud | 2 parcels: hook (China), lid (Japan), with panel riding along in one |"), rides.readme);
@@ -1069,12 +1069,48 @@ test("in Italy: a Craftcloud cart from partners in two countries outside the EU 
   const laser = (id: string, total: number) => ({ ...quoted(id, "Laserboost", total, "excluded"), shipsWith: "Craftcloud" });
   const many = quotedHandoff(t, [hook, lid, pin, cap, panel, plate], [from("hook", 40, "excluded", "China"), from("lid", 30, "excluded", "Japan"), from("pin", 20, "excluded", "China"), from("cap", 10, "excluded", "Japan"), ship, laser("panel", 20), laser("plate", 10)]);
   for (const s of [
-    "The parcels are worth €90.00 from China and €70.00 from Japan (the goods, with any shipping Craftcloud's prices hold, and without VAT; each counts panel and plate, as they ride in one of them and Sprue can't say which), each up to €150,",
+    "The parcels are worth €60.00 to €90.00 from China and €40.00 to €70.00 from Japan (the goods, with any shipping Craftcloud's prices hold, and without VAT: each parcel is first without panel and plate, then with them, as they ride in one of the parcels and Sprue can't say which), each up to €150,",
     "for 3 to 6 items (3 if the parts from each country go on one line of its parcel's customs declaration and panel and plate on another, 6 if each has a line of its own): you have no say in how the seller declares the parcels.",
     "Sprue counts hook and pin (China), lid and cap (Japan) as a parcel each: if Craftcloud's checkout ships a parcel's parts apart, each parcel has its own €150 line, items, charges and shipping.",
     "One of the parcels also holds panel and plate, bought from Laserboost in the same checkout (catalog.json shipsWith), worth €30.00, and Sprue can't say which. They count toward each parcel's €150",
   ]) assert.ok(many.italy.includes(s), `${s}\n\n${many.italy}`);
   assert.ok(many.readme.includes("| Craftcloud | 2 parcels: hook and pin (China), lid and cap (Japan), with panel and plate riding along in one |"), many.readme);
+  // A parcel over €150 only if what rides with the cart goes in it may be over it: the hook's €100.00 from China and
+  // the panel's €60.00, which may go with the lid instead. There is no figure, so the riders' own price is in none.
+  const pushed = quotedHandoff(t, [hook, lid, panel], [from("hook", 100, "excluded", "China"), from("lid", 30, "excluded", "Japan"), ship, { ...quoted("panel", "Laserboost", 60, "excluded"), shipsWith: "Craftcloud" }]);
+  for (const s of [
+    "the parcels are worth €100.00 to €160.00 from China and €30.00 to €90.00 from Japan (the goods, with any shipping Craftcloud's prices hold, and without VAT: each parcel is first without panel, then with it, as it rides in one of the parcels and Sprue can't say which), the one from China up to €150 at the first and over it at the second and the one from Japan up to €150.",
+    "so it gives no figure from outside the EU, as the parcel from China may be over €150.",
+    "It counts toward each parcel's €150 and the items below.",
+  ]) assert.ok(pushed.italy.includes(s), `${s}\n\n${pushed.italy}`);
+  assert.doesNotMatch(pushed.italy, /not in these figures/);
+  assert.ok(pushed.readme.includes("| May be over €150: no figure |"), pushed.readme);
+});
+
+test("in Italy: a Craftcloud cart from partners in three countries outside the EU says each parcel's side and duty", (t) => {
+  const from = (id: string, total: number, shipsFrom: string) => {
+    const x = quoted(id, "Craftcloud", total, "excluded");
+    return { ...x, shopQuote: { ...x.shopQuote!, shipsFrom } };
+  };
+  const parts = ["hook", "lid", "pin"].map((id) => line({ id, process: "print", file: `fab/${id}.stl`, spec: { material: "PA12", volumeCm3: 1 } }));
+  const ship = ql("ship:Craftcloud", "Craftcloud", 12.5);
+  // Two over €150 and one up to it: the duty on the two, and the €3 on the one.
+  const two = quotedHandoff(t, parts, [from("hook", 180, "China"), from("lid", 175, "USA"), from("pin", 20, "Japan"), ship]);
+  for (const s of [
+    "the parcels are worth €180.00 from China, €175.00 from the USA and €20.00 from Japan (the goods, with any shipping Craftcloud's prices hold, and without VAT), the one from China over €150, the one from the USA over €150 and the one from Japan up to €150.",
+    "Over €150, the duty on the parcels from China and the USA is the parts' own tariff rate, not €3, and their VAT and the courier's fee are paid on import; the one from Japan, up to €150, takes the €3 duty an item. The parcels pay the EU's €2 handling fee for 3 items, one a parcel:",
+    "as the parcel from China is over €150 and the parcel from the USA is over €150.",
+  ]) assert.ok(two.italy.includes(s), `${s}\n\n${two.italy}`);
+  // One over and two up to it.
+  const one = quotedHandoff(t, parts, [from("hook", 180, "China"), from("lid", 30, "USA"), from("pin", 20, "Japan"), ship]);
+  assert.ok(one.italy.includes("Over €150, the duty on the parcel from China is the parts' own tariff rate, not €3, and its VAT and the courier's fee are paid on import; the ones from the USA and Japan, up to €150, take the €3 duty an item."), one.italy);
+  // Every parcel over: said once, and the duty for all of them.
+  const all = quotedHandoff(t, parts.slice(0, 2), [from("hook", 180, "China"), from("lid", 175, "Japan"), ship]);
+  for (const s of [
+    "the parcels are worth €180.00 from China and €175.00 from Japan (the goods, with any shipping Craftcloud's prices hold, and without VAT), each over €150. Over €150, the duty is the parts' own tariff rate, not €3, and the VAT and the courier's fee are paid on import, with the EU's €2 handling fee for 2 items, one a parcel:",
+    "as the parcel from China is over €150 and the parcel from Japan is over €150.",
+  ]) assert.ok(all.italy.includes(s), `${s}\n\n${all.italy}`);
+  assert.ok(all.readme.includes("| Over €150: no figure |"), all.readme);
 });
 
 test("in Italy: shipping read at the checkout with VAT or without it, as catalog.json's shippingVat says, is taken so", (t) => {

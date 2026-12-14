@@ -548,6 +548,11 @@ test("Craftcloud's quotes that say partners in two countries outside the EU: a p
   const cable = { ...q("cable", "Adafruit", 25), shipsWith: "Craftcloud" };
   const rides = landed(cartsOf(quotes([fromPartner("hook", 100, "excluded", "China"), fromPartner("lid", 50, "excluded", "Japan"), cable, q("ship:Craftcloud", "Craftcloud", 12.5)]), new Set(["hook", "lid"]))[0], FX);
   assert.deepEqual([rides.parcels?.map((p) => p.value), rides.items, rides.riders], [[120, 70], [3, 3], 20]);
+  // Each counts it at its higher reading only, as it may go in the other: €100.00 to €120.00 and €50.00 to €70.00.
+  assert.deepEqual([rides.parcels?.map((p) => p.valueLow), rides.valueLow, rides.small], [[100, 50], 100, true]);
+  // So a parcel over €150 only with it may be over: the hook's €100.00 and a €60.00 rider, €100.00 to €160.00.
+  const pushed = landed(cartsOf(quotes([fromPartner("hook", 100, "excluded", "China"), fromPartner("lid", 30, "excluded", "Japan"), { ...q("cable", "Adafruit", 75), shipsWith: "Craftcloud" }, q("ship:Craftcloud", "Craftcloud", 12.5)]), new Set(["hook", "lid"]))[0], FX);
+  assert.deepEqual([pushed.parcels?.map((p) => [p.valueLow, p.value, p.small]), pushed.valueLow, pushed.value, pushed.small, pushed.outside], [[[100, 160, false], [30, 90, true]], 100, 160, false, undefined]);
   nearAll(rides.outside, [150 * 1.22 + 10 + 5 * 3, 150 * 1.22 + 12.2 + 5 * 1.22 * 3], "with a rider");
   // A cart riding in another's parcel has no parcels of its own: that parcel's are its.
   const riding = cartsOf(quotes([q("lid", "JLC3DP", 1.4), { ...fromPartner("hook", 100, "excluded", "China"), shipsWith: "JLC3DP" }, { ...fromPartner("cap", 50, "excluded", "Japan"), shipsWith: "JLC3DP" }]),
@@ -555,12 +560,17 @@ test("Craftcloud's quotes that say partners in two countries outside the EU: a p
   assert.deepEqual([riding.cart.ridesWith, riding.parcels], ["JLC3DP", undefined]);
   // Other names of one country outside the EU are that country, so one parcel, its partner as the first quote spells
   // it: here €160.00, over €150, where two parcels would each be up to it.
-  for (const [a, b] of [["USA", "the United States"], ["U.S.", "United States of America"], ["UK", "Great Britain"], ["PRC", "China"], ["Türkiye", "Turkey"], ["Republic of Korea", "South Korea"], ["Viet Nam", "Vietnam"]]) {
+  for (const [a, b] of [["USA", "the United States"], ["U.S.", "United States of America"], ["UK", "Great Britain"], ["PRC", "China"], ["Türkiye", "Turkey"], ["Republic of Korea", "South Korea"], ["Viet Nam", "Vietnam"],
+    ["China", "China."], ["P.R. China", "China"], ["Korea, Republic of", "South Korea"], ["Curaçao", "Curacao"], ["Hong Kong SAR", "Hong-Kong"]]) {
     const one = landedQuote([fromPartner("hook", 100, "excluded", a), fromPartner("lid", 60, "excluded", b)], 10);
     assert.deepEqual([one.landing?.partners, one.parcels, one.value, one.small, one.outside], [[a], undefined, 160, false, undefined], `${a} and ${b}`);
   }
-  // A place with its own customs is not another name: Hong Kong and China are two parcels.
+  // A place with its own customs is not another name: Hong Kong and China are two parcels. Nor are two names in no
+  // Latin letters one, though neither has a letter Sprue keys by.
   assert.deepEqual(landedQuote([fromPartner("hook", 100, "excluded", "Hong Kong"), fromPartner("lid", 60, "excluded", "China")], 10).parcels?.map((p) => p.country), ["Hong Kong", "China"]);
+  assert.deepEqual(landedQuote([fromPartner("hook", 100, "excluded", "中国"), fromPartner("lid", 60, "excluded", "日本")], 10).parcels?.map((p) => p.country), ["中国", "日本"]);
+  // A member state's other name, however punctuated or accented, is in the EU: Éire is Ireland.
+  assert.deepEqual(landedQuote([fromPartner("hook", 100, "excluded", "Éire"), fromPartner("lid", 60, "excluded", "Czech Republic.")], 10).landing?.partners, ["Ireland", "Czechia"]);
   // One country outside the EU, or partners in the EU: no parcels, as before.
   for (const lines of [[fromPartner("hook", 100, "excluded", "China")], [fromPartner("hook", 100, "excluded", "China"), fromPartner("lid", 50, "excluded", "china")],
     [fromPartner("hook", 100, "excluded", "Germany"), fromPartner("lid", 50, "excluded", "Poland")], [fromPartner("hook", 100, "excluded", "Germany"), fromPartner("lid", 50, "excluded", "China")]])

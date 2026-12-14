@@ -105,21 +105,26 @@ export type VatHeld = ShopQuote["vat"];
 export const EU_COUNTRIES = ["Austria", "Belgium", "Bulgaria", "Croatia", "Cyprus", "Czechia", "Denmark", "Estonia", "Finland", "France",
   "Germany", "Greece", "Hungary", "Ireland", "Italy", "Latvia", "Lithuania", "Luxembourg", "Malta", "Netherlands", "Poland", "Portugal",
   "Romania", "Slovakia", "Slovenia", "Spain", "Sweden"];
-/** Other English names of member states, as Sprue reads them. */
-const EU_ALIASES: Record<string, string> = { "czech republic": "czechia", holland: "netherlands", "slovak republic": "slovakia",
-  "republic of ireland": "ireland", eire: "ireland" };
-/** Other names of countries outside the EU, by their letters only, as Sprue reads them: landed() counts a parcel from
- * each country a cart's quotes name, so two names of one are one country. A name not here is its own country, which
- * `sprue validate` notes (catalog.ts), so a country spelt two other ways is seen. */
-const OUTSIDE_ALIASES: Record<string, string> = { us: "united states", usa: "united states", unitedstatesofamerica: "united states",
-  uk: "united kingdom", gb: "united kingdom", greatbritain: "united kingdom", britain: "united kingdom", prc: "china",
-  peoplesrepublicofchina: "china", mainlandchina: "china", korea: "south korea", republicofkorea: "south korea",
-  turkiye: "turkey", uae: "united arab emirates", russianfederation: "russia", vietnam: "viet nam" };
-/** A country's name as Sprue compares it: in lower case, without a leading "the", a member state's other English name
- * (EU_ALIASES) as EU_COUNTRIES spells it, and another name of a country outside the EU (OUTSIDE_ALIASES) as one. */
+/** Other English names of member states, by their letters only (countryKey), as Sprue reads them. */
+const EU_ALIASES: Record<string, string> = { czechrepublic: "czechia", holland: "netherlands", slovakrepublic: "slovakia",
+  republicofireland: "ireland", eire: "ireland" };
+/** Other names of countries outside the EU, by their letters only (countryKey), as Sprue reads them: landed() counts a
+ * parcel from each country a cart's quotes name, so two names of one are one country. A name not here is its own
+ * country, which `sprue validate` notes (catalog.ts), so a country spelt two other ways is seen. A place with customs
+ * of its own (Hong Kong) is not another name of its country. */
+const OUTSIDE_ALIASES: Record<string, string> = { us: "unitedstates", usa: "unitedstates", unitedstatesofamerica: "unitedstates",
+  uk: "unitedkingdom", gb: "unitedkingdom", greatbritain: "unitedkingdom", britain: "unitedkingdom",
+  unitedkingdomofgreatbritainandnorthernireland: "unitedkingdom", prc: "china", prchina: "china", chinaprc: "china",
+  peoplesrepublicofchina: "china", mainlandchina: "china", chinamainland: "china", hongkongsar: "hongkong", korea: "southkorea",
+  republicofkorea: "southkorea", korearepublicof: "southkorea", turkiye: "turkey", uae: "unitedarabemirates",
+  russianfederation: "russia" };
+/** A country's name as Sprue compares it: its letters only, in lower case, without a leading "the" or accents ("Viet
+ * Nam" and "Vietnam", "Curaçao" and "Curacao"), a member state's other English name (EU_ALIASES) as EU_COUNTRIES
+ * spells it, and another name of a country outside the EU (OUTSIDE_ALIASES) as one. A name in no Latin letters is
+ * compared as it is written. */
 const countryKey = (name: string) => {
   const k = name.trim().toLowerCase().replace(/^the\s+/, "").replace(/\s+/g, " "), l = k.normalize("NFD").replace(/[^a-z]/g, "");
-  return Object.hasOwn(EU_ALIASES, k) ? EU_ALIASES[k] : Object.hasOwn(OUTSIDE_ALIASES, l) ? OUTSIDE_ALIASES[l] : k;
+  return Object.hasOwn(EU_ALIASES, l) ? EU_ALIASES[l] : Object.hasOwn(OUTSIDE_ALIASES, l) ? OUTSIDE_ALIASES[l] : l || k;
 };
 /** A name's letters only, as NOT_A_COUNTRY is compared: "Not stated.", "E.U." and "n.a." are "notstated", "eu", "na". */
 const letters = (name: string) => countryKey(name).replace(/[^a-z]/g, "");
@@ -315,8 +320,8 @@ export type Landed = {
   value: number;
   /** The parcel's worth at the lower reading: a price that does not say whether it holds VAT (or counts as not saying,
    * as one at Craftcloud's rate does) as holding Italy's 22%,
-   * and one with VAT from a seller in another EU country as holding the higher of its own rate and Italy's; only
-   * where it differs from `value`. */
+   * and one with VAT from a seller in another EU country as holding the higher of its own rate and Italy's, and in a
+   * cart in parcels, each parcel without what rides with the cart (Parcel); only where it differs from `value`. */
   valueLow?: number;
   /** Worth up to €150 at every reading (`value`, the higher), so the €3 duty and IOSS apply. A parcel that may be
    * over it (`valueLow` up to €150, `value` over) is not: over €150 the duty is the parts' own tariff rate. */
@@ -336,7 +341,8 @@ export type Landed = {
 
 /** A parcel of a cart whose quotes say partners in more than one country outside the EU: the parts its partners in
  * `country` ship, `ids`, and what it is worth for the €150 line as Landed's `value`, `valueLow`, `small` and `near`
- * are of a cart, counting the lines that ride in the cart, as Sprue can't say which of the parcels they go in. */
+ * are of a cart. As Sprue can't say which of the parcels the lines that ride in the cart go in, `value` counts them
+ * and `valueLow` does not. */
 export type Parcel = { country: string; ids: string[]; value: number; valueLow?: number; small: boolean; near: boolean };
 
 /** Within NEAR_EUR of €150 at either reading, or on either side of it at the two: a parcel that may fall on either side. */
@@ -386,11 +392,12 @@ export function landed(c: Cart, fx: Fx): Landed {
   const rateHeld: VatHeld | undefined = ITALY[c.shop]?.allIn ? "not stated" : undefined;
   const reads = [...eurs.map((e, i) => worth(e, quoted ? counted[i] : rateHeld, home)), ...riderEurs.map((e, i) => worth(e, ...riderRead(c.riders[i])))];
   // Partners in more than one country outside the EU ship a parcel from each country, each with its own €150 line:
-  // each counts its own parts and, as Sprue can't say which parcel they go in, what rides with the cart.
+  // each counts its own parts and, as Sprue can't say which parcel they go in, what rides with the cart at its higher
+  // reading only, so a parcel over €150 only with them may be over it.
   const split = !c.ridesWith && landing?.from === "outside" && (landing.partners?.length ?? 0) > 1 ? landing.partners! : undefined;
   const parcels = split?.map((country): Parcel => {
     const mine = ownLines.flatMap((x, i) => (x.shipsFrom !== undefined && sameCountry(x.shipsFrom, country) ? [i] : []));
-    const rs = [...mine.map((i) => reads[i]), ...reads.slice(eurs.length)], hi = sum(rs.map((r) => r[1])), lo = sum(rs.map((r) => r[0]));
+    const hi = sum([...mine.map((i) => reads[i][1]), ...reads.slice(eurs.length).map((r) => r[1])]), lo = sum(mine.map((i) => reads[i][0]));
     return { country, ids: [...new Set(mine.map((i) => ownLines[i].id))], value: hi, ...(lo < hi ? { valueLow: lo } : {}), small: hi <= LOW_VALUE_EUR, near: nearOf(lo, hi) };
   });
   const value = parcels ? Math.max(...parcels.map((p) => p.value)) : sum(reads.map((r) => r[1]));
