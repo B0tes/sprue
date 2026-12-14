@@ -1035,13 +1035,13 @@ test("in Italy: a Craftcloud cart from partners in two countries outside the EU 
   assert.ok(over.readme.includes("| None: it ships from outside the EU | Over €150: no figure |"), over.readme);
   // One that may be over: its two readings, and why.
   const may = quotedHandoff(t, [hook, lid], [from("hook", 170.8, "not stated", "China"), from("lid", 20, "excluded", "Japan"), ship]);
-  assert.ok(may.italy.includes("the parcels are worth €140.00 to €170.80 from China and €20.00 from Japan (the goods, with any shipping Craftcloud's prices hold, and without VAT: a price whose quote does not say whether it holds VAT counts first as holding it, then as not), the one from China up to €150 at the first and over it at the second and the one from Japan up to €150."), may.italy);
+  assert.ok(may.italy.includes("the parcels are worth €140.00 to €170.80 from China and €20.00 from Japan (the goods, with any shipping Craftcloud's prices hold, and without VAT: a Craftcloud price whose quote does not say whether it holds VAT counts first as holding it, then as not), the one from China up to €150 at the first and over it at the second and the one from Japan up to €150."), may.italy);
   assert.ok(may.italy.includes("as the parcel from China may be over €150."), may.italy);
   assert.ok(may.readme.includes("| May be over €150: no figure |"), may.readme);
   // A parcel whose readings differ beside one worth more at both: its range said, and why, though the cart's highest
   // readings meet.
   const unsaid = quotedHandoff(t, [hook, lid], [from("hook", 100, "not stated", "China"), from("lid", 120, "excluded", "Japan"), ship]);
-  assert.ok(unsaid.italy.includes("The parcels are worth €81.97 to €100.00 from China and €120.00 from Japan (the goods, with any shipping Craftcloud's prices hold, and without VAT: a price whose quote does not say whether it holds VAT counts first as holding it, then as not), each up to €150, so"), unsaid.italy);
+  assert.ok(unsaid.italy.includes("The parcels are worth €81.97 to €100.00 from China and €120.00 from Japan (the goods, with any shipping Craftcloud's prices hold, and without VAT: a Craftcloud price whose quote does not say whether it holds VAT counts first as holding it, then as not), each up to €150, so"), unsaid.italy);
   // Both near €150, on one side: said once.
   assert.ok(quotedHandoff(t, [hook, lid], [from("hook", 140, "excluded", "China"), from("lid", 135, "excluded", "Japan"), ship]).italy
     .includes("The parcels are worth €140.00 from China and €135.00 from Japan (the goods, with any shipping Craftcloud's prices hold, and without VAT), each up to €150 (within €20 of it: customs converts at its own rate, so it may fall on either side), so"));
@@ -1094,7 +1094,17 @@ test("in Italy: a Craftcloud cart from partners in two countries outside the EU 
   // With VAT from Laserboost in Spain, without Spain's 21%: €24.20 is €20.00. With VAT from a shop Sprue has no rule
   // for, as it is.
   const abroad = quotedHandoff(t, [hook, lid, panel, plate], [from("hook", 100, "excluded", "China"), from("lid", 30, "excluded", "Japan"), ship, rider("panel", "Laserboost", 24.2, "included"), rider("plate", "Acme Parts", 5, "included")]);
-  assert.ok(abroad.italy.includes("The parcels are worth €100.00 to €125.00 from China and €30.00 to €55.00 from Japan (the goods, with any shipping Craftcloud's prices hold, and without VAT: each parcel is first without panel and plate, then with them, counting panel's price without its seller's own rate and plate's price as it is, as its rate is not known, as they ride in one of the parcels and Sprue can't say which),"), abroad.italy);
+  assert.ok(abroad.italy.includes("The parcels are worth €100.00 to €125.00 from China and €30.00 to €55.00 from Japan (the goods, with any shipping Craftcloud's prices hold, and without VAT: each parcel is first without panel and plate, then with them, counting panel's price without its seller's own rate and plate's price with its VAT left in as Sprue does not know its rate, as they ride in one of the parcels and Sprue can't say which),"), abroad.italy);
+  // Several riders read one way are said together: two with VAT from sellers in two EU countries, Spain's 21% and
+  // Germany's 19% off, and two from a shop Sprue has no rule for.
+  const sellers = quotedHandoff(t, [hook, lid, panel, plate], [from("hook", 100, "excluded", "China"), from("lid", 30, "excluded", "Japan"), ship, rider("panel", "Laserboost", 12.1, "included"), rider("plate", "Xometry Europe", 11.9, "included")]);
+  assert.ok(sellers.italy.includes("each parcel is first without panel and plate, then with them, counting panel and plate's prices each without its seller's own rate, as they ride in one of the parcels and Sprue can't say which),"), sellers.italy);
+  const unknown = quotedHandoff(t, [hook, lid, panel, plate], [from("hook", 100, "excluded", "China"), from("lid", 30, "excluded", "Japan"), ship, rider("panel", "Acme Parts", 5, "included"), rider("plate", "Acme Parts", 6, "included")]);
+  assert.ok(unknown.italy.includes("counting panel and plate's prices with their VAT left in as Sprue does not know their rates, as they ride in one of the parcels and Sprue can't say which),"), unknown.italy);
+  // Beside a price of the cart's own whose quote does not say, that reason names the cart's shop, so it is not read of
+  // a rider that counts at one reading only.
+  const both = quotedHandoff(t, [hook, lid, panel], [from("hook", 90, "not stated", "China"), from("lid", 50, "included", "Japan"), ship, rider("panel", "Laserboost", 20, "not stated")]);
+  assert.ok(both.italy.includes("(the goods, with any shipping Craftcloud's prices hold, and without VAT: a Craftcloud price whose quote does not say whether it holds VAT counts first as holding it, then as not; each parcel is first without panel, then with it, counting panel's price as not holding VAT, as it rides in one of the parcels and Sprue can't say which)"), both.italy);
   assert.doesNotMatch(abroad.italy, /counts first without Italy's 22%/);
   // A rider worth nothing makes no range: each parcel counts it as it is.
   const free = quotedHandoff(t, [hook, lid], [from("hook", 90, "excluded", "China"), from("lid", 50, "excluded", "Japan"), ship, { ...ql("cable", "Adafruit", 0), shipsWith: "Craftcloud" }]);

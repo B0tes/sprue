@@ -1253,7 +1253,7 @@ function worthText(x: Landed): string {
         : { text: `${md(s)}'s ${ids.length > 1 ? "prices" : "price"} for ${and(ids)}`, many: ids.length > 1 };
     })];
   const why = [
-    ...(unsaid || whose.length ? [`${and([...(unsaid ? ["a price whose quote does not say whether it holds VAT"] : []), ...whose.map((w) => w.text)])} count${(unsaid ? 1 : 0) + whose.length > 1 || whose.some((w) => w.many) ? "" : "s"} first as holding ${unsaid && !whose.length ? "it" : "VAT"}, then as not`] : []),
+    ...(unsaid || whose.length ? [`${and([...(unsaid ? [`a ${x.parcels ? `${md(x.cart.shop)} ` : ""}price whose quote does not say whether it holds VAT`] : []), ...whose.map((w) => w.text)])} count${(unsaid ? 1 : 0) + whose.length > 1 || whose.some((w) => w.many) ? "" : "s"} first as holding ${unsaid && !whose.length ? "it" : "VAT"}, then as not`] : []),
     ...(ranging.some((y) => y.vat === "included" && abroad(y)) ? ["a price with VAT from a seller in another EU country, for a part that ships from there, counts first without Italy's 22%, then without that country's rate"] : []),
     ...(ranging.some((y) => y.vat === "included" && !QUOTED[y.supplier]) ? ["a price with VAT from a shop Sprue has no rule for counts first without Italy's 22%, then as it is, as its rate is not known"] : []),
   ];
@@ -1284,10 +1284,12 @@ function worthText(x: Landed): string {
   // What rides with a cart in parcels counts in a parcel's higher reading only (landed.ts Parcel), so it is a range,
   // each rider at the higher of its own readings where it has two (riderRead).
   const rids = riderIds(x), many = rids.length > 1;
-  const highOf = (y: Rider) => either(y) || y.vat === "not stated" ? "as not holding VAT" : y.vat === "included" && !QUOTED[y.supplier] ? "as it is, as its rate is not known"
-    : y.vat === "included" && abroad(y) ? "without its seller's own rate" : "";
+  // Each said without a comma, as they are listed.
+  const highOf = (y: Rider) => either(y) || y.vat === "not stated" ? "unsaid" : y.vat === "included" && !QUOTED[y.supplier] ? "unknown" : y.vat === "included" && abroad(y) ? "abroad" : "";
+  const highWords = (h: string, many: boolean) => h === "unsaid" ? "as not holding VAT" : h === "unknown" ? `with ${many ? "their" : "its"} VAT left in as Sprue does not know ${many ? "their rates" : "its rate"}`
+    : `${many ? "each " : ""}without its seller's own rate`;
   const highs = [...new Set(riders.map(highOf).filter((h) => h))].map((h) => [h, [...new Set(riders.filter((y) => highOf(y) === h).map((y) => md(y.id)))]] as [string, string[]]);
-  const highText = highs.length ? `, counting ${and(highs.map(([h, ids]) => `${and(ids)}'s ${ids.length > 1 ? "prices" : "price"} ${h}`))}` : "";
+  const highText = highs.length ? `, counting ${and(highs.map(([h, ids]) => `${and(ids)}'s ${ids.length > 1 ? "prices" : "price"} ${highWords(h, ids.length > 1)}`))}` : "";
   const each = !ps || !riders.length ? "" : ranged ? `each parcel is first without ${and(rids)}, then with ${many ? "them" : "it"}${highText}, as ${many ? "they ride" : "it rides"} in one of the parcels and Sprue can't say which`
     : `each counts ${and(rids)}, as ${many ? "they ride" : "it rides"} in one of them and Sprue can't say which`;
   const value = ranged
