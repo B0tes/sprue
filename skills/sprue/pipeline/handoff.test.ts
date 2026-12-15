@@ -1482,6 +1482,18 @@ test("in Italy: a quote read for an address in Italy holds the VAT charged for I
   const split = { ...noQuote(xq(210, "Q-3")), phases: [{ ...noQuote(xq(60, "Q-1")), name: "A", units: 1 }, { ...noQuote(xq(150, "Q-2")), name: "B", units: 1 }] };
   const splitMe = sectionOf(text(renderHandoff({ ...rig(t, [cnc("bracket")], { units: 2, firstArticle: 1, quotes: split as Quotes }), fx: FX }), "README.md"), "In Italy, in euros");
   assert.equal(splitMe.split("from Xometry Europe, for one in Italy or in Germany; ").length, 2, splitMe);
+  // Craftcloud's order A from a partner in Germany, order B from one in France, both with no address: only order A's
+  // price may hold Germany's rate, so the README names that order.
+  const ccSplit = { ...noQuote([fr(quoted("hook", "Craftcloud", 90, "included", "EUR", "C-3")), ql("ship:Craftcloud", "Craftcloud", 5)]), phases: [
+    { ...noQuote([de(quoted("hook", "Craftcloud", 30, "included", "EUR", "C-1")), ql("ship:Craftcloud", "Craftcloud", 5)]), name: "A", units: 1 },
+    { ...noQuote([fr(quoted("hook", "Craftcloud", 60, "included", "EUR", "C-2")), ql("ship:Craftcloud", "Craftcloud", 5)]), name: "B", units: 1 }] };
+  const ccMe = sectionOf(text(renderHandoff({ ...rig(t, [hook], { units: 2, firstArticle: 1, quotes: ccSplit as Quotes }), fx: FX }), "README.md"), "In Italy, in euros");
+  assert.ok(ccMe.includes("one with VAT counts as read for an address in Italy (from Craftcloud's order A, for one in Italy or in Germany; read for another country"), ccMe);
+  // Xometry Europe riding in JLC3DP's parcel in order A, on its own from Germany in order B: order B named.
+  const jq = (sku: string, total: number) => [ql("jig", "JLC3DP", 14), ql("ship:JLC3DP", "JLC3DP", 5), { ...quoted("bracket", "Xometry Europe", total, "included", "EUR", sku), shipsWith: "JLC3DP" }];
+  const xRide = { ...noQuote([...xq(210, "Q-3"), ql("jig", "JLC3DP", 28), ql("ship:JLC3DP", "JLC3DP", 5)]), phases: [{ ...noQuote(jq("Q-1", 60)), name: "A", units: 1 }, { ...noQuote([...xq(150, "Q-2"), ql("jig", "JLC3DP", 14), ql("ship:JLC3DP", "JLC3DP", 5)]), name: "B", units: 1 }] };
+  const xMe = sectionOf(text(renderHandoff({ ...rig(t, [cnc("bracket"), jig], { units: 2, firstArticle: 1, quotes: xRide as Quotes }), fx: FX }), "README.md"), "In Italy, in euros");
+  assert.ok(xMe.includes("(from Xometry Europe's order B, for one in Italy or in Germany; read for another country"), xMe);
   // A price with VAT and no address that the README's carts with a figure leave out still counts toward what it says:
   // a rider in a cart at JLC3DP's rate, or a cart over €150 with no figure.
   const weerg = [it(quoted("bracket", "Weerg", 122, "included")), ql("ship:Weerg", "Weerg", 25)];

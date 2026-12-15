@@ -1516,10 +1516,16 @@ function italyNotes(input: HandoffInput, carts: Landed[]): string[] {
   // or one over €150, and a rider's in a cart at a print service's rate: as read for an address in Italy, as its quote
   // records (catalog.json shopQuote.readFor) or, where it records none, as Sprue takes it, from a seller in another EU
   // country whose own rate a figure from inside the EU may carry, for one in Italy or in the seller's country.
-  const ys = own.filter((x) => x.landing || (!x.quoted && x.rule)).flatMap((x) => vatLines(x, !x.landing || x.landing.from !== "eu"));
-  // Those from a seller in another EU country with a price with VAT and no address, named with the seller's country.
-  const ownNone = abroad.filter((x) => vatLines(x, false).some((y) => !readInItaly(y)))
-    .map((x) => `from ${md(x.cart.shop)}, for one in Italy or in ${place(ownRate(x.landing)!.country)}; `).filter((t, i, all) => all.indexOf(t) === i).join("");
+  const read = own.filter((x) => x.landing || (!x.quoted && x.rule)), ridersRead = (x: Landed) => !x.landing || x.landing.from !== "eu";
+  const ys = read.flatMap((x) => vatLines(x, ridersRead(x)));
+  // Those from a seller in another EU country with a price with VAT and no address, named with the seller's country:
+  // by order where the shop has another such price that Sprue reads for Italy alone (in the other order's cart, from a
+  // partner elsewhere, or riding in another's parcel).
+  const ownNoneOf = abroad.filter((x) => vatLines(x, false).some((y) => !readInItaly(y)));
+  const elsewhere = (shop: string) => read.some((x) => vatLines(x, ridersRead(x))
+    .some((y) => !readInItaly(y) && ("supplier" in y ? y.supplier === shop : x.cart.shop === shop && !ownNoneOf.includes(x))));
+  const ownNone = ownNoneOf.map((x) => `from ${md(x.cart.shop)}${x.cart.order && elsewhere(x.cart.shop) ? `'s order ${md(x.cart.order)}` : ""}, for one in Italy or in ${place(ownRate(x.landing)!.country)}; `)
+    .filter((t, i, all) => all.indexOf(t) === i).join("");
   const readText = () => {
     const at = ys.some(readInItaly), not = ys.some((y) => !readInItaly(y));
     return !ys.length ? "" : `one with VAT counts as read for an address in Italy${!not ? ", as its quote records (catalog.json shopQuote.readFor)"
