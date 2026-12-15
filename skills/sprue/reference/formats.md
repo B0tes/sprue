@@ -415,8 +415,8 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   left, no print service for its material or pin, no filament for a home print, or a CNC, sheet-metal or
   metal-printed part with no shop's quote that prices it as it is now) or a shop with no shipping figure: run
   `sprue all` again. A line priced from a shop's quote carries `shopQuote: { part, sha256, currency, usdPerEur?, vat,
-  expires, shipsFrom?, total, read }`, what the quote was held to, the country it says the partner of `orderQty` ships
-  from (one, its own or that count's), the shop's total for `orderQty` in its currency, the last day it
+  expires, shipsFrom?, readFor?, total, read }`, what the quote was held to, the country it says the partner of `orderQty` ships
+  from (one, its own or that count's), the country of the address it was read for, the shop's total for `orderQty` in its currency, the last day it
   holds and the day it was read (the offer's `capturedAt`); they refuse it too while
   the part's STL in `fab/` is another file than the one quoted.
 - `build-plan.md`, from `sprue plan`: the build plan, ending in a Markdown comment that records the sha256 of the

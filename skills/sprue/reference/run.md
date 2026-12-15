@@ -309,7 +309,8 @@ once Inspect is accepted. Otherwise, once Inspect is accepted, the run is where 
    `A handoff <slug>` (step 3). The part's `ORDER.md` lists the shops to ask and the counts to ask for. When the user
    tells you a shop's totals, record them under the part's id in `catalog.json` with the `shopQuote` its `ORDER.md`
    gives (formats.md): the day they read it as `capturedAt`, the last day the quote holds as `expires` ("not stated"
-   when its page does not say), and the shipping its checkout showed under `shipping`, in dollars as the snippet
+   when its page does not say), "Italy" as `readFor` where they read it for an address in Italy (left out where they
+   don't know; read for another country, ask them to read it again for Italy), and the shipping its checkout showed under `shipping`, in dollars as the snippet
    converts the totals, with the shop in `shippingRead` and the address and day in `shippingBasis`, and where the
    checkout said whether that shipping holds VAT, the shop under `shippingVat` as "included" or "excluded", and where
    it showed euros, the shop under `shippingUsdPerEur` with the rate the snippet converts at; where a
