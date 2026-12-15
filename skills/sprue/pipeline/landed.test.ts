@@ -731,6 +731,10 @@ test("a quote read for an address in Italy: a total with VAT holds the VAT charg
   const cc = (x: QuoteLine): QuoteLine => ({ ...x, shopQuote: { ...x.shopQuote!, shipsFrom: "Germany" } });
   nearAll(landedQuote([cc(quoteLine("plate", "Craftcloud", 119, "included"))]).eu, [119, 122], "Craftcloud from Germany, no address");
   nearAll(landedQuote([at(cc(quoteLine("plate", "Craftcloud", 119, "included")), "Italy")]).eu, [119, 119], "Craftcloud from Germany, read for Italy");
+  // Craftcloud's cart from either side counts its price as not saying, read for Italy or not: the same figures.
+  const either = landedQuote([at(quoteLine("plate", "Craftcloud", 119, "included"), "Italy")], 10), either0 = landedQuote([quoteLine("plate", "Craftcloud", 119, "included")], 10);
+  nearAll(either.eu, [129, (119 + 10) * 1.22], "Craftcloud from either side, read for Italy");
+  assert.deepEqual([either.eu, either.outside, either.value, either.valueLow], [either0.eu, either0.outside, either0.value, either0.valueLow]);
   // From outside the EU a total with VAT is already taken as Italy's, the checkout's IOSS charging it: as before.
   const jlc = quoteLine("plate", "JLCCNC", 122, "included");
   assert.deepEqual(landedQuote([at(jlc, "Italy")], 10).outside, landedQuote([jlc], 10).outside);

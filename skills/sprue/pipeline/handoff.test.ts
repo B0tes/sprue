@@ -1477,6 +1477,12 @@ test("in Italy: a quote read for an address in Italy holds the VAT charged for I
   assert.ok(mixFr.readme.includes("one with VAT counts as read for an address in Italy (from Xometry Europe, for one in Italy or in Germany; read for another country, it may hold that country's rate), and one"), mixFr.readme);
   const ccDe = quotedHandoff(t, [cnc("bracket"), hook], [quoted("bracket", "Xometry Europe", 119, "included"), ql("ship:Xometry Europe", "Xometry Europe", 0), de(quoted("hook", "Craftcloud", 30, "included")), ql("ship:Craftcloud", "Craftcloud", 5)]);
   assert.ok(ccDe.readme.includes("(from Xometry Europe, for one in Italy or in Germany; from Craftcloud, for one in Italy or in Germany; read for another country"), ccDe.readme);
+  // Craftcloud's cart from either side counts its price as not saying, read for Italy or not: the same words, which
+  // say nothing of the address.
+  const ccIt = quotedHandoff(t, [hook], [it(quoted("hook", "Craftcloud", 119, "included")), ql("ship:Craftcloud", "Craftcloud", 12.5)]);
+  const ccNo = quotedHandoff(t, [hook], [quoted("hook", "Craftcloud", 119, "included"), ql("ship:Craftcloud", "Craftcloud", 12.5)]);
+  assert.deepEqual([ccIt.italy, ccIt.readme], [ccNo.italy, ccNo.readme]);
+  assert.ok(ccIt.italy.includes("so Sprue counts its price as not saying whether it holds VAT, whatever catalog.json records.") && !ccIt.italy.includes("shopQuote.readFor") && !ccIt.readme.includes("shopQuote.readFor"), ccIt.italy);
   // Orders A and B both at Xometry Europe with no address: the seller named once.
   const xq = (total: number, sku: string) => [quoted("bracket", "Xometry Europe", total, "included", "EUR", sku), ql("ship:Xometry Europe", "Xometry Europe", 10)];
   const split = { ...noQuote(xq(210, "Q-3")), phases: [{ ...noQuote(xq(60, "Q-1")), name: "A", units: 1 }, { ...noQuote(xq(150, "Q-2")), name: "B", units: 1 }] };
