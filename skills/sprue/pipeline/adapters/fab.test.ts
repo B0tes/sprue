@@ -56,6 +56,9 @@ test("a CNC part is priced from the shop's quote recorded for its file and spec"
   assert.equal(read.shopQuote?.readFor, "Italy");
   assert.match(read.basis, /: €471\.50 for 41, VAT included, read for an address in Italy, at \$1\.1165 a euro/);
   assert.equal(Object.hasOwn(l.shopQuote!, "readFor"), false);
+  // Written otherwise, it is said as Italy.
+  for (const it of ["the Italy", "Italy.", " ITALY "])
+    assert.match(priced(quote(bom(bracket), none, withQuotes(weerg({}, { vat: "included", readFor: it })), { Weerg: 20 }))!.basis, /, VAT included, read for an address in Italy, at \$/, it);
 });
 
 test("each order takes the cheapest count the shop quoted that covers it, and never a count it did not quote", () => {

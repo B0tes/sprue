@@ -49,8 +49,11 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
     its page showed it for an address in Italy, since a total with VAT may hold the VAT of the country it is for (leave the
     offer out until the shop has quoted). `readFor` is the country of that address, in English: `sprue validate` refuses
     any but Italy, as a shop may also choose its partner and shipping by the address. Recorded, a total with VAT holds
-    the VAT charged for Italy, so the hand-off takes it as it is in both its figures; left out, it takes it as read for
-    Italy, from a seller in another EU country as maybe holding the seller's own rate too, and says so. `unitUsd` is `shopTotal x usdPerEur / qty` (x 1 for dollars), to half a cent; `sprue validate`
+    the VAT charged for Italy, whichever rate that is; left out, the hand-off takes it as read for an address in Italy,
+    and from a seller in another EU country whose own rate the parcel may carry as read for one in Italy or in the
+    seller's country, so its high figure from inside the EU puts Italy's 22% in place of the seller's rate, where a
+    recorded Italy keeps the price as it is in both figures. Either way it says which. A price the hand-off counts as
+    not saying whether it holds VAT (Craftcloud's from either side of the border) counts so with an address too. `unitUsd` is `shopTotal x usdPerEur / qty` (x 1 for dollars), to half a cent; `sprue validate`
     gives the figure to write. `part` is the part's STL (`fab/<part>.stl`), `sha256` its bytes and `spec` the line's
     bom.json `spec` as the shop priced it; the part's `ORDER.md` (`sprue handoff`) prints all three. Its `source` is
     `snapshot`, or `estimate` for a price the shop calls a reference; it takes no `packSize`. The quote reads such an
@@ -717,7 +720,8 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   inside the EU it clears no customs: a price without VAT takes the seller's own country's rate (low) up to Italy's
   22% (high), since a seller in another EU country charges Italy's, but may charge its own where the parcel ships from
   there and its sales to people in other EU countries stayed under €10,000 this year and last; one with VAT stays as
-  it is, up to Italy's rate in place of the seller's; one whose quote does not say counts as holding VAT (low) and as
+  it is, up to Italy's rate in place of the seller's (as it is in both where its quote was read for an address in
+  Italy, `shopQuote.readFor`); one whose quote does not say counts as holding VAT (low) and as
   not (high). From outside, the low figure takes 22% on a price without VAT and the others as they are, the high one
   22% on every price without it, on the shipping (but one `shippingVat` says holds VAT), the duty and the fee. Its parcel counts toward €150 without VAT or
   the shipping `catalog.json` records (a price that holds its shipping, as Craftcloud's does or one whose shop's

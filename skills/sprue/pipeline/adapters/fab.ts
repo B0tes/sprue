@@ -9,6 +9,7 @@
 import { basename, posix } from "node:path";
 import type { BomLine, Offer, QuoteLine } from "../types.ts";
 import { printedInMetal } from "../limits.ts";
+import { euCountry } from "../landed.ts";
 
 export type Rate = { url: string; capturedAt: string; leadDays: number; verified: boolean };
 /** catalog.json `filament`, by material: a spool's price per kg and the material's density, each read from a page. */
@@ -172,8 +173,9 @@ function quotedOptions(line: BomLine, need: number, offers: Offer[]): QuoteLine[
       .sort((a, b) => a.usd - b.usd || a.qty - b.qty)[0];
     if (!best) return [];
     const more = best.qty > need ? `, more than the ${need} this order needs` : "";
-    // The address it was read for, where recorded: catalog.json takes only Italy (catalog.ts).
-    const vat = `${q.vat === "not stated" ? "VAT not stated" : `VAT ${q.vat}`}${typeof q.readFor === "string" ? `, read for an address in ${q.readFor.trim()}` : ""}`;
+    // The address it was read for, where recorded, as landed.ts spells a member state: catalog.json takes only Italy,
+    // however written (catalog.ts).
+    const vat = `${q.vat === "not stated" ? "VAT not stated" : `VAT ${q.vat}`}${typeof q.readFor === "string" ? `, read for an address in ${euCountry(q.readFor) ?? q.readFor.trim()}` : ""}`;
     const at = q.currency === "EUR" ? `, at $${q.usdPerEur} a euro (catalog.json shopQuote.usdPerEur)` : "";
     // The country its partner ships from: the quote's, for every total, or the order's count's.
     const from = typeof q.shipsFrom === "string" ? q.shipsFrom : countOf(q.shipsFrom, best.qty);
