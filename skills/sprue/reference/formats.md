@@ -700,8 +700,9 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   high one with 22%, as when the seller charges them at checkout or the courier collects the import VAT). A cart with
   a line priced from a shop's quote lands by its shop's rule (`QUOTED`: Weerg, Laserbend3D, Laserboost and Xometry
   Europe from inside the EU, JLCCNC and JLC3DP from outside, Craftcloud from either side), each price's VAT as its
-  quote records it (`shopQuote.vat`, a total with VAT taken as read for an address in Italy, as `shopQuote.readFor`
-  records or, where it records none, as the words say Sprue takes it; a
+  quote records it (`shopQuote.vat`, a total with VAT taken as read for an address in Italy where `shopQuote.readFor`
+  records it; where it records none, as read for Italy, or from a seller in another EU country whose parcel may ship
+  from there as read for Italy or that country, as the words say; a
   line at a print rate beside it as that rate's rule has it; Craftcloud's every price as not saying, since the
   partner that makes the part may be on either side of the border) and the shipping
   `catalog.json` records for the shop (in euros at the rate `shippingUsdPerEur` records, where it records one), counted as the shipping to Italy: with VAT or without as `shippingVat` says,

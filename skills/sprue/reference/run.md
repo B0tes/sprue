@@ -554,7 +554,8 @@ a high figure (one, where they meet), where it can, from inside the EU and from 
 shipping" where it counts none; nothing over
 €150 from outside the EU, and never the courier's own fee); the README has a row a cart. A cart priced from a shop's
 quote lands by where its shop ships from and the VAT its quote records (a total with VAT as read for an address in
-Italy, as `shopQuote.readFor` records or as its words say Sprue takes it; Craftcloud's as not saying, as the partner
+Italy where `shopQuote.readFor` records it; where it records none, as read for Italy, or from a seller in another EU
+country whose parcel may ship from there as read for Italy or that country, as its words say; Craftcloud's as not saying, as the partner
 that makes the part may be on either side of the border, unless every part of its cart is priced from a quote saying
 the country the partner ships from, `shopQuote.shipsFrom`, all in the EU or all outside it, from two countries outside
 it as a parcel from each, each with its own €150 line and items; a Craftcloud line riding

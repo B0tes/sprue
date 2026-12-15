@@ -103,7 +103,9 @@ export type ShopQuote = {
   shipsFrom?: string | Record<string, string>;
   /** The country of the address the quote was read for, in English: "Italy", as the hand-off lands parts there and a
    * total with VAT holds the VAT of the country it is read for (`sprue validate` refuses any other country, catalog.ts).
-   * Recorded, a total with VAT is the one charged for Italy; left out, Sprue takes it as read for Italy and says so. */
+   * Recorded, a total with VAT is the one charged for Italy; left out, Sprue takes it as read for Italy, and from a
+   * seller in another EU country whose parcel may ship from that country as read for Italy or that country, and says
+   * which. */
   readFor?: string;
 };
 export type OfferSource = "api" | "snapshot" | "formula" | "estimate";
