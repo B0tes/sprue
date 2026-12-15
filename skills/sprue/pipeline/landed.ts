@@ -24,7 +24,7 @@
 // seller charges VAT: Italy's 22% from a seller in Italy, and from one in another EU country Italy's, though it may
 // charge its own country's where the parcel ships from there and its sales to people in other EU countries stayed
 // under €10,000 this year and last (the EU's place-of-supply rule): not where a partner ships it from another country.
-// A total with VAT holds the VAT of the country its quote was read for: where the quote records an address in Italy
+// A total with VAT holds the VAT charged for the country its quote was read for: where the quote records an address in Italy
 // (shopQuote.readFor, which catalog.ts takes for no other country), it is the VAT charged for Italy, whichever rate that
 // is; where it records none, Sprue takes it as read for Italy, but from a seller in another EU country as maybe holding
 // the seller's own rate where Italy's 22% is charged.

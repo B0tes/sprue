@@ -159,7 +159,7 @@ test("a CNC part: not priced and no dollar figure, the metal warning, the featur
   // The address it was read for: asked for, never filled in, so readFor is recorded only where someone says it was Italy.
   assert.ok(!/ {3}```\n[\s\S]*?"readFor"[\s\S]*?\n {3}```/.test(md), "the snippet leaves readFor out");
   assert.match(md, /each total and its currency \(read for an address in Italy, as a total with VAT may hold the VAT of the country it is for\) and the country of the address you read them for, whether the totals hold VAT/);
-  assert.ok(md.includes("   - Where you read the totals for an address in Italy, add `\"readFor\": \"Italy\"` to `shopQuote`: a total with VAT holds the VAT of the country it is read for, and a shop may choose its partner and shipping by the address. `sprue validate` takes only Italy: read for another country, read the quote again for Italy. Leave it out where you don't know: Sprue then takes a total with VAT as read for Italy, or, where a seller in another EU country may ship the parcel from that country, as read for Italy or for that country, and says so.\n"));
+  assert.ok(md.includes("   - Where you read the totals for an address in Italy, add `\"readFor\": \"Italy\"` to `shopQuote`: a total with VAT holds the VAT charged for the country it is read for, and a shop may choose its partner and shipping by the address. `sprue validate` takes only Italy: read for another country, read the quote again for Italy. Leave it out where you don't know: Sprue then takes a total with VAT as read for Italy, or, where a seller in another EU country may ship the parcel from that country, as read for Italy or for that country, and says so.\n"));
   // How long the quote holds, and its checkout's shipping, recorded as read.
   assert.match(md, /the last day the quote holds \(or that its page does not say\), the lead time in days, the shipping its checkout shows for order A's 4 and for all 41 and the address it is for, whether it says that shipping holds VAT, and the day you read it\./);
   assert.doesNotMatch(md, /shipsFrom/, "no shop of a CNC part ships from either side of the border");
@@ -238,8 +238,10 @@ test("a print in metal: the metal warning, the metal shops and no price", (t) =>
   assert.ok(md.includes(`Not priced: ${whyUnpriced(input.bom.lines[0], input.rates)}`));
   assert.doesNotMatch(md, /\$\d/);
   assert.ok(files.has("hinge/rig-hinge.stl"));
-  // Craftcloud is among its shops, so bringing a quote back asks for the country its partner ships from, where it says.
+  // Craftcloud is among its shops, so bringing a quote back asks for the country its partner ships from, where it says,
+  // and says its total with VAT counts as not saying, with an address or without, where its cart lands from either side.
   const back = sectionOf(md, "When you have the shop's price");
+  assert.ok(back.includes("and says so; a total from Craftcloud counts as not saying whether it holds VAT, with `readFor` or without, where Sprue lands its cart from either side of the border (`shipsFrom`, below).\n"), back);
   assert.ok(back.includes("the lead time in days, for Craftcloud the country the quote says the partner of each total ships from, the shipping its checkout shows"), back);
   assert.ok(back.includes("   - Where Craftcloud's quote says that every total above is from a partner in one country, add `\"shipsFrom\": \"<that country, in English>\"` to `shopQuote`; leave it out where the quote does not say. Where every part of its cart is priced from a quote saying the country, all in the EU or all outside it, Sprue lands the cart from that side (from partners in two countries outside it, as a parcel from each); otherwise, the figures count it from either side. A part riding in another shop's parcel (catalog.json `shipsWith`) counts toward that parcel's €150 line, where the parcel may come from outside the EU, by its own quote alone: where that says the country and whether its total holds VAT, the line takes its word; otherwise its price counts both ways, with VAT and without."), back);
   // With orders A and B, a total for each count: where they are from partners in different countries, one for each.
@@ -1475,6 +1477,21 @@ test("in Italy: a quote read for an address in Italy holds the VAT charged for I
   assert.ok(mixFr.readme.includes("one with VAT counts as read for an address in Italy (from Xometry Europe, for one in Italy or in Germany; read for another country, it may hold that country's rate), and one"), mixFr.readme);
   const ccDe = quotedHandoff(t, [cnc("bracket"), hook], [quoted("bracket", "Xometry Europe", 119, "included"), ql("ship:Xometry Europe", "Xometry Europe", 0), de(quoted("hook", "Craftcloud", 30, "included")), ql("ship:Craftcloud", "Craftcloud", 5)]);
   assert.ok(ccDe.readme.includes("(from Xometry Europe, for one in Italy or in Germany; from Craftcloud, for one in Italy or in Germany; read for another country"), ccDe.readme);
+  // Orders A and B both at Xometry Europe with no address: the seller named once.
+  const xq = (total: number, sku: string) => [quoted("bracket", "Xometry Europe", total, "included", "EUR", sku), ql("ship:Xometry Europe", "Xometry Europe", 10)];
+  const split = { ...noQuote(xq(210, "Q-3")), phases: [{ ...noQuote(xq(60, "Q-1")), name: "A", units: 1 }, { ...noQuote(xq(150, "Q-2")), name: "B", units: 1 }] };
+  const splitMe = sectionOf(text(renderHandoff({ ...rig(t, [cnc("bracket")], { units: 2, firstArticle: 1, quotes: split as Quotes }), fx: FX }), "README.md"), "In Italy, in euros");
+  assert.equal(splitMe.split("from Xometry Europe, for one in Italy or in Germany; ").length, 2, splitMe);
+  // A price with VAT and no address that the README's carts with a figure leave out still counts toward what it says:
+  // a rider in a cart at JLC3DP's rate, or a cart over €150 with no figure.
+  const weerg = [it(quoted("bracket", "Weerg", 122, "included")), ql("ship:Weerg", "Weerg", 25)];
+  const withNone = "one with VAT counts as read for an address in Italy, as its quote records (catalog.json shopQuote.readFor) or, where it records none, as Sprue takes it (read for another country, it may hold that country's rate), and one";
+  const rateRider = quotedHandoff(t, [cnc("bracket"), jig, cnc("a")], [...weerg, ql("jig", "JLC3DP", 14), ql("ship:JLC3DP", "JLC3DP", 5), { ...quoted("a", "JLCCNC", 50, "included"), shipsWith: "JLC3DP" }]);
+  assert.ok(rateRider.readme.includes(withNone), rateRider.readme);
+  const over = quotedHandoff(t, [cnc("bracket"), cnc("arm")], [...weerg, quoted("arm", "JLCCNC", 400, "included"), ql("ship:JLCCNC", "JLCCNC", 10)]);
+  assert.ok(over.readme.includes(withNone), over.readme);
+  const overIt = quotedHandoff(t, [cnc("bracket"), cnc("arm")], [...weerg, it(quoted("arm", "JLCCNC", 400, "included")), ql("ship:JLCCNC", "JLCCNC", 10)]);
+  assert.ok(overIt.readme.includes("one with VAT counts as read for an address in Italy, as its quote records (catalog.json shopQuote.readFor), and one"), overIt.readme);
 });
 
 test("in Italy: a Craftcloud line riding in another shop's parcel is read by its own quote's country, and the words say so", (t) => {

@@ -102,7 +102,7 @@ export type ShopQuote = {
    * ("not stated", "EU", a region landed.ts NOT_A_COUNTRY lists) is refused (landed.ts namesCountry). */
   shipsFrom?: string | Record<string, string>;
   /** The country of the address the quote was read for, in English: "Italy", as the hand-off lands parts there and a
-   * total with VAT holds the VAT of the country it is read for (`sprue validate` refuses any other country, catalog.ts).
+   * total with VAT holds the VAT charged for the country it is read for (`sprue validate` refuses any other country, catalog.ts).
    * Recorded, a total with VAT is the one charged for Italy; left out, Sprue takes it as read for Italy, and from a
    * seller in another EU country whose parcel may ship from that country as read for Italy or that country, and says
    * which. */

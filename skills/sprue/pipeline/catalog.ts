@@ -61,14 +61,14 @@ function shipsFromProblems(at: string, from: unknown, breaks: unknown): string[]
 }
 
 /** Each problem with the country of the address a shop's quote was read for: one country, Italy, as the hand-off lands
- * parts there, a total with VAT holds the VAT of the country it is read for, and a shop may choose its partner and its
- * shipping by the address too. */
+ * parts there, a total with VAT holds the VAT charged for the country it is read for, and a shop may choose its partner
+ * and its shipping by the address too. */
 function readForProblems(at: string, to: unknown): string[] {
   if (to === undefined) return [];
   if (!namesCountry(to))
     return [`${at}: shopQuote.readFor must be the country of the address the quote was read for, in English ("Italy"), not ${say(to)}: leave it out where you don't know it`];
   return sameCountry(to, "Italy") ? []
-    : [`${at}: shopQuote.readFor is ${say(to)}, which Sprue does not read as Italy: if the quote was read for an address in Italy, write "Italy", in English; if it was read for another country, read it again for an address in Italy, as the hand-off lands the part there and a total with VAT holds the VAT of the country it is read for (a shop may choose its partner and shipping by the address too)`];
+    : [`${at}: shopQuote.readFor is ${say(to)}, which Sprue does not read as Italy: if the quote was read for an address in Italy, write "Italy", in English; if it was read for another country, read it again for an address in Italy, as the hand-off lands the part there and a total with VAT holds the VAT charged for the country it is read for (a shop may choose its partner and shipping by the address too)`];
 }
 
 /** Each problem with a shop's quote for a made part: its shopQuote, and each price break's shopTotal, which its unitUsd

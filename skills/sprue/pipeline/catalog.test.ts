@@ -184,7 +184,7 @@ test("shopQuote.readFor names the country of the address the quote was read for,
   // written again in English, or the quote read again for Italy.
   for (const c of ["Germany", "Spain", "China", "United States", "Italia"]) for (const vat of ["included", "excluded"])
     assert.deepEqual(check(quote("Xometry Europe", c, vat)).problems, [
-      `offers.hinge[0] (Xometry Europe Q-1): shopQuote.readFor is ${JSON.stringify(c)}, which Sprue does not read as Italy: if the quote was read for an address in Italy, write "Italy", in English; if it was read for another country, read it again for an address in Italy, as the hand-off lands the part there and a total with VAT holds the VAT of the country it is read for (a shop may choose its partner and shipping by the address too)`,
+      `offers.hinge[0] (Xometry Europe Q-1): shopQuote.readFor is ${JSON.stringify(c)}, which Sprue does not read as Italy: if the quote was read for an address in Italy, write "Italy", in English; if it was read for another country, read it again for an address in Italy, as the hand-off lands the part there and a total with VAT holds the VAT charged for the country it is read for (a shop may choose its partner and shipping by the address too)`,
     ], `${c} ${vat}`);
   // A word for no country, or no text: refused as no country.
   for (const bad of ["", "  ", 7, null, "not stated", "EU", "Europe", "worldwide"])
