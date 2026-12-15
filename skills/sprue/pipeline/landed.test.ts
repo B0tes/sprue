@@ -703,3 +703,38 @@ test("a Craftcloud line riding in another shop's parcel is read by its own quote
   assert.deepEqual(riderRule({ id: "x", supplier: "JLCCNC", usd: 1 }), QUOTED.JLCCNC);
   assert.equal(riderRule({ id: "x", supplier: "Acme", usd: 1 }), undefined);
 });
+
+test("a quote read for an address in Italy: a total with VAT holds the VAT charged for Italy, so it is as quoted in both figures", () => {
+  const at = (x: QuoteLine, readFor: string): QuoteLine => ({ ...x, shopQuote: { ...x.shopQuote!, readFor } });
+  // Xometry Europe sells from Germany: without an address its total with VAT may hold Germany's 19%, which Italy's 22%
+  // replaces in the high figure; read for an address in Italy, it holds what Xometry charges for Italy, whichever rate.
+  const de = quoteLine("plate", "Xometry Europe", 119, "included");
+  nearAll(landedQuote([de], 10).eu, [119 + 10, 122 + 12.2], "Xometry, no address");
+  nearAll(landedQuote([at(de, "Italy")], 10).eu, [119 + 10, 119 + 12.2], "Xometry, read for Italy");
+  // Spelt otherwise, it is still Italy; another country is no address Sprue reads (catalog.ts refuses it).
+  for (const it of ["italy", " Italy. ", "the Italy"]) nearAll(landedQuote([at(de, it)], 10).eu, [119 + 10, 119 + 12.2], `read for ${JSON.stringify(it)}`);
+  nearAll(landedQuote([at(de, "Germany")], 10).eu, [119 + 10, 122 + 12.2], "read for Germany");
+  // Each line by its own quote: one read for Italy, one with no address.
+  nearAll(landedQuote([at(de, "Italy"), quoteLine("lid", "Xometry Europe", 59.5, "included")], 10).eu, [119 + 59.5 + 10, 119 + 61 + 12.2], "one of two read for Italy");
+  // The address changes nothing for a price without VAT, or one that does not say: Germany's 19% up to Italy's 22% on
+  // one without, as it is up to with 22% on one that does not say.
+  nearAll(landedQuote([at(quoteLine("plate", "Xometry Europe", 100, "excluded"), "Italy")], 10).eu, [119 + 10, 122 + 12.2], "without VAT, read for Italy");
+  nearAll(landedQuote([at(quoteLine("plate", "Xometry Europe", 100, "not stated"), "Italy")], 10).eu, [100 + 10, 122 + 12.2], "not stated, read for Italy");
+  // Nor shipping catalog.json records with VAT: its address is shippingBasis's, not the quote's, so Germany's 19% may
+  // still be Italy's 22% in the high figure.
+  nearAll(landedShip([at(de, "Italy")], 10, "included").eu, [119 + 10, 119 + (10 * 1.22) / 1.19], "read for Italy, shipping with VAT");
+  // Nor the worth toward €150, which holds no figure from inside the EU, nor a seller in Italy (22% either way).
+  const w = landedQuote([at(de, "Italy")]);
+  assert.deepEqual([w.value, w.valueLow], [100, c2(119 / 1.22)]);
+  nearAll(landedQuote([at(quoteLine("plate", "Weerg", 100, "included"), "Italy")], 10).eu, [110, 112.2], "Weerg, read for Italy");
+  // A Craftcloud cart its quotes land in the EU from a partner in Germany, where All3DP sells from: as Xometry's.
+  const cc = (x: QuoteLine): QuoteLine => ({ ...x, shopQuote: { ...x.shopQuote!, shipsFrom: "Germany" } });
+  nearAll(landedQuote([cc(quoteLine("plate", "Craftcloud", 119, "included"))]).eu, [119, 122], "Craftcloud from Germany, no address");
+  nearAll(landedQuote([at(cc(quoteLine("plate", "Craftcloud", 119, "included")), "Italy")]).eu, [119, 119], "Craftcloud from Germany, read for Italy");
+  // From outside the EU a total with VAT is already taken as Italy's, the checkout's IOSS charging it: as before.
+  const jlc = quoteLine("plate", "JLCCNC", 122, "included");
+  assert.deepEqual(landedQuote([at(jlc, "Italy")], 10).outside, landedQuote([jlc], 10).outside);
+  // The field reaches the cart line as the quote records it, and a word for no country is left out.
+  assert.equal(landedQuote([at(de, "Italy")]).cart.lines![0].readFor, "Italy");
+  assert.equal(landedQuote([at(de, "not stated")]).cart.lines![0].readFor, undefined);
+});

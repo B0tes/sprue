@@ -24,6 +24,10 @@
 // seller charges VAT: Italy's 22% from a seller in Italy, and from one in another EU country Italy's, though it may
 // charge its own country's where the parcel ships from there and its sales to people in other EU countries stayed
 // under €10,000 this year and last (the EU's place-of-supply rule): not where a partner ships it from another country.
+// A total with VAT holds the VAT of the country its quote was read for: where the quote records an address in Italy
+// (shopQuote.readFor, which catalog.ts takes for no other country), it is the VAT charged for Italy, whichever rate that
+// is; where it records none, Sprue takes it as read for Italy, but from a seller in another EU country as maybe holding
+// the seller's own rate where Italy's 22% is charged.
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -217,9 +221,13 @@ export type Cart = { shop: string; order?: string; ids: string[]; partsUsd: numb
 /** Whether a shop's shipping figure holds VAT, as its shipping line says (catalog.json shippingVat). */
 export type ShipVat = "included" | "excluded";
 /** A line riding in a cart's parcel; a made part's, less a tax its rate holds that Italy does not pay (`usTax`). */
-export type Rider = { id: string; supplier: string; usd: number; usTax?: number } & Pick<CartLine, "quoted" | "eur" | "usdPerEur" | "vat" | "shipsFrom">;
-/** A line of a cart; one priced from a shop's quote is `quoted`, with the VAT its quote's totals hold (`vat`). */
-export type CartLine = { id: string; usd: number; quoted?: boolean; eur?: number; usdPerEur?: number; vat?: VatHeld; shipsFrom?: string };
+export type Rider = { id: string; supplier: string; usd: number; usTax?: number } & Pick<CartLine, "quoted" | "eur" | "usdPerEur" | "vat" | "shipsFrom" | "readFor">;
+/** A line of a cart; one priced from a shop's quote is `quoted`, with the VAT its quote's totals hold (`vat`), and the
+ * country of the address its quote was read for where it records one (`readFor`). */
+export type CartLine = { id: string; usd: number; quoted?: boolean; eur?: number; usdPerEur?: number; vat?: VatHeld; shipsFrom?: string; readFor?: string };
+/** A line whose quote was read for an address in Italy (shopQuote.readFor), so a total with VAT holds the VAT charged
+ * for Italy. */
+export const readInItaly = (x: Pick<CartLine, "readFor">) => x.readFor !== undefined && sameCountry(x.readFor, "Italy");
 
 /** The carts of the parts `ids` (the made parts handed off to a shop, not printed at home, that the quote prices), as
  * the quote buys them: one a shop, or with the quote split in two, one a shop and an order. `made` is every made part
@@ -258,14 +266,15 @@ export function cartsOf(q: Quotes | undefined, ids: Set<string>, made: Set<strin
   return out;
 }
 
-/** A line priced from a shop's quote, as a cart line has it: quoted, with the VAT its totals hold, and in euros the
- * shop's own total when it quoted in euros, which Sprue's dollars are at the rate recorded with the quote, so they are
- * not converted back. A quote with no `vat` (one quotes.json held before the field) does not say. */
-function quotedOf(x: QuoteLine): Pick<CartLine, "quoted" | "eur" | "usdPerEur" | "vat" | "shipsFrom"> {
+/** A line priced from a shop's quote, as a cart line has it: quoted, with the VAT its totals hold, the country its
+ * partner ships from and the one of the address it was read for where it says, and in euros the shop's own total when
+ * it quoted in euros, which Sprue's dollars are at the rate recorded with the quote, so they are not converted back. A
+ * quote with no `vat` (one quotes.json held before the field) does not say. */
+function quotedOf(x: QuoteLine): Pick<CartLine, "quoted" | "eur" | "usdPerEur" | "vat" | "shipsFrom" | "readFor"> {
   const q = x.shopQuote;
   if (!q) return {};
   const vat: VatHeld = q.vat === "excluded" || q.vat === "included" ? q.vat : "not stated";
-  const from = namesCountry(q.shipsFrom) ? { shipsFrom: q.shipsFrom } : {};
+  const from = { ...(namesCountry(q.shipsFrom) ? { shipsFrom: q.shipsFrom } : {}), ...(namesCountry(q.readFor) ? { readFor: q.readFor } : {}) };
   return q.currency === "EUR" && typeof q.total === "number" && typeof q.usdPerEur === "number" ? { quoted: true, eur: q.total, usdPerEur: q.usdPerEur, vat, ...from } : { quoted: true, vat, ...from };
 }
 
@@ -410,7 +419,7 @@ export function landed(c: Cart, fx: Fx): Landed {
     near: parcels ? parcels.some((p) => p.near) : nearOf(valueLow, value), items: [Math.min(low, lines), Math.max(1, lines)] };
   // A cart that rides in another's parcel has no landing of its own: that parcel's is its.
   if (c.ridesWith) return base;
-  if (landing) return landQuoted(base, landing, eurs, counted);
+  if (landing) return landQuoted(base, landing, eurs, counted, ownLines.map(readInItaly));
   if (!rule) return base;
   const s = ship ?? 0, [k, n] = base.items;
   if (rule.allIn) {
@@ -437,18 +446,19 @@ export function landed(c: Cart, fx: Fx): Landed {
  * rate in place of its own; one without VAT with it added, the seller's own rate up to Italy's. Where it does not say,
  * the low figure counts it as it is and the high one adds 22%.
  *   From inside the EU, no customs. A price that leaves VAT out takes the seller's own rate (low) up to Italy's (high);
- *   one that holds it is as it is (low) up to Italy's rate in place of the seller's (high); one whose quote does not
- *   say is as it is (low) up to with Italy's rate (high). A seller in Italy charges 22% either way.
+ *   one that holds it is as it is (low) up to Italy's rate in place of the seller's (high), but as it is in both where
+ *   its quote was read for an address in Italy (`italy`), as it then holds the VAT charged for Italy; one whose quote
+ *   does not say is as it is (low) up to with Italy's rate (high). A seller in Italy charges 22% either way.
  *   From outside the EU, on a parcel up to €150: low, VAT collected at checkout (IOSS) on a price that leaves it out
  *   (one that holds it, or does not say, as it is), the €3 duty and the €2 fee without VAT, for the fewest items; high,
  *   22% VAT on every price that does not hold it, on the shipping and on the duty and the fee, as when the seller
  *   charges them at checkout (DDP) or the courier collects the import VAT, an item a line. */
-function landQuoted(base: Landed, landing: QuotedRule, eurs: number[], helds: VatHeld[]): Landed {
+function landQuoted(base: Landed, landing: QuotedRule, eurs: number[], helds: VatHeld[], italy: boolean[]): Landed {
   const s = base.ship ?? 0, [k, n] = base.items, it = 1 + VAT_IT, home = 1 + (ownRate(landing)?.vat ?? VAT_IT), sv = base.shipHeld;
-  const sum = (f: (e: number, h: VatHeld) => number) => eurs.reduce((t, e, i) => t + f(e, helds[i]), 0);
+  const sum = (f: (e: number, h: VatHeld, i: number) => number) => eurs.reduce((t, e, i) => t + f(e, helds[i], i), 0);
   if (landing.from !== "outside")
     base.eu = [cents(sum((e, h) => (h === "excluded" ? e * home : e)) + (sv === "excluded" ? s * home : s)),
-      cents(sum((e, h) => (h === "included" ? (e * it) / home : e * it)) + (sv === "included" ? (s * it) / home : s * it))];
+      cents(sum((e, h, i) => (h === "included" ? (italy[i] ? e : (e * it) / home) : e * it)) + (sv === "included" ? (s * it) / home : s * it))];
   if (landing.from !== "eu" && base.small)
     base.outside = [cents(sum((e, h) => (h === "excluded" ? e * it : e)) + (sv === "excluded" ? s * it : s) + (DUTY_EUR + FEE_EUR) * k),
       cents(sum((e, h) => (h === "included" ? e : e * it)) + (sv === "included" ? s : s * it) + (DUTY_EUR + FEE_EUR) * it * n)];

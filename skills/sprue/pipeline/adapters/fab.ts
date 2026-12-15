@@ -172,12 +172,13 @@ function quotedOptions(line: BomLine, need: number, offers: Offer[]): QuoteLine[
       .sort((a, b) => a.usd - b.usd || a.qty - b.qty)[0];
     if (!best) return [];
     const more = best.qty > need ? `, more than the ${need} this order needs` : "";
-    const vat = q.vat === "not stated" ? "VAT not stated" : `VAT ${q.vat}`;
+    // The address it was read for, where recorded: catalog.json takes only Italy (catalog.ts).
+    const vat = `${q.vat === "not stated" ? "VAT not stated" : `VAT ${q.vat}`}${typeof q.readFor === "string" ? `, read for an address in ${q.readFor.trim()}` : ""}`;
     const at = q.currency === "EUR" ? `, at $${q.usdPerEur} a euro (catalog.json shopQuote.usdPerEur)` : "";
     // The country its partner ships from: the quote's, for every total, or the order's count's.
     const from = typeof q.shipsFrom === "string" ? q.shipsFrom : countOf(q.shipsFrom, best.qty);
     const held = { part: q.part, sha256: q.sha256, currency: q.currency, ...(q.usdPerEur !== undefined ? { usdPerEur: q.usdPerEur } : {}), vat: q.vat, expires: q.expires,
-      ...(from !== undefined ? { shipsFrom: from } : {}) };
+      ...(from !== undefined ? { shipsFrom: from } : {}), ...(q.readFor !== undefined ? { readFor: q.readFor } : {}) };
     const holds = q.expires === "not stated" ? "its page not saying how long it holds" : `holding until ${q.expires}`;
     return [{
       lineId: line.id, supplier: o.supplier, sku: o.sku, mode: o.source === "estimate" ? "estimate" : "snapshot",

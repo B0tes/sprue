@@ -170,6 +170,28 @@ test("shopQuote.shipsFrom is read for Craftcloud's quotes only, and a country no
   assert.doesNotThrow(() => check({ ...quote("Craftcloud"), shopQuote: null }));
 });
 
+test("shopQuote.readFor names the country of the address the quote was read for, and only Italy is taken", () => {
+  const bom = { slug: "t", units: 1, lines: [{ id: "hinge", name: "Hinge", role: "hinge", process: "print", qtyPerUnit: 1, spec: { material: "316L stainless steel", volumeCm3: 1 }, file: "fab/hinge.stl" }] } as Bom;
+  const quote = (supplier: string, readFor?: unknown, vat = "included") => ({ supplier, sku: "Q-1", url: "https://example.com/q", stock: "unknown", leadDays: 9, source: "snapshot",
+    capturedAt: "2026-11-16", priceBreaks: [{ qty: 1, unitUsd: 90, shopTotal: 90 }],
+    shopQuote: { part: "fab/hinge.stl", sha256: "0".repeat(64), spec: {}, currency: "USD", vat, expires: "not stated", ...(readFor === undefined ? {} : { readFor }) } });
+  const check = (...offers: unknown[]) => catalogProblems({ offers: { hinge: offers } }, "catalog.json", bom);
+  // Italy, however spelt, or no address: nothing to say, from any shop and whatever the quote's word on VAT.
+  for (const it of [undefined, "Italy", "ITALY", "the Italy", "Italy."])
+    for (const shop of ["Weerg", "Xometry Europe", "JLCCNC", "Craftcloud"]) for (const vat of ["included", "excluded", "not stated"])
+      assert.deepEqual(check(quote(shop, it, vat)), { problems: [], notes: [] }, `${shop} ${vat} ${JSON.stringify(it)}`);
+  // Another country, in the EU or outside it, is refused, whatever the VAT: the quote is read again for Italy.
+  for (const c of ["Germany", "Spain", "China", "United States", "Italia"]) for (const vat of ["included", "excluded"])
+    assert.deepEqual(check(quote("Xometry Europe", c, vat)).problems, [
+      `offers.hinge[0] (Xometry Europe Q-1): shopQuote.readFor is ${JSON.stringify(c)}, but the hand-off lands the part in Italy, and a total with VAT holds the VAT of the country it is read for (a shop may choose its partner and shipping by the address too): read the quote again for an address in Italy, and record "Italy"`,
+    ], `${c} ${vat}`);
+  // A word for no country, or no text: refused as no country.
+  for (const bad of ["", "  ", 7, null, "not stated", "EU", "Europe", "worldwide"])
+    assert.deepEqual(check(quote("Weerg", bad)).problems, [
+      `offers.hinge[0] (Weerg Q-1): shopQuote.readFor must be the country of the address the quote was read for, in English ("Italy"), not ${JSON.stringify(bad)}: leave it out where you don't know it`,
+    ], JSON.stringify(bad));
+});
+
 test("shippingVat says, for a shop whose shipping was read at its checkout and that quoted a part, whether it holds VAT", () => {
   const quote = (supplier: string) => ({ supplier, sku: "Q-1", url: "https://example.com/q", stock: "unknown", leadDays: 9, source: "snapshot",
     capturedAt: "2026-11-16", priceBreaks: [{ qty: 1, unitUsd: 90, shopTotal: 90 }],

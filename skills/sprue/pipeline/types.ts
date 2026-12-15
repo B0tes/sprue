@@ -101,6 +101,10 @@ export type ShopQuote = {
    * price break as its key), the order's count's read and a count with none not saying. A word for no one country
    * ("not stated", "EU", a region landed.ts NOT_A_COUNTRY lists) is refused (landed.ts namesCountry). */
   shipsFrom?: string | Record<string, string>;
+  /** The country of the address the quote was read for, in English: "Italy", as the hand-off lands parts there and a
+   * total with VAT holds the VAT of the country it is read for (`sprue validate` refuses any other country, catalog.ts).
+   * Recorded, a total with VAT is the one charged for Italy; left out, Sprue takes it as read for Italy and says so. */
+  readFor?: string;
 };
 export type OfferSource = "api" | "snapshot" | "formula" | "estimate";
 export type Offer = {
