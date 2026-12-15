@@ -1438,6 +1438,8 @@ test("in Italy: a quote read for an address in Italy holds the VAT charged for I
   assert.ok(r.italy.includes("you have no say in how the seller declares the parcel. The quote for a was read for an address in Italy (catalog.json shopQuote.readFor), so its total holds the VAT charged for Italy."), r.italy);
   const r2 = quotedHandoff(t, [cnc("bracket"), cnc("a")], [it(quoted("bracket", "JLCCNC", 60, "included")), ql("ship:JLCCNC", "JLCCNC", 10), { ...quoted("a", "JLCCNC", 30, "included"), shipsWith: "JLCCNC" }]);
   assert.ok(r2.italy.includes("The quote for bracket was read for an address in Italy (catalog.json shopQuote.readFor); Sprue takes the one for a to be read for one too, as it records no address: read for another country, a total with VAT may hold that country's rate instead."), r2.italy);
+  const r3 = quotedHandoff(t, [cnc("bracket"), cnc("a"), cnc("b")], [it(quoted("bracket", "JLCCNC", 50, "included")), ql("ship:JLCCNC", "JLCCNC", 10), { ...quoted("a", "JLCCNC", 30, "included"), shipsWith: "JLCCNC" }, { ...quoted("b", "JLCCNC", 20, "included"), shipsWith: "JLCCNC" }]);
+  assert.ok(r3.italy.includes("The quote for bracket was read for an address in Italy (catalog.json shopQuote.readFor); Sprue takes the ones for a and b to be read for one too, as they record no address:"), r3.italy);
 });
 
 test("in Italy: a Craftcloud line riding in another shop's parcel is read by its own quote's country, and the words say so", (t) => {
