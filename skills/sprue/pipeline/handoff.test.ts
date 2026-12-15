@@ -1425,6 +1425,12 @@ test("in Italy: a quote read for an address in Italy holds the VAT charged for I
   // Both read for Italy: one sentence for both.
   const both = quotedHandoff(t, [cnc("bracket"), lid], [it(quoted("bracket", "Xometry Europe", 119, "included")), it(quoted("lid", "Xometry Europe", 59.5, "included")), ql("ship:Xometry Europe", "Xometry Europe", 0)]);
   assert.ok(both.italy.includes("The quotes for bracket and lid were read for an address in Italy (catalog.json shopQuote.readFor), so their totals hold the VAT charged for Italy. That is the parts as quoted."), both.italy);
+  // The README's note names the seller's own country only where a figure from inside the EU takes a price with no
+  // address so: not for Weerg, in Italy, nor beside a quote with no address from outside the EU.
+  const w0 = quotedHandoff(t, [cnc("bracket")], [quoted("bracket", "Weerg", 122, "included"), ql("ship:Weerg", "Weerg", 25)]);
+  assert.ok(w0.readme.includes("one with VAT counts as read for an address in Italy (read for another country, it may hold that country's rate), and one"), w0.readme);
+  const apart = quotedHandoff(t, [cnc("bracket"), cnc("arm")], [it(quoted("bracket", "Xometry Europe", 119, "included")), ql("ship:Xometry Europe", "Xometry Europe", 0), quoted("arm", "JLCCNC", 40, "included"), ql("ship:JLCCNC", "JLCCNC", 10)]);
+  assert.ok(apart.readme.includes("one with VAT counts as read for an address in Italy, as its quote records (catalog.json shopQuote.readFor) or, where it records none, as Sprue takes it (read for another country, it may hold that country's rate), and one"), apart.readme);
   // Weerg sells from Italy: the figures as before, the words saying the address.
   const w = quotedHandoff(t, [cnc("bracket")], [it(quoted("bracket", "Weerg", 122, "included")), ql("ship:Weerg", "Weerg", 25)]);
   assert.ok(w.italy.includes(`Weerg sells from Italy, so it charges Italy's 22% VAT, and its price, as catalog.json records it, holds VAT. ${said}`), w.italy);
