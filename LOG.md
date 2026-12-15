@@ -26,7 +26,7 @@ seller's country promised where no figure takes it, stale docs); round three 4 (
 B, the README missing prices its carts read, Craftcloud from either side, "holds the VAT of the country" unhedged);
 round four 1 (a seller's country said of its other order's price); round five 1 (a code comment that left out
 Craftcloud from either side); round six none in the code and one untested case, now tested. All fixed, with tests.
-**Preview:** PREVIEW
+**Preview:** https://anatomy-2-git-claude-2026-12-15-read-for-italy-b0tes-projects.vercel.app
 **PR:** #78, stacked on #77
 **Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product
 passes, seeded faults 11 of 11 caught with 0 false alarms, the board VERIFIED. Ponder not yet, unchanged ($5,371.43).
