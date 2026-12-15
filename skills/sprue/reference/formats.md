@@ -45,9 +45,15 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   fields don't hold.
   - A shop's quote for a CNC, sheet-metal or metal-printed part goes under that part's id as an offer with
     `shopQuote: { part, sha256, spec, currency: "EUR" | "USD", usdPerEur?, vat: "excluded" | "included" | "not stated",
-    expires: "YYYY-MM-DD" | "not stated", shipsFrom? }` and a `shopTotal` on each price break: the shop's total for that `qty`, over 0, before shipping, in its currency, as
+    expires: "YYYY-MM-DD" | "not stated", shipsFrom?, readFor? }` and a `shopTotal` on each price break: the shop's total for that `qty`, over 0, before shipping, in its currency, as
     its page showed it for an address in Italy, since a total with VAT may hold the VAT of the country it is for (leave the
-    offer out until the shop has quoted). `unitUsd` is `shopTotal x usdPerEur / qty` (x 1 for dollars), to half a cent; `sprue validate`
+    offer out until the shop has quoted). `readFor` is the country of that address, in English: `sprue validate` refuses
+    any but Italy, as a shop may also choose its partner and shipping by the address. Recorded, a total with VAT holds
+    the VAT charged for Italy, whichever rate that is; left out, the hand-off takes it as read for an address in Italy,
+    and from a seller in another EU country whose own rate the parcel may carry as read for one in Italy or in the
+    seller's country, so its high figure from inside the EU puts Italy's 22% in place of the seller's rate, where a
+    recorded Italy keeps the price as it is in both figures. Either way it says which. A price the hand-off counts as
+    not saying whether it holds VAT (Craftcloud's from either side of the border) counts so with an address too. `unitUsd` is `shopTotal x usdPerEur / qty` (x 1 for dollars), to half a cent; `sprue validate`
     gives the figure to write. `part` is the part's STL (`fab/<part>.stl`), `sha256` its bytes and `spec` the line's
     bom.json `spec` as the shop priced it; the part's `ORDER.md` (`sprue handoff`) prints all three. Its `source` is
     `snapshot`, or `estimate` for a price the shop calls a reference; it takes no `packSize`. The quote reads such an
@@ -412,8 +418,8 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   left, no print service for its material or pin, no filament for a home print, or a CNC, sheet-metal or
   metal-printed part with no shop's quote that prices it as it is now) or a shop with no shipping figure: run
   `sprue all` again. A line priced from a shop's quote carries `shopQuote: { part, sha256, currency, usdPerEur?, vat,
-  expires, shipsFrom?, total, read }`, what the quote was held to, the country it says the partner of `orderQty` ships
-  from (one, its own or that count's), the shop's total for `orderQty` in its currency, the last day it
+  expires, shipsFrom?, readFor?, total, read }`, what the quote was held to, the country it says the partner of `orderQty` ships
+  from (one, its own or that count's), the country of the address it was read for, the shop's total for `orderQty` in its currency, the last day it
   holds and the day it was read (the offer's `capturedAt`); they refuse it too while
   the part's STL in `fab/` is another file than the one quoted.
 - `build-plan.md`, from `sprue plan`: the build plan, ending in a Markdown comment that records the sha256 of the
@@ -694,7 +700,9 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   high one with 22%, as when the seller charges them at checkout or the courier collects the import VAT). A cart with
   a line priced from a shop's quote lands by its shop's rule (`QUOTED`: Weerg, Laserbend3D, Laserboost and Xometry
   Europe from inside the EU, JLCCNC and JLC3DP from outside, Craftcloud from either side), each price's VAT as its
-  quote records it (`shopQuote.vat`, a total with VAT taken as read for an address in Italy, which the words say; a
+  quote records it (`shopQuote.vat`, a total with VAT taken as read for an address in Italy where `shopQuote.readFor`
+  records it; where it records none, as read for Italy, or from a seller in another EU country whose parcel may ship
+  from there as read for Italy or that country, as the words say; a
   line at a print rate beside it as that rate's rule has it; Craftcloud's every price as not saying, since the
   partner that makes the part may be on either side of the border) and the shipping
   `catalog.json` records for the shop (in euros at the rate `shippingUsdPerEur` records, where it records one), counted as the shipping to Italy: with VAT or without as `shippingVat` says,
@@ -713,7 +721,8 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   inside the EU it clears no customs: a price without VAT takes the seller's own country's rate (low) up to Italy's
   22% (high), since a seller in another EU country charges Italy's, but may charge its own where the parcel ships from
   there and its sales to people in other EU countries stayed under €10,000 this year and last; one with VAT stays as
-  it is, up to Italy's rate in place of the seller's; one whose quote does not say counts as holding VAT (low) and as
+  it is, up to Italy's rate in place of the seller's (as it is in both where its quote was read for an address in
+  Italy, `shopQuote.readFor`); one whose quote does not say counts as holding VAT (low) and as
   not (high). From outside, the low figure takes 22% on a price without VAT and the others as they are, the high one
   22% on every price without it, on the shipping (but one `shippingVat` says holds VAT), the duty and the fee. Its parcel counts toward €150 without VAT or
   the shipping `catalog.json` records (a price that holds its shipping, as Craftcloud's does or one whose shop's

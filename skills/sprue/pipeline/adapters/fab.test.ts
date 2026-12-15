@@ -51,6 +51,14 @@ test("a CNC part is priced from the shop's quote recorded for its file and spec"
   const from = priced(quote(bom(bracket), none, withQuotes(weerg({ supplier: "Craftcloud" }, { shipsFrom: "Germany" })), { Craftcloud: 20 }))!;
   assert.equal(from.shopQuote?.shipsFrom, "Germany");
   assert.equal(Object.hasOwn(l.shopQuote!, "shipsFrom"), false);
+  // So does the country of the address it was read for, which the basis says.
+  const read = priced(quote(bom(bracket), none, withQuotes(weerg({}, { vat: "included", readFor: "Italy" })), { Weerg: 20 }))!;
+  assert.equal(read.shopQuote?.readFor, "Italy");
+  assert.match(read.basis, /: €471\.50 for 41, VAT included, read for an address in Italy, at \$1\.1165 a euro/);
+  assert.equal(Object.hasOwn(l.shopQuote!, "readFor"), false);
+  // Written otherwise, it is said as Italy.
+  for (const it of ["the Italy", "Italy.", " ITALY "])
+    assert.match(priced(quote(bom(bracket), none, withQuotes(weerg({}, { vat: "included", readFor: it })), { Weerg: 20 }))!.basis, /, VAT included, read for an address in Italy, at \$/, it);
 });
 
 test("each order takes the cheapest count the shop quoted that covers it, and never a count it did not quote", () => {
@@ -2256,8 +2264,8 @@ test("catalog.json says how a shop's quote is recorded wrong, each in its own wo
     [`${at}: priceBreaks[0] is 41 at $12.30 a piece, $504.30, but the shop's $500.00 for 41 is $12.195122 a piece. If $500.00 is the shop's total for 41, write "unitUsd": 12.195122; if $12.30 a piece is right, the shop's total for 41 is $504.30: write "shopTotal": 504.30`]);
   const one = (o: Offer | Record<string, unknown>) => { const p = problems(o); assert.equal(p.length, 1, p.join("\n")); return p[0]; };
   const q = (quoted: Record<string, unknown>) => weerg({}, quoted as never);
-  assert.equal(one(weerg({ shopQuote: "x" as never })), `${at}: shopQuote must be { part, sha256, spec, currency, usdPerEur, vat, expires, shipsFrom }, as the part's ORDER.md gives it, not "x"`);
-  assert.match(one(q({ quoteNo: 1 })), /shopQuote has a field nothing reads \("quoteNo"; the fields are part, sha256, spec, currency, usdPerEur, vat, expires, shipsFrom\)$/);
+  assert.equal(one(weerg({ shopQuote: "x" as never })), `${at}: shopQuote must be { part, sha256, spec, currency, usdPerEur, vat, expires, shipsFrom, readFor }, as the part's ORDER.md gives it, not "x"`);
+  assert.match(one(q({ quoteNo: 1 })), /shopQuote has a field nothing reads \("quoteNo"; the fields are part, sha256, spec, currency, usdPerEur, vat, expires, shipsFrom, readFor\)$/);
   // The country its partner ships from, where the quote says: text, or left out.
   assert.deepEqual([problems(q({ shipsFrom: "Germany" })), problems(q({ shipsFrom: "the Netherlands" }))], [[], []]);
   for (const shipsFrom of ["", "  ", 49, null, ["Germany"], {}])

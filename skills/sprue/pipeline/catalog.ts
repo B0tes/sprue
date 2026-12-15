@@ -5,7 +5,7 @@
 
 import { quotedPart } from "./adapters/fab.ts";
 import { isDay } from "./io.ts";
-import { euCountry, namesCountry, QUOTED, USD_PER_EUR } from "./landed.ts";
+import { euCountry, namesCountry, QUOTED, sameCountry, USD_PER_EUR } from "./landed.ts";
 
 /** The shops whose partner may ship from either side of the EU's border (landed.ts QUOTED). */
 const eitherShops = () => Object.keys(QUOTED).filter((s) => QUOTED[s].from === "either").join(", ");
@@ -13,7 +13,7 @@ import type { Bom } from "./types.ts";
 
 const OFFER = ["supplier", "sku", "mpn", "url", "packSize", "priceBreaks", "stock", "leadDays", "source", "capturedAt", "note", "shopQuote"];
 /** A shop's quote for a made part (types.ts ShopQuote), as the part's ORDER.md gives it. */
-const SHOP_QUOTE = ["part", "sha256", "spec", "currency", "usdPerEur", "vat", "expires", "shipsFrom"];
+const SHOP_QUOTE = ["part", "sha256", "spec", "currency", "usdPerEur", "vat", "expires", "shipsFrom", "readFor"];
 const VAT = ["excluded", "included", "not stated"];
 const SOURCES = ["api", "snapshot", "formula", "estimate"];
 const FILAMENT = ["usdPerKg", "gPerCm3", "url", "capturedAt", "densityUrl", "leadDays"];
@@ -60,6 +60,17 @@ function shipsFromProblems(at: string, from: unknown, breaks: unknown): string[]
     ...(namesCountry(c) ? [] : [`${at}: shopQuote.shipsFrom["${k}"] must be ${country} for ${k}, not ${say(c)}: leave the count out where the quote does not say`])]);
 }
 
+/** Each problem with the country of the address a shop's quote was read for: one country, Italy, as the hand-off lands
+ * parts there, a total with VAT holds the VAT charged for the country it is read for, and a shop may choose its partner
+ * and its shipping by the address too. */
+function readForProblems(at: string, to: unknown): string[] {
+  if (to === undefined) return [];
+  if (!namesCountry(to))
+    return [`${at}: shopQuote.readFor must be the country of the address the quote was read for, in English ("Italy"), not ${say(to)}: leave it out where you don't know it`];
+  return sameCountry(to, "Italy") ? []
+    : [`${at}: shopQuote.readFor is ${say(to)}, which Sprue does not read as Italy: if the quote was read for an address in Italy, write "Italy", in English; if it was read for another country, read it again for an address in Italy, as the hand-off lands the part there and a total with VAT holds the VAT charged for the country it is read for (a shop may choose its partner and shipping by the address too)`];
+}
+
 /** Each problem with a shop's quote for a made part: its shopQuote, and each price break's shopTotal, which its unitUsd
  * must be worked out from (to half a cent a piece, so a unit price rounded to the cent passes). */
 function shopQuoteProblems(at: string, o: Obj): string[] {
@@ -79,6 +90,7 @@ function shopQuoteProblems(at: string, o: Obj): string[] {
   if (q.currency === "USD" && q.usdPerEur !== undefined) out.push(`${at}: a quote in dollars takes no shopQuote.usdPerEur: drop it`);
   if (!VAT.includes(q.vat as string)) out.push(`${at}: shopQuote.vat must be "excluded", "included" or "not stated", as the shop's quote shows its totals, not ${say(q.vat)}`);
   out.push(...shipsFromProblems(at, q.shipsFrom, o.priceBreaks));
+  out.push(...readForProblems(at, q.readFor));
   // The day it was read and the last day it holds, so the hand-off can say when it runs out. A capturedAt that is not
   // text is said once, with every offer's.
   const read = o.capturedAt;

@@ -2,6 +2,37 @@
 
 Newest entry first. Each run adds one entry; Tobias can reply inline.
 
+## 2026-12-15 (the address a shop's quote was read for)
+**Shipped:** the next item from PLAN's made-part quotes item, from the Italy rules.
+- catalog.json's `shopQuote.readFor` records the country of the address a shop's quote was read for. `sprue validate`
+  takes only Italy: read for another country, the quote is read again for an address in Italy, as a total with VAT
+  holds the VAT charged for the country it is read for, and a shop may pick its partner and shipping by the address.
+- Recorded, a total with VAT is the one charged for Italy. From a seller in another EU country whose parcel may ship
+  from there (Xometry Europe, Laserboost, Craftcloud from a partner in Germany), the figure from inside the EU now keeps
+  it as it is at both ends. Before, the high end put Italy's 22% in place of the seller's rate, as the quote may have
+  been read for an address in the seller's country: a €119.00 Xometry Europe bracket was €119.00 to €122.00 and is now
+  €119.00. The worth toward €150 is as before, as a seller under the €10,000 threshold may charge its own rate.
+- Left out, the figures are as before, and the words now say how Sprue takes the price: as read for Italy or, from a
+  seller whose parcel may ship from its own country, for Italy or that country. The part's ORDER.md asks for the
+  country the totals were read for and its snippet leaves `readFor` out, so it is recorded only where someone says
+  Italy. The examples record none, so their figures are as before.
+
+**Checked:** new tests read for Italy, not, and mixed, for each seller and side, riders, orders A and B, the
+spellings and validate's messages. Planted faults: 48, all caught.
+**Review:** six rounds, each finding checked by a second reader, two readers (numbers and words) each round. Round one
+found 5 (a seller abroad's price with no address said as read for Italy only, validate's message for "Italia", the
+basis's spelling, rider tests with no real rider, docs); round two 3 (the snippet filled in Italy for everyone, the
+seller's country promised where no figure takes it, stale docs); round three 4 (a seller named twice in orders A and
+B, the README missing prices its carts read, Craftcloud from either side, "holds the VAT of the country" unhedged);
+round four 1 (a seller's country said of its other order's price); round five 1 (a code comment that left out
+Craftcloud from either side); round six none in the code and one untested case, now tested. All fixed, with tests.
+**Preview:** https://anatomy-2-git-claude-2026-12-15-read-for-italy-b0tes-projects.vercel.app
+**PR:** #78, stacked on #77
+**Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product
+passes, seeded faults 11 of 11 caught with 0 false alarms, the board VERIFIED. Ponder not yet, unchanged ($5,371.43).
+Suite 756 tests: 751 pass here. The other 5 are the browser's quiet-console checks, which this container's Chromium
+fails with a GPU-stall warning on the base commit too (CI passed them on #77); CI's browser job runs them.
+
 ## 2026-12-14 (a Craftcloud cart from two countries outside the EU is a parcel from each)
 **Shipped:** the next item from PLAN's made-part quotes item, from the Italy rules.
 - A Craftcloud cart whose quotes say partners in two or more countries outside the EU (`shopQuote.shipsFrom`) now

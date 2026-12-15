@@ -309,7 +309,8 @@ once Inspect is accepted. Otherwise, once Inspect is accepted, the run is where 
    `A handoff <slug>` (step 3). The part's `ORDER.md` lists the shops to ask and the counts to ask for. When the user
    tells you a shop's totals, record them under the part's id in `catalog.json` with the `shopQuote` its `ORDER.md`
    gives (formats.md): the day they read it as `capturedAt`, the last day the quote holds as `expires` ("not stated"
-   when its page does not say), and the shipping its checkout showed under `shipping`, in dollars as the snippet
+   when its page does not say), "Italy" as `readFor` where they read it for an address in Italy (left out where they
+   don't know; read for another country, ask them to read it again for Italy), and the shipping its checkout showed under `shipping`, in dollars as the snippet
    converts the totals, with the shop in `shippingRead` and the address and day in `shippingBasis`, and where the
    checkout said whether that shipping holds VAT, the shop under `shippingVat` as "included" or "excluded", and where
    it showed euros, the shop under `shippingUsdPerEur` with the rate the snippet converts at; where a
@@ -553,7 +554,8 @@ a high figure (one, where they meet), where it can, from inside the EU and from 
 shipping" where it counts none; nothing over
 €150 from outside the EU, and never the courier's own fee); the README has a row a cart. A cart priced from a shop's
 quote lands by where its shop ships from and the VAT its quote records (a total with VAT as read for an address in
-Italy, which its words say; Craftcloud's as not saying, as the partner
+Italy where `shopQuote.readFor` records it; where it records none, as read for Italy, or from a seller in another EU
+country whose parcel may ship from there as read for Italy or that country, as its words say; Craftcloud's as not saying, as the partner
 that makes the part may be on either side of the border, unless every part of its cart is priced from a quote saying
 the country the partner ships from, `shopQuote.shipsFrom`, all in the EU or all outside it, from two countries outside
 it as a parcel from each, each with its own €150 line and items; a Craftcloud line riding

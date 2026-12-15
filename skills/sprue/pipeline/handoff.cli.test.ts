@@ -518,6 +518,8 @@ test("the round trip: ORDER.md's own snippet, filled in from a shop's quote, pri
   const offer = recorded(md0);
   assert.deepEqual(offer.shopQuote, { part: "fab/bracket.stl", sha256: sha(readFileSync(join(p.dir, "fab", "bracket.stl"))),
     spec: { material: "aluminium 6061-T6", features: "two M4 tapped holes" }, currency: "EUR", usdPerEur: loadFx().usdPerEur, vat: "excluded", expires: "2099-12-31" });
+  // Read for an address in Italy, as the snippet's bullet says to add.
+  offer.shopQuote = { ...(offer.shopQuote as object), readFor: "Italy" };
   const bom = readFileSync(join(p.dir, "bom.json"));
   p.put("catalog.json", { shipping: { Weerg: 20 }, shippingBasis: { Weerg: "€17.91 at Weerg's checkout to Milan" }, offers: { bracket: [offer] } });
   const q = p.run("quote", "lid");
