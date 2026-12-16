@@ -2,6 +2,40 @@
 
 Newest entry first. Each run adds one entry; Tobias can reply inline.
 
+## 2026-12-16 (a JLC3DP parcel by EuroPacket)
+**Shipped:** the next item from PLAN's made-part quotes item, from the Italy rules.
+- catalog.json's `shippingVia` records the shipping service a shop's checkout ships the order by, for a figure read
+  at the checkout (`shippingRead`) from a shop whose quote prices a made part in the order. The quote's shipping line
+  carries it and its basis says it.
+- JLCPCB's EU customs FAQ (last updated 28 October 2026, read again today), which JLC3DP's notice points to, names its
+  EuroPacket line under its DDP option and says it incurs no €2 handling fee. A JLC3DP cart priced from its quote that
+  `shippingVia` says goes by EuroPacket now counts as shipping DDP: no fee in either figure, and the €3 duty with 22%
+  VAT at both ends. A metal print at €20 without VAT with €8 of shipping is €37.40 to €40.26 by another service and
+  €36.06 to €37.82 by EuroPacket. Over €150 the words say JLC charges the duty, the VAT and the courier's fee at its
+  checkout.
+- By another service, with none named, at JLC3DP's rate (no quote) or from JLCCNC (whose own page names no such line),
+  both figures count the fee as before, and the words say why. `sprue validate` notes a service nothing reads and a
+  JLC3DP service that is not EuroPacket. One entry counts for orders A and B, so ORDER.md asks for both checkouts'
+  services. The examples record none, so their figures are as before.
+
+**Checked:** new tests for each service and spelling, one item and several, figures that meet, over €150, riders and
+carts riding in the parcel, orders A and B, and validate's notes. Planted faults: 80, all caught.
+**Review:** seven rounds, each finding checked by a second reader, two readers (numbers and words) each round. Round
+one found 5 (the FAQ's word sits under its DDP option, so the parcel now counts as DDP rather than just dropping the
+fee; the service reached carts at JLC3DP's rate; a sentence said no service was named where one was named but unread;
+orders A and B share one entry; the README named no order); round two 2 (over €150 the words put a DDP parcel's
+charges on import; the README said how the VAT is paid moves its figures); round three 3 (one figure called "neither
+figure", a plural for one parcel, docs missing the orders A and B rule); round four 1 (a list missing its "and");
+round five 2 (the same in another list, riders promised a count of items no words give); round six 3 (the same for a
+cart riding in the parcel and the README's notes, and one rider called "they"); round seven none in the code and one
+doc gap. All fixed, with tests.
+**Preview:** https://anatomy-2-git-claude-2026-12-16-euro-packet-b0tes-projects.vercel.app
+**PR:** #79, stacked on #78
+**Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product
+passes, seeded faults 11 of 11 caught with 0 false alarms, the board VERIFIED. Ponder not yet, unchanged ($5,371.43).
+Suite 759 tests: 754 pass here. The other 5 are the browser's quiet-console checks, which this container's Chromium
+fails with a GPU-stall warning on the base commit too (CI passed them on #78); CI's browser job runs them.
+
 ## 2026-12-15 (the address a shop's quote was read for)
 **Shipped:** the next item from PLAN's made-part quotes item, from the Italy rules.
 - catalog.json's `shopQuote.readFor` records the country of the address a shop's quote was read for. `sprue validate`
