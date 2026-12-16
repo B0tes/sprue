@@ -602,12 +602,13 @@ test("the round trip: ORDER.md's own snippet, filled in from a shop's quote, pri
   assert.equal(p.read("quotes.json").lines.find((l: { lineId: string }) => l.lineId === "ship:Weerg").vat, undefined);
   // Its checkout named the service, BRT (shippingVia): the quote's shipping line carries it and its basis says it. Said of
   // a shop whose figure is an estimate, nothing reads it: validate notes it, and the line names no service.
-  p.put("catalog.json", { shipping: { Weerg: 20, Craftcloud: 5 }, shippingRead: ["Weerg", "Craftcloud"], shippingVia: { Weerg: " BRT " },
+  p.put("catalog.json", { shipping: { Weerg: 20, Craftcloud: 5 }, shippingRead: ["Weerg", "Craftcloud"], shippingVia: { Weerg: " BRT ", Craftcloud: "DPD" },
     shippingBasis: { Weerg: "€17.91 at the checkout to Milan, read 2026-11-16" }, offers: { bracket: [offer] } });
   assert.equal(p.run("validate", "lid").status, 0);
   assert.equal(p.run("quote", "lid").status, 0);
   const via = p.read("quotes.json").lines.find((l: { lineId: string }) => l.lineId === "ship:Weerg");
   assert.deepEqual([via.via, via.basis], ["BRT", "shipping read at the shop's checkout or from its published rates (catalog.json shippingRead), by BRT (catalog.json shippingVia): €17.91 at the checkout to Milan, read 2026-11-16"]);
+  // Craftcloud's figure is read too, but its cart is at its print rate, which no service changes: no service on its line.
   assert.equal(p.read("quotes.json").lines.find((l: { lineId: string }) => l.lineId === "ship:Craftcloud").via, undefined);
   assert.equal(p.handoff().status, 0);
   p.put("catalog.json", { shipping: { Weerg: 20, Craftcloud: 5 }, shippingRead: ["Craftcloud"], shippingVia: { Weerg: "BRT" }, offers: { bracket: [offer] } });

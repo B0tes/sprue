@@ -618,11 +618,15 @@ const landedVia = (lines: QuoteLine[], ship: number, via?: string, more: QuoteLi
   landed(cartsOf(quotes([...lines, ...more, { ...q(`ship:${lines[0].supplier}`, lines[0].supplier, ship * 1.25), ...(via === undefined ? {} : { via }) }]),
     new Set([...lines, ...more].map((x) => x.lineId)))[0], FX);
 
-test("a JLC3DP parcel by EuroPacket, which JLCPCB's FAQ says pays no €2 handling fee: neither figure counts the fee, and the duty stays", () => {
-  // €20 without VAT and €8 of shipping not said either way: 20 x 1.22 + 8 + 3, up to (20 + 8 + 3) x 1.22.
+test("a JLC3DP parcel by EuroPacket, a DDP line JLCPCB's FAQ says incurs no €2 handling fee: neither figure counts the fee, and the duty stays, with VAT", () => {
+  // €20 without VAT and €8 of shipping not said either way. Shipped DDP, JLC charges the duty at checkout, with 22% VAT
+  // on it: 20 x 1.22 + 8 + 3 x 1.22, up to (20 + 8 + 3) x 1.22.
   const free = landedVia([quoteLine("jig", "JLC3DP", 20, "excluded")], 8, "EuroPacket");
   assert.deepEqual([free.cart.shipVia, free.feeFree, free.small, free.items], ["EuroPacket", true, true, [1, 1]]);
-  nearAll(free.outside, [24.4 + 8 + 3, (20 + 8 + 3) * 1.22], "by EuroPacket");
+  nearAll(free.outside, [24.4 + 8 + 3.66, (20 + 8 + 3) * 1.22], "by EuroPacket");
+  // Low and high meet where nothing is read two ways: a price without VAT, shipping without it, one item.
+  const one = landed(cartsOf(quotes([quoteLine("jig", "JLC3DP", 20, "excluded"), { ...q("ship:JLC3DP", "JLC3DP", 10), vat: "excluded", via: "EuroPacket" }]), new Set(["jig"]))[0], FX);
+  nearAll(one.outside, [24.4 + 9.76 + 3.66, 24.4 + 9.76 + 3.66], "low and high meet");
   // By another service, or none named: the fee too, as before.
   for (const via of ["DHL Express", "", "Europacket DDP", undefined]) {
     const x = landedVia([quoteLine("jig", "JLC3DP", 20, "excluded")], 8, via);
@@ -631,15 +635,15 @@ test("a JLC3DP parcel by EuroPacket, which JLCPCB's FAQ says pays no €2 handli
   }
   // Spelt as a person may write it: one service, by its letters.
   for (const via of ["Euro Packet", "europacket", " EUROPACKET ", "Euro-Packet"]) assert.equal(landedVia([quoteLine("jig", "JLC3DP", 20, "excluded")], 8, via).feeFree, true, via);
-  // A line riding in the parcel is in it, so neither pays the fee: 2 items, 3 each, up to 3.66 each.
+  // A line riding in the parcel is in it, so neither pays the fee: 2 items, 3.66 each.
   const pin = { ...q("pin", "JLCMC", 5), shipsWith: "JLC3DP" };
   const rode = landedVia([quoteLine("jig", "JLC3DP", 20, "excluded")], 8, "EuroPacket", [pin]);
   assert.deepEqual([rode.feeFree, rode.items], [true, [2, 2]]);
-  nearAll(rode.outside, [24.4 + 8 + 3 * 2, (20 + 8) * 1.22 + 3.66 * 2], "with a rider");
+  nearAll(rode.outside, [24.4 + 8 + 3.66 * 2, (20 + 8) * 1.22 + 3.66 * 2], "with a rider");
   // Several lines: the fee goes from every item at both ends.
   const two = landedVia([quoteLine("jig", "JLC3DP", 20, "excluded"), quoteLine("cap", "JLC3DP", 10, "included")], 8, "EuroPacket");
   assert.deepEqual(two.items, [1, 2]);
-  nearAll(two.outside, [24.4 + 10 + 8 + 3, 24.4 + 10 + 8 * 1.22 + 3.66 * 2], "two lines");
+  nearAll(two.outside, [24.4 + 10 + 8 + 3.66, 24.4 + 10 + 8 * 1.22 + 3.66 * 2], "two lines");
   // JLCCNC's own page names no such line, nor points to JLCPCB's FAQ: by EuroPacket, it still counts the fee.
   const cnc = landedVia([quoteLine("plate", "JLCCNC", 20, "excluded")], 8, "EuroPacket");
   assert.deepEqual([cnc.cart.shipVia, cnc.feeFree], ["EuroPacket", undefined]);

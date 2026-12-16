@@ -152,8 +152,8 @@ export type QuoteLine = {
   /** A shop's shipping line whose figure was read: the dollars to the euro its checkout's euros were converted to
    * `orderUsd` at, as catalog.json's shippingUsdPerEur records it; none where it records none. */
   usdPerEur?: number;
-  /** A shop's shipping line whose figure was read: the service it goes by, as the checkout names it and catalog.json's
-   * shippingVia records it; none where it records none. */
+  /** A shop's shipping line whose figure was read, for a shop whose quote prices a made part in the order: the service
+   * it goes by, as the checkout names it and catalog.json's shippingVia records it; none where it records none. */
   via?: string;
   alternate?: string; // the bom.json alternate this offer is of, when it is not the line's own mpn
   /** A made part priced from a shop's quote: what it was held to, the shop's total for orderQty in its currency, the

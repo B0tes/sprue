@@ -11,8 +11,9 @@
 //                 since 1 November 2026; whoever declares the parcel owes it and may pass it on: with no VAT when you
 //                 pay it at clearance of a parcel whose VAT IOSS collected, with 22% when the seller charges it at
 //                 checkout or the courier collects the import VAT (the Commission's guidance of 5 October 2026, 9.2);
-//                 JLCPCB's FAQ, which JLC3DP's notice points to, says its EuroPacket line pays none, so Sprue counts
-//                 none on a JLC3DP parcel from its quote that catalog.json's shippingVia says goes by it (feeFreeVia)
+//                 JLCPCB's FAQ, which JLC3DP's notice points to, names its EuroPacket line under its DDP option and
+//                 says it incurs none, so Sprue counts a JLC3DP parcel from its quote that catalog.json's shippingVia
+//                 says goes by it as shipping DDP, with no fee (feeFreeVia)
 // Sprue can't tell how the seller will declare a parcel, so a cart of n parts counts 1 to n items, and each figure is a
 // low and a high one (one, where they meet). Sprue's shipping is the quote's, for request.json's region, not a price to Italy. Each line is
 // converted to the cent on its own, so a part's figure and its cart's add up. Nothing here fetches or reads the clock.
@@ -162,9 +163,10 @@ export type QuotedRule = {
   seller?: Seller;
   /** It ships DDP where you choose it: the shop collects the import charges at its checkout. */
   ddp?: boolean;
-  /** Its shipping service that pays no €2 handling fee, as the FAQ its notice points to says: a cart priced from its
-   * quote whose shipping catalog.json's shippingVia says goes by it counts none (Landed feeFree). The €3 duty, the VAT
-   * and the courier's fee for paying them stay. */
+  /** Its shipping service that pays no €2 handling fee, as the FAQ its notice points to says, naming it under its DDP
+   * option: a cart priced from its quote whose shipping catalog.json's shippingVia says goes by it counts none, and
+   * counts the parcel as shipping DDP, the shop charging the VAT and the €3 duty at its checkout (Landed feeFree). The
+   * duty, the VAT and the courier's fee for paying them stay. */
   feeFreeVia?: string;
   /** A cart from a shop on either side of the border whose every line's quote says the country its partner ships from
    * (shopQuote.shipsFrom), all in the EU or all outside it (sided): those countries, in the order the cart first names
@@ -210,9 +212,9 @@ export const QUOTED: Record<string, QuotedRule> = {
   // All3DP GmbH, in Munich, is the seller: its terms (4.4) make one contract with you and another with the partner.
   Craftcloud: { from: "either", seller: { country: "Germany", vat: 0.19 } },
   // JLCCNC's EU customs page (S12) and JLCPCB's FAQ (JLC_EU_FAQ), which JLC3DP's notice (S11) points to: with DDP the
-  // shop collects the VAT, the €3 duty and the courier's fee at checkout. JLCPCB's FAQ (A14): "EuroPacket will not
-  // incur any UHF", the EU's handling fee; and (A8) the duty, the VAT and the courier's fee are paid with DDP or
-  // without. JLCCNC's page names no such line, nor points to that FAQ.
+  // shop collects the VAT, the €3 duty and the courier's fee at checkout. JLCPCB's FAQ (A14), in its paragraph on the
+  // DDP option: "EuroPacket will not incur any UHF", the EU's handling fee; and (A8) the duty, the VAT and the
+  // courier's fee are paid with DDP or without. JLCCNC's page names no such line, nor points to that FAQ.
   JLCCNC: { from: "outside", ddp: true },
   JLC3DP: { from: "outside", ddp: true, feeFreeVia: "EuroPacket" },
 };
@@ -331,9 +333,10 @@ export type Landed = {
   /** The lines riding in the parcel, in euros. */
   riders: number;
   /** A cart Sprue lands from a shop's quote whose shipping catalog.json's shippingVia says goes by the service its shop's
-   * rule says pays no €2 handling fee (QuotedRule feeFreeVia, JLC3DP's EuroPacket): neither figure from outside the EU
-   * counts the fee, on its parts or on what rides with them, as the parcel pays none. Not of a cart riding in another's
-   * parcel, which that parcel's service carries. */
+   * rule says pays no €2 handling fee (QuotedRule feeFreeVia, JLC3DP's EuroPacket, a DDP line): neither figure from
+   * outside the EU counts the fee, on its parts or on what rides with them, as the parcel pays none, and both count the
+   * duty with 22% VAT, as the shop charges it at checkout. Not of a cart riding in another's parcel, which that
+   * parcel's service carries. */
   feeFree?: true;
   /** A cart whose quotes say partners in more than one country outside the EU (sided): a parcel from each country, in
    * the order the cart first names them, each with its own €150 line. Then `value` and `valueLow` are the highest of
@@ -475,17 +478,19 @@ export function landed(c: Cart, fx: Fx): Landed {
  *   From outside the EU, on a parcel up to €150: low, VAT collected at checkout (IOSS) on a price that leaves it out
  *   (one that holds it, or does not say, as it is), the €3 duty and the €2 fee without VAT, for the fewest items; high,
  *   22% VAT on every price that does not hold it, on the shipping and on the duty and the fee, as when the seller
- *   charges them at checkout (DDP) or the courier collects the import VAT, an item a line. Neither counts the fee where
- *   the parcel goes by a service that pays none (`feeFree`). */
+ *   charges them at checkout (DDP) or the courier collects the import VAT, an item a line. Where the parcel goes by a
+ *   DDP line that pays no fee (`feeFree`), neither counts the fee, and the low one counts the duty with VAT too, as the
+ *   shop charges it at checkout. */
 function landQuoted(base: Landed, landing: QuotedRule, eurs: number[], helds: VatHeld[], italy: boolean[]): Landed {
   const s = base.ship ?? 0, [k, n] = base.items, it = 1 + VAT_IT, home = 1 + (ownRate(landing)?.vat ?? VAT_IT), sv = base.shipHeld;
-  const charges = DUTY_EUR + (base.feeFree ? 0 : FEE_EUR);
+  // A parcel by a DDP line that pays no handling fee: the duty alone, at both ends with VAT, as the shop charges it.
+  const [lowItem, highItem] = base.feeFree ? [DUTY_EUR * it, DUTY_EUR * it] : [DUTY_EUR + FEE_EUR, (DUTY_EUR + FEE_EUR) * it];
   const sum = (f: (e: number, h: VatHeld, i: number) => number) => eurs.reduce((t, e, i) => t + f(e, helds[i], i), 0);
   if (landing.from !== "outside")
     base.eu = [cents(sum((e, h) => (h === "excluded" ? e * home : e)) + (sv === "excluded" ? s * home : s)),
       cents(sum((e, h, i) => (h === "included" ? (italy[i] ? e : (e * it) / home) : e * it)) + (sv === "included" ? (s * it) / home : s * it))];
   if (landing.from !== "eu" && base.small)
-    base.outside = [cents(sum((e, h) => (h === "excluded" ? e * it : e)) + (sv === "excluded" ? s * it : s) + charges * k),
-      cents(sum((e, h) => (h === "included" ? e : e * it)) + (sv === "included" ? s : s * it) + charges * it * n)];
+    base.outside = [cents(sum((e, h) => (h === "excluded" ? e * it : e)) + (sv === "excluded" ? s * it : s) + lowItem * k),
+      cents(sum((e, h) => (h === "included" ? e : e * it)) + (sv === "included" ? s : s * it) + highItem * n)];
   return base;
 }

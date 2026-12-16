@@ -107,10 +107,12 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
     0.5 and 2): the quote's `ship:<shop>` line carries it as `usdPerEur`, and the hand-off takes the euros back at it,
     for orders A and B alike, where without it it takes the rate recorded with the shop's quotes where they are all
     in euros at one rate, else the ECB's. `shippingVia` names, for such a shop, the shipping service its checkout ships
-    the order by, as it names it (`{ "JLC3DP": "EuroPacket" }`): the quote's `ship:<shop>` line carries it as `via`
-    and its basis says it, and a JLC3DP cart priced from its quote whose parcel goes by EuroPacket, which JLCPCB's FAQ
-    (which JLC3DP's notice points to) says pays no €2 handling fee, counts no fee in either figure from outside the EU;
-    for JLC3DP, `sprue validate` notes any other service, as the figures then count the fee. Said of a shop not in
+    the order by, as it names it (`{ "JLC3DP": "EuroPacket" }`, one entry for orders A and B): where the shop's quote
+    prices a made part in the order, the quote's `ship:<shop>` line carries it as `via` and its basis says it, and a
+    JLC3DP cart priced from its quote whose parcel goes by EuroPacket, which JLCPCB's FAQ (which JLC3DP's notice points
+    to) names under its DDP option and says incurs no €2 handling fee, counts as shipping DDP: no fee in either figure
+    from outside the EU, and the duty with VAT at both ends; for JLC3DP, `sprue validate` notes any other service, as
+    the figures then count the fee. Said of a shop not in
     `shippingRead`, whose figure is an estimate, or with no offer holding a `shopQuote`, nothing reads any of the three,
     and `sprue validate` notes it. `shippingFirstArticle` is a shop's
     charge on the small order A, when it differs. `shipsWith` names a shop whose parts travel in a fab's parcel
@@ -728,9 +730,9 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   it is, up to Italy's rate in place of the seller's (as it is in both where its quote was read for an address in
   Italy, `shopQuote.readFor`); one whose quote does not say counts as holding VAT (low) and as
   not (high). From outside, the low figure takes 22% on a price without VAT and the others as they are, the high one
-  22% on every price without it, on the shipping (but one `shippingVat` says holds VAT), the duty and the fee; neither
-  counts the fee for a JLC3DP parcel `shippingVia` says goes by EuroPacket, and its words say so (JLCCNC's own page
-  names no such line, so its parcel counts the fee by any service). Its parcel counts toward €150 without VAT or
+  22% on every price without it, on the shipping (but one `shippingVat` says holds VAT), the duty and the fee; a JLC3DP
+  parcel `shippingVia` says goes by EuroPacket counts as shipping DDP, the duty with 22% VAT at both ends and no fee,
+  and its words say so (JLCCNC's own page names no such line, so its parcel counts the fee by any service). Its parcel counts toward €150 without VAT or
   the shipping `catalog.json` records (a price that holds its shipping, as Craftcloud's does or one whose shop's
   shipping is 0, counts with it), a
   price whose quote does not say first as holding it, then as not (and a parcel of a cart in parcels first without
