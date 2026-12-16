@@ -600,6 +600,21 @@ test("the round trip: ORDER.md's own snippet, filled in from a shop's quote, pri
   const estimate = p.run("quote", "lid");
   assert.equal(estimate.status, 0, estimate.stdout + estimate.stderr);
   assert.equal(p.read("quotes.json").lines.find((l: { lineId: string }) => l.lineId === "ship:Weerg").vat, undefined);
+  // Its checkout named the service, BRT (shippingVia): the quote's shipping line carries it and its basis says it. Said of
+  // a shop whose figure is an estimate, nothing reads it: validate notes it, and the line names no service.
+  p.put("catalog.json", { shipping: { Weerg: 20, Craftcloud: 5 }, shippingRead: ["Weerg", "Craftcloud"], shippingVia: { Weerg: " BRT ", Craftcloud: "DPD" },
+    shippingBasis: { Weerg: "€17.91 at the checkout to Milan, read 2026-11-16" }, offers: { bracket: [offer] } });
+  assert.equal(p.run("validate", "lid").status, 0);
+  assert.equal(p.run("quote", "lid").status, 0);
+  const via = p.read("quotes.json").lines.find((l: { lineId: string }) => l.lineId === "ship:Weerg");
+  assert.deepEqual([via.via, via.basis], ["BRT", "shipping read at the shop's checkout or from its published rates (catalog.json shippingRead), by BRT (catalog.json shippingVia): €17.91 at the checkout to Milan, read 2026-11-16"]);
+  // Craftcloud's figure is read too, but its cart is at its print rate, which no service changes: no service on its line.
+  assert.equal(p.read("quotes.json").lines.find((l: { lineId: string }) => l.lineId === "ship:Craftcloud").via, undefined);
+  assert.equal(p.handoff().status, 0);
+  p.put("catalog.json", { shipping: { Weerg: 20, Craftcloud: 5 }, shippingRead: ["Craftcloud"], shippingVia: { Weerg: "BRT" }, offers: { bracket: [offer] } });
+  assert.match(p.run("validate", "lid").stdout, /· catalog\.json: shippingVia\.Weerg names the service Weerg's parcel goes by, but Weerg is not in shippingRead/);
+  assert.equal(p.run("quote", "lid").status, 0);
+  assert.equal(p.read("quotes.json").lines.find((l: { lineId: string }) => l.lineId === "ship:Weerg").via, undefined);
   // Its checkout showed euros, converted at 1.12 (shippingUsdPerEur): the quote's shipping line carries the rate, and the
   // hand-off takes the euros back at it, not at the quote's. Said of a shop whose figure is an estimate, validate notes it.
   const shipLine = (shop: string) => p.read("quotes.json").lines.find((l: { lineId: string }) => l.lineId === `ship:${shop}`);
@@ -1053,7 +1068,7 @@ test("a quoted part whose shop rides in another's parcel (shipsWith) says so, in
   // JLCCNC's cart lands by its rule from outside the EU: the lid riding in it counts toward its €150 and items, and
   // the €269.60 bracket puts it over €150, so it gets no figure.
   const bracket2 = readFileSync(join(p.order, "bracket", "ORDER.md"), "utf8");
-  assert.match(bracket2, /The parcel also holds lid, bought from JLC3DP in the same checkout \(catalog\.json shipsWith\), worth €[\d.]+\. They count toward the €150 and the items below\.\n/);
+  assert.match(bracket2, /The parcel also holds lid, bought from JLC3DP in the same checkout \(catalog\.json shipsWith\), worth €[\d.]+\. It counts toward the €150 and the items below\.\n/);
   assert.match(bracket2, /From JLCCNC, outside the EU: the parcel is worth €[\d.]+ \(the goods, without shipping or VAT\), over €150/);
   assert.match(readme2, /^\| JLCCNC \| bracket, with lid riding along \| [^|]+ \| None: it ships from outside the EU \| Over €150: no figure \|$/m);
   assert.match(readme2, /A line riding along is in the same parcel/);

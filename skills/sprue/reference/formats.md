@@ -35,7 +35,7 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   from "Home printer": `volumeCm3 x gPerCm3` grams at `usdPerKg` from catalog.json `filament`, with no shipping.
   Without a `filament` entry for its material the line has no price.
 - `catalog.json`: `{ shipping: { "<supplier>": usd }, shippingFirstArticle?: { "<supplier>": usd },
-  shippingRead?: ["<supplier>"], shippingBasis?: { "<supplier>": text }, shippingVat?: { "<supplier>": "excluded" | "included" | "not stated" }, shippingUsdPerEur?: { "<supplier>": number }, shipsWith?: { "<supplier>": "<fab>" }, filament?: { "<material>": { usdPerKg,
+  shippingRead?: ["<supplier>"], shippingBasis?: { "<supplier>": text }, shippingVat?: { "<supplier>": "excluded" | "included" | "not stated" }, shippingUsdPerEur?: { "<supplier>": number }, shippingVia?: { "<supplier>": text }, shipsWith?: { "<supplier>": "<fab>" }, filament?: { "<material>": { usdPerKg,
   gPerCm3, url, capturedAt, densityUrl?, leadDays? } }, offers: { "<bom line id>": [{ supplier, sku, mpn?, url,
   packSize?, priceBreaks: [{ qty, unitUsd }], stock: number | "in stock" | "unknown", leadDays, source: "snapshot",
   capturedAt: "YYYY-MM-DD", note? }] } }`. A key starting with `_` (such as `_note`) is a comment the commands skip.
@@ -106,9 +106,18 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
     a shop whose checkout showed euros, the dollars to the euro you converted them at (`{ "Weerg": 1.1165 }`, between
     0.5 and 2): the quote's `ship:<shop>` line carries it as `usdPerEur`, and the hand-off takes the euros back at it,
     for orders A and B alike, where without it it takes the rate recorded with the shop's quotes where they are all
-    in euros at one rate, else the ECB's. Said of a shop not in
-    `shippingRead`, whose figure is an estimate, or with no offer holding a `shopQuote`, nothing reads either, and
-    `sprue validate` notes it. `shippingFirstArticle` is a shop's
+    in euros at one rate, else the ECB's. `shippingVia` names, for such a shop, the shipping service its checkout ships
+    the order by, as it names it (`{ "JLC3DP": "EuroPacket" }`, one entry for orders A and B, so it is left out where
+    their checkouts name different services): where the shop's quote
+    prices a made part in the order, the quote's `ship:<shop>` line carries it as `via` and its basis says it, and a
+    JLC3DP cart priced from its quote whose parcel goes by EuroPacket, which JLCPCB's FAQ (which JLC3DP's notice points
+    to) names under its DDP option and says incurs no €2 handling fee, counts as shipping DDP: no fee in either figure
+    from outside the EU, and the duty with VAT at both ends (over €150, the words say JLC charges the duty, the VAT
+    and the courier's fee at its checkout); for JLC3DP, `sprue validate` notes any other service, as the figures then
+    count the fee, and asks for just "EuroPacket" (compared by its letters alone, whatever its case or spaces), as
+    Sprue reads that name only. Said of a shop not in
+    `shippingRead`, whose figure is an estimate, or with no offer holding a `shopQuote`, nothing reads any of the three,
+    and `sprue validate` notes it. `shippingFirstArticle` is a shop's
     charge on the small order A, when it differs. `shipsWith` names a shop whose parts travel in a fab's parcel
     (`{ "JLCMC": "JLCPCB" }`: JLCMC's parts ship with a JLCPCB board order). When that fab makes a line in the
     order, the shop adds no shipping and the build plan says to check out with the fab; otherwise its own
@@ -724,7 +733,9 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   it is, up to Italy's rate in place of the seller's (as it is in both where its quote was read for an address in
   Italy, `shopQuote.readFor`); one whose quote does not say counts as holding VAT (low) and as
   not (high). From outside, the low figure takes 22% on a price without VAT and the others as they are, the high one
-  22% on every price without it, on the shipping (but one `shippingVat` says holds VAT), the duty and the fee. Its parcel counts toward €150 without VAT or
+  22% on every price without it, on the shipping (but one `shippingVat` says holds VAT), the duty and the fee; a JLC3DP
+  parcel `shippingVia` says goes by EuroPacket counts as shipping DDP, the duty with 22% VAT at both ends and no fee,
+  and its words say so (JLCCNC's own page names no such line, so its parcel counts the fee by any service). Its parcel counts toward €150 without VAT or
   the shipping `catalog.json` records (a price that holds its shipping, as Craftcloud's does or one whose shop's
   shipping is 0, counts with it), a
   price whose quote does not say first as holding it, then as not (and a parcel of a cart in parcels first without
@@ -746,9 +757,11 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   and the items (from inside the EU, toward neither), not toward the figures, and the README names it with its cart; a cart that rides in another's parcel
   gets no figure of its own (in a parcel from inside the EU, it adds no import charges), and one Sprue does not land (a shop with no rule) says its riders are in the parcel its
   checkout charges. A parcel within €20 of €150 says it may fall on either side. A parcel over €150 gets no
-  figure from outside the EU (the duty is the parts' own tariff rate); a shop with no rule in `ITALY` (or, for a cart
+  figure from outside the EU (the duty is the parts' own tariff rate; a JLC3DP parcel from its quote that `shippingVia`
+  says goes by EuroPacket pays the duty, the VAT and the courier's fee at JLC's checkout); a shop with no rule in `ITALY` (or, for a cart
   with a line from a shop's quote, in `QUOTED`) gets its figure in euros and no range. No figure holds the courier's own fee, which the words give for JLC (JLCPCB's FAQ, whose EuroPacket line, the words
-  add, pays no €2 handling fee: both figures still count it), nor
+  add, pays no €2 handling fee: both figures still count it but where `shippingVia` says a JLC3DP cart priced from its
+  quote goes by it), nor
   Italy's own €2 a parcel, put off to 1 January 2027 by a decree that was still to be made law when Sprue read it (9
   November 2026), as the 2027 budget bill would repeal it: the import charges block says what Sprue read and on what
   day, so it stays true as days pass, and that the €3 was to end on 1 July 2028 once the folder is dated on or after

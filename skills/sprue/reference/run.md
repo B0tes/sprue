@@ -313,7 +313,10 @@ once Inspect is accepted. Otherwise, once Inspect is accepted, the run is where 
    don't know; read for another country, ask them to read it again for Italy), and the shipping its checkout showed under `shipping`, in dollars as the snippet
    converts the totals, with the shop in `shippingRead` and the address and day in `shippingBasis`, and where the
    checkout said whether that shipping holds VAT, the shop under `shippingVat` as "included" or "excluded", and where
-   it showed euros, the shop under `shippingUsdPerEur` with the rate the snippet converts at; where a
+   it showed euros, the shop under `shippingUsdPerEur` with the rate the snippet converts at, and where it named the
+   service it ships the order by, the shop under `shippingVia` as it names it (for JLC3DP, just "EuroPacket" where it
+   ships by that line: a JLC3DP parcel by it counts as shipping DDP, with no €2 handling fee; one entry counts for
+   orders A and B, so where the two checkouts name different services, record neither); where a
    Craftcloud quote says every total it gives is from a partner in one country, that country as
    `shopQuote.shipsFrom`, and where its totals are from partners in different countries, each count's country under
    that count (`"shipsFrom": {"4": "Germany", "37": "China"}`); with orders A
@@ -550,7 +553,8 @@ centimetres), what Sprue checked and did not, Sprue's price with its basis word 
 shops, each with a person's steps to the cart and what its pages say, with their URLs and the date they were read.
 For a part a shop prices, "In Italy, in euros" converts its cart at `pipeline/fx.json`'s ECB rate and gives a low and
 a high figure (one, where they meet), where it can, from inside the EU and from outside it (the EU's €3 duty and €2 handling fee per item, Italy's
-22% VAT; the quote's shipping (for a cart at a print service's rate, for `request.json`'s region), or "before
+22% VAT, but no fee on a JLC3DP cart priced from its quote whose shipping `shippingVia` says goes by EuroPacket,
+counted as shipping DDP, the duty with 22% VAT at both ends; the quote's shipping (for a cart at a print service's rate, for `request.json`'s region), or "before
 shipping" where it counts none; nothing over
 €150 from outside the EU, and never the courier's own fee); the README has a row a cart. A cart priced from a shop's
 quote lands by where its shop ships from and the VAT its quote records (a total with VAT as read for an address in

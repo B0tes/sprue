@@ -489,10 +489,11 @@ export function madeWays(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping
 /** Where each shop's shipping figure came from (catalog.json): `shippingRead` lists the shops whose figure was read
  * from their published rates, or for a shop that quoted a made part at its checkout; every other figure is an
  * estimate, with its `shippingBasis` note when there is one. `shippingVat` says whether a figure read holds VAT
- * ("included" or "excluded"; "not stated", or nothing, where the checkout did not say), and `shippingUsdPerEur` the
- * dollars to the euro a figure read in euros was converted at.
+ * ("included" or "excluded"; "not stated", or nothing, where the checkout did not say), `shippingUsdPerEur` the
+ * dollars to the euro a figure read in euros was converted at, and `shippingVia` the service a figure read goes by,
+ * as the checkout names it, for a shop whose quote prices a made part in the order.
  * `shipsWith` maps a shop to the fab whose parcel carries its parts (JLCMC's in a JLCPCB board order). */
-export type ShippingNotes = { read?: string[]; basis?: Record<string, string>; vat?: Record<string, ShopQuote["vat"]>; usdPerEur?: Record<string, number>; shipsWith?: Record<string, string> };
+export type ShippingNotes = { read?: string[]; basis?: Record<string, string>; vat?: Record<string, ShopQuote["vat"]>; usdPerEur?: Record<string, number>; via?: Record<string, string>; shipsWith?: Record<string, string> };
 
 /** The shipping each shop adds to this order: a shop in `shipsWith` adds none when the order already has a made
  * line from the fab that carries its parts, and its own `shipping` otherwise. */
@@ -1710,13 +1711,18 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
       // The rate a figure read in euros was converted to its dollars at, where catalog.json says (shippingUsdPerEur): the
       // hand-off takes the euros back at it, whatever rate the shop's quotes were recorded at.
       const rate = read && Object.hasOwn(notes.usdPerEur ?? {}, sup) && typeof notes.usdPerEur![sup] === "number" ? notes.usdPerEur![sup] : undefined;
+      // The service a figure read goes by, as its checkout names it, where catalog.json says (shippingVia), for a shop
+      // whose quote prices a made part in this order, as a cart at a print service's rate is not landed by it: the
+      // hand-off counts no €2 handling fee on a parcel by one the FAQ its shop's notice points to says pays none
+      // (landed.ts feeFreeVia).
+      const via = read && quotedFrom.has(sup) && Object.hasOwn(notes.via ?? {}, sup) && typeof notes.via![sup] === "string" && notes.via![sup].trim() ? notes.via![sup].trim() : undefined;
       // A quoting shop's 0 from catalog.json (its total holds shipping) is kept as a line, so its basis is said; a 0
       // from riding in a fab's parcel (shipsWith) is not catalog.json's figure, and gets no line.
       if (usd > 0 || (shipping[sup] === 0 && quotedFrom.has(sup)))
         lines.push({ lineId: `ship:${sup}`, supplier: sup, sku: "shipping", mode: read ? "snapshot" : "estimate", orderQty: 1,
-          orderUsd: usd, leadDays: 0, ...(held ? { vat: held } : {}), ...(rate ? { usdPerEur: rate } : {}),
+          orderUsd: usd, leadDays: 0, ...(held ? { vat: held } : {}), ...(rate ? { usdPerEur: rate } : {}), ...(via ? { via } : {}),
           basis: fromRates ? `the print service's shipping in pipeline/rates.json (an estimate)`
-            : read ? `${quoting.has(sup) ? CHECKOUT_READ : "flat order shipping read from the shop's published rates"} (catalog.json shippingRead)${held ? `, ${held === "included" ? "holding VAT" : "without VAT"} (catalog.json shippingVat)` : ""}${note ? `: ${note}` : ""}`
+            : read ? `${quoting.has(sup) ? CHECKOUT_READ : "flat order shipping read from the shop's published rates"} (catalog.json shippingRead)${held ? `, ${held === "included" ? "holding VAT" : "without VAT"} (catalog.json shippingVat)` : ""}${via ? `, by ${via} (catalog.json shippingVia)` : ""}${note ? `: ${note}` : ""}`
             : `estimate, not read from the shop's ${quoting.has(sup) ? "checkout or its " : ""}rates${note ? `: ${note}` : " (catalog.json has no shippingBasis for this shop)"}` });
     }
     return { lines, made, unquoted, noShipping, batchUsd: round(lines.reduce((s, l) => s + l.orderUsd, 0)) };
