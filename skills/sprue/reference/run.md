@@ -553,7 +553,8 @@ centimetres), what Sprue checked and did not, Sprue's price with its basis word 
 shops, each with a person's steps to the cart and what its pages say, with their URLs and the date they were read.
 For a part a shop prices, "In Italy, in euros" converts its cart at `pipeline/fx.json`'s ECB rate and gives a low and
 a high figure (one, where they meet), where it can, from inside the EU and from outside it (the EU's €3 duty and €2 handling fee per item, Italy's
-22% VAT; the quote's shipping (for a cart at a print service's rate, for `request.json`'s region), or "before
+22% VAT, but no fee on a JLC3DP cart priced from its quote whose shipping `shippingVia` says goes by EuroPacket,
+counted as shipping DDP, the duty with 22% VAT at both ends; the quote's shipping (for a cart at a print service's rate, for `request.json`'s region), or "before
 shipping" where it counts none; nothing over
 €150 from outside the EU, and never the courier's own fee); the README has a row a cart. A cart priced from a shop's
 quote lands by where its shop ships from and the VAT its quote records (a total with VAT as read for an address in
