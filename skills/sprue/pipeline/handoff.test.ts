@@ -555,7 +555,7 @@ test("in Italy: what rides in JLC3DP's parcel counts toward €150 and the items
   wellFormed(files);
   const italy = sectionOf(text(files, "jig/ORDER.md"), "In Italy, in euros");
   for (const s of [
-    "The parcel also holds pin, bought from JLCMC in the same checkout (catalog.json shipsWith), worth €4.00. They count toward the €150 and the items below, but their own price and VAT are not in these figures.",
+    "The parcel also holds pin, bought from JLCMC in the same checkout (catalog.json shipsWith), worth €4.00. It counts toward the €150 and the items below, but its own price and VAT are not in these figures.",
     // Two lines, and at the least two items: the made part, and what rides with it. 8 x 1.22 + 2 x 5, up to + 2 x 3.66 + 2 x 2.44.
     "From JLC3DP, outside the EU: €19.76 to €21.96, before shipping",
     "The parcel is worth €12.00 (the goods, without shipping), up to €150",
@@ -1261,11 +1261,25 @@ test("in Italy: a JLC3DP parcel by EuroPacket counts as DDP with no €2 handlin
   // A line riding in it counts toward its €150, and toward no count of items the words give.
   const pin = { ...ql("pin", "JLCMC", 5), shipsWith: "JLC3DP" };
   const overPin = quotedHandoff(t, [jig], [quoted("jig", "JLC3DP", 200, "excluded"), ship("EuroPacket"), pin]);
-  assert.ok(overPin.md.includes("They count toward the €150 below."), overPin.md);
+  assert.ok(overPin.md.includes("It counts toward the €150 below."), overPin.md);
   assert.ok(overPin.readme.includes("A line riding along is in the same parcel (catalog.json shipsWith): it counts toward the €150, but its own price"), overPin.readme);
   const overPinFee = quotedHandoff(t, [jig], [quoted("jig", "JLC3DP", 200, "excluded"), ship("DHL"), pin]);
-  assert.ok(overPinFee.md.includes("They count toward the €150 and the items below."), overPinFee.md);
+  assert.ok(overPinFee.md.includes("It counts toward the €150 and the items below."), overPinFee.md);
   assert.ok(overPinFee.readme.includes("it counts toward the €150 and the items, but its own price"), overPinFee.readme);
+  // A cart riding in it: its parts count toward that parcel's €150, and toward no count of items its words give.
+  const plateIn = { ...quoted("plate", "JLCCNC", 20, "excluded"), shipsWith: "JLC3DP" };
+  const overRide = quotedHandoff(t, [jig, cnc("plate")], [quoted("jig", "JLC3DP", 200, "excluded"), ship("EuroPacket"), plateIn], "plate");
+  assert.ok(overRide.md.includes("the JLC3DP cart, where Sprue lands one, counts them toward the €150."), overRide.md);
+  assert.ok(overRide.readme.includes("is not landed on its own: its parts count toward that parcel's €150, in that order's cart where Sprue lands one."), overRide.readme);
+  const overRideFee = quotedHandoff(t, [jig, cnc("plate")], [quoted("jig", "JLC3DP", 200, "excluded"), ship("DHL"), plateIn], "plate");
+  assert.ok(overRideFee.md.includes("the JLC3DP cart, where Sprue lands one, counts them toward the €150 and the items."), overRideFee.md);
+  assert.ok(overRideFee.readme.includes("its parts count toward that parcel's €150 and items, in that order's cart"), overRideFee.readme);
+  // Beside a parcel from inside the EU with a line riding in it, the same.
+  const screw = { ...ql("screw", "Misumi", 20), shipsWith: "Weerg" };
+  const euToo = quotedHandoff(t, [jig, cnc("bracket")], [quoted("jig", "JLC3DP", 200, "excluded"), ship("EuroPacket"), pin, quoted("bracket", "Weerg", 20, "excluded"), ql("ship:Weerg", "Weerg", 25), screw]);
+  assert.ok(euToo.readme.includes("in a parcel that may come from outside the EU it counts toward the €150, and in any parcel its own price"), euToo.readme);
+  const euTooFee = quotedHandoff(t, [jig, cnc("bracket")], [quoted("jig", "JLC3DP", 200, "excluded"), ship("DHL"), pin, quoted("bracket", "Weerg", 20, "excluded"), ql("ship:Weerg", "Weerg", 25), screw]);
+  assert.ok(euTooFee.readme.includes("in a parcel that may come from outside the EU it counts toward the €150 and the items, and in any parcel"), euTooFee.readme);
   // Up to €150 with another parcel from outside the EU: how the VAT is paid moves that one's figures.
   const mixed = quotedHandoff(t, [jig, cnc("plate")], [quoted("jig", "JLC3DP", 20, "excluded"), ship("EuroPacket"), quoted("plate", "JLCCNC", 20, "excluded"), ql("ship:JLCCNC", "JLCCNC", 10)]);
   assert.ok(mixed.readme.includes("a DDP line JLCPCB's FAQ says incurs none), and how the VAT is paid moves the other parcel's figures too."), mixed.readme);
@@ -1309,7 +1323,7 @@ test("in Italy: a cart from inside the EU counts what rides in it toward no €1
   // Weerg's €90.00 with VAT left out, no shipping, and a screw riding in its parcel.
   const screw = { ...ql("screw", "Misumi", 20), shipsWith: "Weerg" };
   const w = quotedHandoff(t, [cnc("bracket")], [quoted("bracket", "Weerg", 90, "excluded"), screw]);
-  assert.ok(w.italy.includes("The parcel also holds screw, bought from Misumi in the same checkout (catalog.json shipsWith), worth €16.00. Their own price and VAT are not in the figures below."), w.italy);
+  assert.ok(w.italy.includes("The parcel also holds screw, bought from Misumi in the same checkout (catalog.json shipsWith), worth €16.00. Its own price and VAT are not in the figures below."), w.italy);
   assert.ok(w.italy.includes("From Weerg, in the EU: €109.80, before shipping. A parcel from inside the EU clears no customs. Weerg sells from Italy, so it charges Italy's 22% VAT, and its price, as catalog.json records it, leaves VAT out. That is the part with 22% VAT."), w.italy);
   assert.match(sectionOf(w.md, "Sprue's price"), /"In Italy, in euros", below, gives a figure, with VAT and no customs\./);
   assert.ok(w.readme.includes("A line riding along is in the same parcel (catalog.json shipsWith), but its own price and VAT are not in these figures."), w.readme);
@@ -1358,7 +1372,7 @@ test("in Italy: a rider's VAT toward €150 by its own shop, its words, and a pa
   // No figure below: the shipping is not said to be counted in one, nor the riders kept out of one.
   assert.ok(l.italy.includes("Where it comes from: test.\n"), l.italy);
   assert.doesNotMatch(l.italy, /The figures below count it|not in these figures/);
-  assert.ok(l.italy.includes("They count toward the €150 and the items below.\n"), l.italy);
+  assert.ok(l.italy.includes("It counts toward the €150 and the items below.\n"), l.italy);
 });
 
 test("in Italy: the README says what riders count toward by the parcels they ride in, and a cart of several lines may ship apart", (t) => {
