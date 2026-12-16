@@ -315,7 +315,8 @@ once Inspect is accepted. Otherwise, once Inspect is accepted, the run is where 
    checkout said whether that shipping holds VAT, the shop under `shippingVat` as "included" or "excluded", and where
    it showed euros, the shop under `shippingUsdPerEur` with the rate the snippet converts at, and where it named the
    service it ships the order by, the shop under `shippingVia` as it names it (for JLC3DP, just "EuroPacket" where it
-   ships by that line: a JLC3DP parcel by it counts as shipping DDP, with no €2 handling fee); where a
+   ships by that line: a JLC3DP parcel by it counts as shipping DDP, with no €2 handling fee; one entry counts for
+   orders A and B, so where the two checkouts name different services, record neither); where a
    Craftcloud quote says every total it gives is from a partner in one country, that country as
    `shopQuote.shipsFrom`, and where its totals are from partners in different countries, each count's country under
    that count (`"shipsFrom": {"4": "Germany", "37": "China"}`); with orders A

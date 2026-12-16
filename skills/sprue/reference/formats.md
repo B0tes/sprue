@@ -107,7 +107,8 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
     0.5 and 2): the quote's `ship:<shop>` line carries it as `usdPerEur`, and the hand-off takes the euros back at it,
     for orders A and B alike, where without it it takes the rate recorded with the shop's quotes where they are all
     in euros at one rate, else the ECB's. `shippingVia` names, for such a shop, the shipping service its checkout ships
-    the order by, as it names it (`{ "JLC3DP": "EuroPacket" }`, one entry for orders A and B): where the shop's quote
+    the order by, as it names it (`{ "JLC3DP": "EuroPacket" }`, one entry for orders A and B, so it is left out where
+    their checkouts name different services): where the shop's quote
     prices a made part in the order, the quote's `ship:<shop>` line carries it as `via` and its basis says it, and a
     JLC3DP cart priced from its quote whose parcel goes by EuroPacket, which JLCPCB's FAQ (which JLC3DP's notice points
     to) names under its DDP option and says incurs no €2 handling fee, counts as shipping DDP: no fee in either figure
