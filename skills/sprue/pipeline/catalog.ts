@@ -5,7 +5,7 @@
 
 import { quotedPart } from "./adapters/fab.ts";
 import { isDay } from "./io.ts";
-import { euCountry, namesCountry, QUOTED, sameCountry, USD_PER_EUR } from "./landed.ts";
+import { euCountry, namesCountry, QUOTED, sameCountry, sameService, USD_PER_EUR } from "./landed.ts";
 
 /** The shops whose partner may ship from either side of the EU's border (landed.ts QUOTED). */
 const eitherShops = () => Object.keys(QUOTED).filter((s) => QUOTED[s].from === "either").join(", ");
@@ -18,7 +18,7 @@ const VAT = ["excluded", "included", "not stated"];
 const SOURCES = ["api", "snapshot", "formula", "estimate"];
 const FILAMENT = ["usdPerKg", "gPerCm3", "url", "capturedAt", "densityUrl", "leadDays"];
 const TOP: Record<string, string[]> = {
-  "catalog.json": ["shipping", "shippingFirstArticle", "shippingRead", "shippingBasis", "shippingVat", "shippingUsdPerEur", "shipsWith", "filament", "offers"],
+  "catalog.json": ["shipping", "shippingFirstArticle", "shippingRead", "shippingBasis", "shippingVat", "shippingUsdPerEur", "shippingVia", "shipsWith", "filament", "offers"],
   "offers.digikey.json": ["fetchedAt", "offers"],
 };
 
@@ -149,7 +149,7 @@ function builtInNames(raw: Obj): string[] {
   const named = (name: unknown, where: string) => {
     if (typeof name === "string" && name in Object.prototype) at.set(name, [...(at.get(name) ?? []), where]);
   };
-  for (const key of ["shipping", "shippingFirstArticle", "shippingBasis", "shippingVat", "shippingUsdPerEur", "shipsWith"])
+  for (const key of ["shipping", "shippingFirstArticle", "shippingBasis", "shippingVat", "shippingUsdPerEur", "shippingVia", "shipsWith"])
     if (isObj(raw[key])) for (const k of Object.keys(raw[key] as Obj)) if (!k.startsWith("_")) named(k, `${key}.${k}`);
   if (isObj(raw.shipsWith)) for (const [k, fab] of Object.entries(raw.shipsWith)) if (!k.startsWith("_")) named(fab, `shipsWith.${k}'s fab`);
   if (Array.isArray(raw.shippingRead)) raw.shippingRead.forEach((s, i) => named(s, `shippingRead[${i}]`));
@@ -206,6 +206,23 @@ export function catalogProblems(raw: unknown, file = "catalog.json", bom?: Bom):
       for (const [shop] of said) {
         if (!read.includes(shop)) notes.push(`${file}: shippingUsdPerEur.${shop} gives the rate ${shop}'s shipping was converted at, but ${shop} is not in shippingRead, so its figure is an estimate and nothing reads it: give it only for a figure read at the shop's checkout in euros`);
         else if (!quoting.has(shop)) notes.push(`${file}: shippingUsdPerEur.${shop} gives the rate ${shop}'s shipping was converted at, but no offer from ${shop} holds a shopQuote, so nothing reads it: only a cart priced from a shop's quote takes its shipping back into euros at it`);
+      }
+    }
+  }
+  // The service a shop's checkout ships the order by, as it names it: the hand-off's figures into Italy count no €2
+  // handling fee on a cart priced from a shop's quote whose parcel goes by a service its shop's FAQ says pays none
+  // (landed.ts QUOTED feeFreeVia: JLC3DP's EuroPacket). Notes as for shippingVat, where nothing reads it, and where a
+  // shop with such a service names another, as the figures then count the fee.
+  if (raw.shippingVia !== undefined) {
+    const said = isObj(raw.shippingVia) ? Object.entries(raw.shippingVia).filter(([k]) => !k.startsWith("_")) : undefined;
+    if (!said || said.some(([, v]) => typeof v !== "string" || !v.trim()))
+      problems.push(`shippingVia must map each shop to the shipping service its checkout ships the order by, as it names it ("EuroPacket"), not ${say(raw.shippingVia)}`);
+    else {
+      for (const [shop, via] of said as [string, string][]) {
+        const free = Object.hasOwn(QUOTED, shop) ? QUOTED[shop].feeFreeVia : undefined;
+        if (!read.includes(shop)) notes.push(`${file}: shippingVia.${shop} names the service ${shop}'s parcel goes by, but ${shop} is not in shippingRead, so its figure is an estimate and nothing reads it: name it only for a figure read at the shop's checkout`);
+        else if (!quoting.has(shop)) notes.push(`${file}: shippingVia.${shop} names the service ${shop}'s parcel goes by, but no offer from ${shop} holds a shopQuote, so nothing reads it: only a cart priced from a shop's quote takes its service`);
+        else if (free && !sameService(via, free)) notes.push(`${file}: shippingVia.${shop} is ${JSON.stringify(via)}, so the figures into Italy count the €2 handling fee on ${shop}'s parcel: only ${free} leaves it out, as JLCPCB's FAQ, which ${shop}'s notice points to, says that line pays none. Where the checkout ships it by ${free}, write ${free} as it names it`);
       }
     }
   }

@@ -35,7 +35,7 @@ test("a misspelt price break is named, field and offer, instead of pricing at Na
 
 test("fields nothing reads, at the top, in an offer or a filament, are problems; _comments and an offer's note are not", () => {
   assert.deepEqual(problems({ shiping: {}, offers: {} }),
-    ['its top level has a field nothing reads ("shiping"; the fields are shipping, shippingFirstArticle, shippingRead, shippingBasis, shippingVat, shippingUsdPerEur, shipsWith, filament, offers)']);
+    ['its top level has a field nothing reads ("shiping"; the fields are shipping, shippingFirstArticle, shippingRead, shippingBasis, shippingVat, shippingUsdPerEur, shippingVia, shipsWith, filament, offers)']);
   assert.deepEqual(problems({ offers: { cap: [offer({ price: 3 })] } }),
     ['offers.cap[0] (Adafruit 4997) has a field nothing reads ("price"; the fields are supplier, sku, mpn, url, packSize, priceBreaks, stock, leadDays, source, capturedAt, note, shopQuote)']);
   assert.deepEqual(problems({ filament: { PETG: { usdPerKg: 20, gPerCm3: 1.27, url: "u", capturedAt: "d", density: 1 } }, offers: {} }),
@@ -219,6 +219,40 @@ test("shippingVat says, for a shop whose shipping was read at its checkout and t
   assert.deepEqual(catalogProblems(raw({ Weerg: "included" }, { offers: { cap: [offer()] } })).notes.length, 1);
   // A shop so named as a property every object has is refused as in every other map of shops.
   assert.match(problems(raw({ toString: "included" }))[0], /^"toString" \(shippingVat\.toString\) is a name every object/);
+});
+
+test("shippingVia names, for a shop whose shipping was read at its checkout and that quoted a part, the service its parcel goes by", () => {
+  const quote = (supplier: string) => ({ supplier, sku: "Q-1", url: "https://example.com/q", stock: "unknown", leadDays: 9, source: "snapshot",
+    capturedAt: "2026-11-16", priceBreaks: [{ qty: 1, unitUsd: 90, shopTotal: 90 }],
+    shopQuote: { part: "fab/bracket.stl", sha256: "0".repeat(64), spec: {}, currency: "USD", vat: "excluded", expires: "not stated" } });
+  const raw = (shippingVia: unknown, more: Record<string, unknown> = {}) =>
+    ({ shipping: { Weerg: 12, Laserboost: 30, JLC3DP: 20, JLCCNC: 20 }, shippingRead: ["Weerg", "JLC3DP", "JLCCNC"], shippingVia,
+      offers: { bracket: [quote("Weerg"), quote("JLC3DP"), quote("JLCCNC")], cap: [offer()] }, ...more });
+  // A service for each shop, as its checkout names it, and a comment, are read: JLC3DP's EuroPacket however spelt, and
+  // any service of a shop whose rule reads none (JLCCNC's page names no line that pays no fee), with no note.
+  assert.deepEqual(catalogProblems(raw({ JLC3DP: "EuroPacket", Weerg: "BRT", JLCCNC: "EuroPacket", _note: "read 2026-12-16" })), { problems: [], notes: [] });
+  assert.deepEqual(catalogProblems(raw({ JLC3DP: "Euro Packet" })), { problems: [], notes: [] });
+  // Anything else is named, whole: no text, empty text, or no map.
+  for (const bad of [{ JLC3DP: true }, { JLC3DP: "" }, { JLC3DP: "  " }, { JLC3DP: null }, ["EuroPacket"], "EuroPacket"])
+    assert.deepEqual(problems(raw(bad)), [
+      `shippingVia must map each shop to the shipping service its checkout ships the order by, as it names it ("EuroPacket"), not ${JSON.stringify(bad)}`,
+    ], JSON.stringify(bad));
+  // A shop whose shipping is an estimate, or that quoted nothing, has no checkout figure a cart of its quote takes: a
+  // note, and prices go on.
+  assert.deepEqual(catalogProblems(raw({ Laserboost: "UPS" })), { problems: [], notes: [
+    "catalog.json: shippingVia.Laserboost names the service Laserboost's parcel goes by, but Laserboost is not in shippingRead, so its figure is an estimate and nothing reads it: name it only for a figure read at the shop's checkout",
+  ] });
+  assert.deepEqual(catalogProblems(raw({ Adafruit: "UPS" }, { shippingRead: ["Adafruit"] })), { problems: [], notes: [
+    "catalog.json: shippingVia.Adafruit names the service Adafruit's parcel goes by, but no offer from Adafruit holds a shopQuote, so nothing reads it: only a cart priced from a shop's quote takes its service",
+  ] });
+  // JLC3DP by another service: the figures count the fee, which a misspelt EuroPacket would leave in unseen.
+  for (const via of ["DHL Express", "Euro Pakket"])
+    assert.deepEqual(catalogProblems(raw({ JLC3DP: via })), { problems: [], notes: [
+      `catalog.json: shippingVia.JLC3DP is ${JSON.stringify(via)}, so the figures into Italy count the €2 handling fee on JLC3DP's parcel: only EuroPacket leaves it out, as JLCPCB's FAQ, which JLC3DP's notice points to, says that line pays none. Where the checkout ships it by EuroPacket, write EuroPacket as it names it`,
+    ] }, via);
+  // Beside shippingVat, each is noted on its own.
+  assert.deepEqual(catalogProblems(raw({ Laserboost: "UPS" }, { shippingVat: { Laserboost: "included" } })).notes.length, 2);
+  assert.match(problems(raw({ toString: "EuroPacket" }))[0], /^"toString" \(shippingVia\.toString\) is a name every object/);
 });
 
 test("shippingUsdPerEur gives, for a shop whose shipping was read at its checkout in euros and that quoted a part, the rate it was converted at", () => {

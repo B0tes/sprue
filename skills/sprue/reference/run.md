@@ -313,7 +313,9 @@ once Inspect is accepted. Otherwise, once Inspect is accepted, the run is where 
    don't know; read for another country, ask them to read it again for Italy), and the shipping its checkout showed under `shipping`, in dollars as the snippet
    converts the totals, with the shop in `shippingRead` and the address and day in `shippingBasis`, and where the
    checkout said whether that shipping holds VAT, the shop under `shippingVat` as "included" or "excluded", and where
-   it showed euros, the shop under `shippingUsdPerEur` with the rate the snippet converts at; where a
+   it showed euros, the shop under `shippingUsdPerEur` with the rate the snippet converts at, and where it named the
+   service it ships the order by, the shop under `shippingVia` as it names it ("EuroPacket": a JLC3DP parcel by it
+   counts no €2 handling fee); where a
    Craftcloud quote says every total it gives is from a partner in one country, that country as
    `shopQuote.shipsFrom`, and where its totals are from partners in different countries, each count's country under
    that count (`"shipsFrom": {"4": "Germany", "37": "China"}`); with orders A
