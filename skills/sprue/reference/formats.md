@@ -111,8 +111,10 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
     prices a made part in the order, the quote's `ship:<shop>` line carries it as `via` and its basis says it, and a
     JLC3DP cart priced from its quote whose parcel goes by EuroPacket, which JLCPCB's FAQ (which JLC3DP's notice points
     to) names under its DDP option and says incurs no €2 handling fee, counts as shipping DDP: no fee in either figure
-    from outside the EU, and the duty with VAT at both ends; for JLC3DP, `sprue validate` notes any other service, as
-    the figures then count the fee. Said of a shop not in
+    from outside the EU, and the duty with VAT at both ends (over €150, the words say JLC charges the duty, the VAT
+    and the courier's fee at its checkout); for JLC3DP, `sprue validate` notes any other service, as the figures then
+    count the fee, and asks for just "EuroPacket" (compared by its letters alone, whatever its case or spaces), as
+    Sprue reads that name only. Said of a shop not in
     `shippingRead`, whose figure is an estimate, or with no offer holding a `shopQuote`, nothing reads any of the three,
     and `sprue validate` notes it. `shippingFirstArticle` is a shop's
     charge on the small order A, when it differs. `shipsWith` names a shop whose parts travel in a fab's parcel
@@ -754,7 +756,8 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   and the items (from inside the EU, toward neither), not toward the figures, and the README names it with its cart; a cart that rides in another's parcel
   gets no figure of its own (in a parcel from inside the EU, it adds no import charges), and one Sprue does not land (a shop with no rule) says its riders are in the parcel its
   checkout charges. A parcel within €20 of €150 says it may fall on either side. A parcel over €150 gets no
-  figure from outside the EU (the duty is the parts' own tariff rate); a shop with no rule in `ITALY` (or, for a cart
+  figure from outside the EU (the duty is the parts' own tariff rate; a JLC3DP parcel by EuroPacket pays it, the VAT
+  and the courier's fee at JLC's checkout); a shop with no rule in `ITALY` (or, for a cart
   with a line from a shop's quote, in `QUOTED`) gets its figure in euros and no range. No figure holds the courier's own fee, which the words give for JLC (JLCPCB's FAQ, whose EuroPacket line, the words
   add, pays no €2 handling fee: both figures still count it but where `shippingVia` says a JLC3DP cart priced from its
   quote goes by it), nor

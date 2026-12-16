@@ -1713,7 +1713,8 @@ export function quote(bom: Bom, sourcing: Sourcing, rates: FabRates, shipping: R
       const rate = read && Object.hasOwn(notes.usdPerEur ?? {}, sup) && typeof notes.usdPerEur![sup] === "number" ? notes.usdPerEur![sup] : undefined;
       // The service a figure read goes by, as its checkout names it, where catalog.json says (shippingVia), for a shop
       // whose quote prices a made part in this order, as a cart at a print service's rate is not landed by it: the
-      // hand-off counts no €2 handling fee on a parcel by one its shop's FAQ says pays none (landed.ts feeFreeVia).
+      // hand-off counts no €2 handling fee on a parcel by one the FAQ its shop's notice points to says pays none
+      // (landed.ts feeFreeVia).
       const via = read && quotedFrom.has(sup) && Object.hasOwn(notes.via ?? {}, sup) && typeof notes.via![sup] === "string" && notes.via![sup].trim() ? notes.via![sup].trim() : undefined;
       // A quoting shop's 0 from catalog.json (its total holds shipping) is kept as a line, so its basis is said; a 0
       // from riding in a fab's parcel (shipsWith) is not catalog.json's figure, and gets no line.

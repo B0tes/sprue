@@ -210,9 +210,9 @@ export function catalogProblems(raw: unknown, file = "catalog.json", bom?: Bom):
     }
   }
   // The service a shop's checkout ships the order by, as it names it: the hand-off's figures into Italy count no €2
-  // handling fee on a cart priced from a shop's quote whose parcel goes by a service its shop's FAQ says pays none
-  // (landed.ts QUOTED feeFreeVia: JLC3DP's EuroPacket). Notes as for shippingVat, where nothing reads it, and where a
-  // shop with such a service names another, as the figures then count the fee.
+  // handling fee on a cart priced from a shop's quote whose parcel goes by a service the FAQ its shop's notice points to
+  // says pays none (landed.ts QUOTED feeFreeVia: JLC3DP's EuroPacket). Notes as for shippingVat, where nothing reads it,
+  // and where a shop with such a service names another, as the figures then count the fee.
   if (raw.shippingVia !== undefined) {
     const said = isObj(raw.shippingVia) ? Object.entries(raw.shippingVia).filter(([k]) => !k.startsWith("_")) : undefined;
     if (!said || said.some(([, v]) => typeof v !== "string" || !v.trim()))
@@ -222,7 +222,7 @@ export function catalogProblems(raw: unknown, file = "catalog.json", bom?: Bom):
         const free = Object.hasOwn(QUOTED, shop) ? QUOTED[shop].feeFreeVia : undefined;
         if (!read.includes(shop)) notes.push(`${file}: shippingVia.${shop} names the service ${shop}'s parcel goes by, but ${shop} is not in shippingRead, so its figure is an estimate and nothing reads it: name it only for a figure read at the shop's checkout`);
         else if (!quoting.has(shop)) notes.push(`${file}: shippingVia.${shop} names the service ${shop}'s parcel goes by, but no offer from ${shop} holds a shopQuote, so nothing reads it: only a cart priced from a shop's quote takes its service`);
-        else if (free && !sameService(via, free)) notes.push(`${file}: shippingVia.${shop} is ${JSON.stringify(via)}, so the figures into Italy count the €2 handling fee on ${shop}'s parcel: only ${free} leaves it out, as JLCPCB's FAQ, which ${shop}'s notice points to, says that line pays none. Where the checkout ships it by ${free}, write ${free} as it names it`);
+        else if (free && !sameService(via, free)) notes.push(`${file}: shippingVia.${shop} is ${JSON.stringify(via)}, so the figures into Italy count the €2 handling fee on ${shop}'s parcel: only ${free} leaves it out, as JLCPCB's FAQ, which ${shop}'s notice points to, says that line pays none. Where the checkout ships it by ${free}, write just ${free}: Sprue reads that name alone, whatever its case or spaces`);
       }
     }
   }

@@ -248,7 +248,7 @@ test("shippingVia names, for a shop whose shipping was read at its checkout and 
   // JLC3DP by another service: the figures count the fee, which a misspelt EuroPacket would leave in unseen.
   for (const via of ["DHL Express", "Euro Pakket"])
     assert.deepEqual(catalogProblems(raw({ JLC3DP: via })), { problems: [], notes: [
-      `catalog.json: shippingVia.JLC3DP is ${JSON.stringify(via)}, so the figures into Italy count the €2 handling fee on JLC3DP's parcel: only EuroPacket leaves it out, as JLCPCB's FAQ, which JLC3DP's notice points to, says that line pays none. Where the checkout ships it by EuroPacket, write EuroPacket as it names it`,
+      `catalog.json: shippingVia.JLC3DP is ${JSON.stringify(via)}, so the figures into Italy count the €2 handling fee on JLC3DP's parcel: only EuroPacket leaves it out, as JLCPCB's FAQ, which JLC3DP's notice points to, says that line pays none. Where the checkout ships it by EuroPacket, write just EuroPacket: Sprue reads that name alone, whatever its case or spaces`,
     ] }, via);
   // Beside shippingVat, each is noted on its own.
   assert.deepEqual(catalogProblems(raw({ Laserboost: "UPS" }, { shippingVat: { Laserboost: "included" } })).notes.length, 2);

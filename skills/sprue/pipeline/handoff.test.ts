@@ -177,7 +177,7 @@ test("a CNC part: not priced and no dollar figure, the metal warning, the featur
   // No price, so no euros: nothing to convert, and nothing landed.
   assert.doesNotMatch(md, /In Italy, in euros|This part: €/);
   assert.doesNotMatch(text(files, "README.md"), /In Italy, in euros/);
-  assert.match(text(files, "README.md"), /- What Sprue can't land in Italy: a part with no price or printed at home; the courier's own fees; shipping where the quote counts none; and from outside the EU, a parcel over €150 \(its duty at the parts' tariff rate, the VAT and the €2 handling fee\), or one that may be over it\. And the landed cost in any other country\./);
+  assert.match(text(files, "README.md"), /- What Sprue can't land in Italy: a part with no price or printed at home; the courier's own fees; shipping where the quote counts none; and from outside the EU, a parcel over €150 \(its duty at the parts' tariff rate, the VAT and any €2 handling fee\), or one that may be over it\. And the landed cost in any other country\./);
 });
 
 test("sheet metal: no DXF, the thickness, Laserboost first and its coatings, Laserbend3D asked to confirm aluminium and left out for brass", (t) => {
@@ -1208,7 +1208,9 @@ test("in Italy: a JLC3DP parcel by EuroPacket counts as DDP with no €2 handlin
     "The same FAQ names its EuroPacket line under its DDP option and says it incurs no €2 handling fee, and catalog.json's shippingVia says JLC3DP ships this order by it, so Sprue counts the parcel as shipping DDP, and neither figure counts the fee. See the import charges under Shops.",
   ]) assert.ok(free.italy.includes(s), `${s}\n\n${free.italy}`);
   assert.doesNotMatch(free.italy, /€2 handling fee come|the duty and the fee|a fee for each|IOSS\) and you pay|on delivery\.|Sprue counts that only/);
-  assert.ok(free.readme.includes("each item with the €3 duty and the €2 handling fee (none on JLC3DP's parcel, which catalog.json's shippingVia says goes by EuroPacket, a DDP line JLCPCB's FAQ says incurs none), and how the VAT is paid moves them too."), free.readme);
+  assert.ok(free.readme.includes("each item with the €3 duty and the €2 handling fee (none on JLC3DP's parcel, which catalog.json's shippingVia says goes by EuroPacket, a DDP line JLCPCB's FAQ says incurs none)."), free.readme);
+  // Its figures are DDP at both ends, so how the VAT is paid moves neither.
+  assert.doesNotMatch(free.readme, /how the VAT is paid/);
   assert.ok(free.readme.includes("| JLC3DP | jig |") && free.readme.includes("€36.06 to €37.82"), free.readme);
   // Where low and high meet (a price and shipping without VAT, one item), one figure, said once.
   const met = quotedHandoff(t, [jig], [quoted("jig", "JLC3DP", 20, "excluded"), ship("EuroPacket", { vat: "excluded" })]);
@@ -1229,9 +1231,17 @@ test("in Italy: a JLC3DP parcel by EuroPacket counts as DDP with no €2 handlin
   assert.ok(two.italy.includes("the parts, the shipping, a duty for each of 2 items, all with 22% VAT. JLC says"), two.italy);
   // Over €150: no figure, no count of items for a fee it does not pay, and the README's note says so too.
   const over = quotedHandoff(t, [jig], [quoted("jig", "JLC3DP", 200, "excluded"), ship("EuroPacket")]);
-  assert.ok(over.italy.includes("the VAT and the courier's fee are paid on import, or at the checkout if the parcel ships DDP (delivered duty paid: the shop collects the import charges at its checkout). No €2 handling fee: catalog.json's shippingVia says JLC3DP ships it by EuroPacket, which JLCPCB's FAQ names under its DDP option and says incurs none."), over.italy);
-  assert.doesNotMatch(over.italy, /with the EU's €2 handling fee|you have no say/);
-  assert.ok(over.readme.includes("the VAT, the €2 handling fee (none on JLC3DP's parcel, which catalog.json's shippingVia says goes by EuroPacket, a DDP line JLCPCB's FAQ says incurs none) and the courier's fee are paid on import."), over.readme);
+  // It ships DDP, as its figures up to €150 count it, so JLC charges the import charges at its checkout.
+  assert.ok(over.italy.includes("so the duty is the parts' own tariff rate, not €3, and catalog.json's shippingVia says JLC3DP ships it by EuroPacket, which JLCPCB's FAQ names under its DDP option and says incurs no €2 handling fee, so JLC charges the duty, the VAT and the courier's fee at its checkout. Sprue can't price"), over.italy);
+  assert.doesNotMatch(over.italy, /with the EU's €2 handling fee|you have no say|paid on import/);
+  assert.ok(over.readme.includes("Sprue gives no figure: the duty is the parts' own tariff rate, and on JLC3DP's parcel, which catalog.json's shippingVia says goes by EuroPacket, a DDP line JLCPCB's FAQ says incurs no €2 handling fee, JLC charges it, the VAT and the courier's fee at its checkout."), over.readme);
+  assert.doesNotMatch(over.readme, /paid on import/);
+  // With a parcel that pays them on import, the README says both.
+  const overBoth = quotedHandoff(t, [jig, cnc("plate")], [quoted("jig", "JLC3DP", 200, "excluded"), ship("EuroPacket"), quoted("plate", "JLCCNC", 200, "excluded"), ql("ship:JLCCNC", "JLCCNC", 10)]);
+  assert.ok(overBoth.readme.includes("the duty is the parts' own tariff rate, and the VAT, the €2 handling fee and the courier's fee are paid on import, but on JLC3DP's parcel, which catalog.json's shippingVia says goes by EuroPacket, a DDP line JLCPCB's FAQ says incurs no €2 handling fee, JLC charges the duty, the VAT and the courier's fee at its checkout."), overBoth.readme);
+  // Up to €150 with another parcel from outside the EU: how the VAT is paid moves that one's figures.
+  const mixed = quotedHandoff(t, [jig, cnc("plate")], [quoted("jig", "JLC3DP", 20, "excluded"), ship("EuroPacket"), quoted("plate", "JLCCNC", 20, "excluded"), ql("ship:JLCCNC", "JLCCNC", 10)]);
+  assert.ok(mixed.readme.includes("a DDP line JLCPCB's FAQ says incurs none), and how the VAT is paid moves the other parcels' figures too."), mixed.readme);
   const overFee = quotedHandoff(t, [jig], [quoted("jig", "JLC3DP", 200, "excluded"), ship()]);
   assert.ok(overFee.italy.includes(", with the EU's €2 handling fee for 1 item: you have no say in how the seller declares the parcel."), overFee.italy);
   // ORDER.md asks a part JLC3DP may print for its checkout's service, and says where it goes; a CNC part's, not.
@@ -1251,11 +1261,11 @@ test("in Italy: a JLC3DP parcel by EuroPacket counts as DDP with no €2 handlin
     { ...noQuote([quoted("jig", "JLC3DP", 20, "excluded"), ship("EuroPacket")]), name: "A", units: 1 }, { ...noQuote([quoted("jig", "JLC3DP", 25, "excluded"), ship()]), name: "B", units: 1 }] };
   const abFiles = renderHandoff({ ...rig(t, [jig], { units: 2, firstArticle: 1, quotes: ab as Quotes }), fx: FX });
   const abReadme = sectionOf(text(abFiles, "README.md"), "In Italy, in euros");
-  assert.ok(abReadme.includes("(none on JLC3DP's order A parcel, which catalog.json's shippingVia says goes by EuroPacket, a DDP line JLCPCB's FAQ says incurs none)"), abReadme);
+  assert.ok(abReadme.includes("(none on JLC3DP's order A parcel, which catalog.json's shippingVia says goes by EuroPacket, a DDP line JLCPCB's FAQ says incurs none), and how the VAT is paid moves the other parcels' figures too."), abReadme);
   // Both orders by it: the shop's parcels.
   const both = { ...ab, phases: ab.phases.map((ph) => ({ ...ph, lines: ph.lines.map((l) => (l.lineId === "ship:JLC3DP" ? { ...l, via: "EuroPacket" } : l)) })) };
   const bothReadme = sectionOf(text(renderHandoff({ ...rig(t, [jig], { units: 2, firstArticle: 1, quotes: both as Quotes }), fx: FX }), "README.md"), "In Italy, in euros");
-  assert.ok(bothReadme.includes("(none on JLC3DP's parcels, which catalog.json's shippingVia says go by EuroPacket, a DDP line JLCPCB's FAQ says incurs none)"), bothReadme);
+  assert.ok(bothReadme.includes("(none on JLC3DP's parcels, which catalog.json's shippingVia says go by EuroPacket, a DDP line JLCPCB's FAQ says incurs none)."), bothReadme);
 });
 
 test("in Italy: a cart from inside the EU counts what rides in it toward no €150, and one figure is said as one", (t) => {
@@ -1413,7 +1423,7 @@ test("in Italy: Sprue's price says a figure or a low and a high one by cart, and
 test("in Italy: the place-of-supply note, the parcel that may be over €150 under Not here, and Craftcloud's quote with no shipping", (t) => {
   // JLCCNC's $200 whose quote does not say: €131.15 to €160.00, so it may be over €150.
   const files = renderHandoff({ ...rig(t, [cnc("bracket")], { quotes: noQuote([quoted("bracket", "JLCCNC", 200, "not stated", "USD"), ql("ship:JLCCNC", "JLCCNC", 10)]) }), fx: FX });
-  assert.ok(sectionOf(text(files, "README.md"), "Not here").includes("and from outside the EU, a parcel over €150 (its duty at the parts' tariff rate, the VAT and the €2 handling fee), or one that may be over it."), text(files, "README.md"));
+  assert.ok(sectionOf(text(files, "README.md"), "Not here").includes("and from outside the EU, a parcel over €150 (its duty at the parts' tariff rate, the VAT and any €2 handling fee), or one that may be over it."), text(files, "README.md"));
   // Craftcloud's quote with no shipping recorded: its terms put regular shipping in its price, so the checkout may add none.
   const hook = line({ id: "hook", process: "print", file: "fab/hook.stl", spec: { material: "PA12", volumeCm3: 1 } });
   const cc = quotedHandoff(t, [hook], [quoted("hook", "Craftcloud", 40, "included")]);
