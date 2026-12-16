@@ -1204,7 +1204,7 @@ test("in Italy: a JLC3DP parcel by EuroPacket counts as DDP with no €2 handlin
     "From JLC3DP, outside the EU: €36.06 to €37.82, and the courier's own fee for paying the VAT and duty, charged at JLC's checkout with DDP.",
     "up to €150, so the EU's €3 duty comes on top, for 1 item: you have no say in how the seller declares the parcel.",
     "The low figure, €36.06, is the part with 22% VAT, collected at checkout, the shipping as it is, and €3.66: the duty for 1 item with 22% VAT, as JLC charges it at checkout (DDP).",
-    "The high one, €37.82, is the part, the shipping, the duty for its 1 item, all with 22% VAT. JLC says the courier's fee",
+    "The high one, €37.82, is the part, the shipping and the duty for its 1 item, all with 22% VAT. JLC says the courier's fee",
     "The same FAQ names its EuroPacket line under its DDP option and says it incurs no €2 handling fee, and catalog.json's shippingVia says JLC3DP ships this order by it, so Sprue counts the parcel as shipping DDP, and neither figure counts the fee. See the import charges under Shops.",
   ]) assert.ok(free.italy.includes(s), `${s}\n\n${free.italy}`);
   assert.doesNotMatch(free.italy, /€2 handling fee come|the duty and the fee|a fee for each|IOSS\) and you pay|on delivery\.|Sprue counts that only/);
@@ -1226,13 +1226,24 @@ test("in Italy: a JLC3DP parcel by EuroPacket counts as DDP with no €2 handlin
   assert.ok(dhl.italy.includes("From JLC3DP, outside the EU: €37.40 to €40.26,"), dhl.italy);
   assert.ok(dhl.italy.includes("The same FAQ names its EuroPacket line under its DDP option and says it incurs no €2 handling fee, but catalog.json's shippingVia says JLC3DP ships this order by DHL Express, so both figures count the fee."), dhl.italy);
   assert.doesNotMatch(dhl.readme, /none on JLC3DP/);
+  assert.ok(dhl.readme.includes("each item with the €3 duty and the €2 handling fee, and how the VAT is paid moves them too."), dhl.readme);
   const none = quotedHandoff(t, [jig], [quoted("jig", "JLC3DP", 20, "excluded"), ship()]);
   assert.ok(none.italy.includes("The same FAQ names its EuroPacket line under its DDP option and says it incurs no €2 handling fee, but Sprue has no word that JLC3DP ships this order by it (catalog.json shippingVia, for a shipping figure read at the shop's checkout, in shippingRead), so both figures count the fee."), none.italy);
   // Two items by EuroPacket: €3.66 each, for the fewest at the low end and for every one at the high one.
   const cap = line({ id: "cap", process: "print", file: "fab/cap.stl", spec: { material: "316L stainless steel", process: "SLM", volumeCm3: 1 } });
   const two = quotedHandoff(t, [jig, cap], [quoted("jig", "JLC3DP", 20, "excluded"), quoted("cap", "JLC3DP", 10, "excluded"), ship("EuroPacket")]);
   assert.ok(two.italy.includes("and €3.66: the duty for 1 item with 22% VAT, as JLC charges it at checkout (DDP)."), two.italy);
-  assert.ok(two.italy.includes("the parts, the shipping, a duty for each of 2 items, all with 22% VAT. JLC says"), two.italy);
+  assert.ok(two.italy.includes("the parts, the shipping and a duty for each of 2 items, all with 22% VAT. JLC says"), two.italy);
+  // The high figure's list keeps its "and" in each form: a price with VAT, prices with VAT and without, no shipping,
+  // and shipping that holds VAT.
+  const held = quotedHandoff(t, [jig], [quoted("jig", "JLC3DP", 24.4, "included"), ship("EuroPacket")]);
+  assert.ok(held.italy.includes("is the part as quoted, and the shipping and the duty for its 1 item with 22% VAT."), held.italy);
+  const both2 = quotedHandoff(t, [jig, cap], [quoted("jig", "JLC3DP", 24.4, "included"), quoted("cap", "JLC3DP", 10, "excluded"), ship("EuroPacket")]);
+  assert.ok(both2.italy.includes("is each price that holds VAT as quoted, and the other prices, the shipping and a duty for each of 2 items with 22% VAT."), both2.italy);
+  const bare = quotedHandoff(t, [jig], [quoted("jig", "JLC3DP", 20, "not stated"), { ...ql("ship:JLC3DP", "JLC3DP", 0), via: "EuroPacket" }]);
+  assert.ok(bare.italy.includes("is the part and the duty for its 1 item, both with 22% VAT."), bare.italy);
+  const kept = quotedHandoff(t, [jig], [quoted("jig", "JLC3DP", 20, "not stated"), ship("EuroPacket", { vat: "included" })]);
+  assert.ok(kept.italy.includes("is the part and the duty for its 1 item, both with 22% VAT, and the shipping as it is."), kept.italy);
   // Over €150: no figure, no count of items for a fee it does not pay, and the README's note says so too.
   const over = quotedHandoff(t, [jig], [quoted("jig", "JLC3DP", 200, "excluded"), ship("EuroPacket")]);
   // It ships DDP, as its figures up to €150 count it, so JLC charges the import charges at its checkout.
@@ -1260,7 +1271,7 @@ test("in Italy: a JLC3DP parcel by EuroPacket counts as DDP with no €2 handlin
   assert.ok(overFee.italy.includes(", with the EU's €2 handling fee for 1 item: you have no say in how the seller declares the parcel."), overFee.italy);
   // ORDER.md asks a part JLC3DP may print for its checkout's service, and says where it goes; a CNC part's, not.
   assert.match(free.md, /, for JLC3DP the shipping service it names, and the day you read it\./);
-  assert.match(free.md, /Where JLC3DP's checkout ships the order by EuroPacket, add the shop to `shippingVia` as `"EuroPacket"`: JLCPCB's FAQ, which JLC3DP's notice points to, says that line pays no €2 handling fee, so the figures into Italy leave the fee out; without it, or with another service there, they count it\./);
+  assert.match(free.md, /Where JLC3DP's checkout ships the order by EuroPacket, add the shop to `shippingVia` as `"EuroPacket"`: JLCPCB's FAQ, which JLC3DP's notice points to, names that line under its DDP option and says it pays no €2 handling fee, so the figures into Italy count the parcel as shipping DDP, with no fee; without it, or with another service there, they count the fee\./);
   const plate = quotedHandoff(t, [cnc("plate")], [quoted("plate", "JLCCNC", 20, "excluded"), { ...ql("ship:JLCCNC", "JLCCNC", 10), via: "EuroPacket" }]);
   assert.doesNotMatch(plate.md, /shippingVia` as|the shipping service it names/);
   assert.ok(plate.italy.includes("but JLCCNC's own page names no such line, so both figures count the fee."), plate.italy);
