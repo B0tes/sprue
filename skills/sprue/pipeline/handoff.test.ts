@@ -1244,16 +1244,28 @@ test("in Italy: a JLC3DP parcel by EuroPacket counts as DDP with no €2 handlin
   assert.ok(bare.italy.includes("is the part and the duty for its 1 item, both with 22% VAT."), bare.italy);
   const kept = quotedHandoff(t, [jig], [quoted("jig", "JLC3DP", 20, "not stated"), ship("EuroPacket", { vat: "included" })]);
   assert.ok(kept.italy.includes("is the part and the duty for its 1 item, both with 22% VAT, and the shipping as it is."), kept.italy);
+  const both0 = quotedHandoff(t, [jig, cap], [quoted("jig", "JLC3DP", 24.4, "included"), quoted("cap", "JLC3DP", 10, "excluded"), { ...ql("ship:JLC3DP", "JLC3DP", 0), via: "EuroPacket" }]);
+  assert.ok(both0.italy.includes("is each price that holds VAT as quoted, and the other prices and a duty for each of 2 items with 22% VAT."), both0.italy);
+  const bothKept = quotedHandoff(t, [jig, cap], [quoted("jig", "JLC3DP", 24.4, "included"), quoted("cap", "JLC3DP", 10, "excluded"), ship("EuroPacket", { vat: "included" })]);
+  assert.ok(bothKept.italy.includes("is each price that holds VAT as quoted, the shipping as it is, and the other prices and a duty for each of 2 items with 22% VAT."), bothKept.italy);
   // Over €150: no figure, no count of items for a fee it does not pay, and the README's note says so too.
   const over = quotedHandoff(t, [jig], [quoted("jig", "JLC3DP", 200, "excluded"), ship("EuroPacket")]);
   // It ships DDP, as its figures up to €150 count it, so JLC charges the import charges at its checkout.
-  assert.ok(over.italy.includes("so the duty is the parts' own tariff rate, not €3, and catalog.json's shippingVia says JLC3DP ships it by EuroPacket, which JLCPCB's FAQ names under its DDP option and says incurs no €2 handling fee, so JLC charges the duty, the VAT and the courier's fee at its checkout. Sprue can't price"), over.italy);
+  assert.ok(over.italy.includes("so the duty is the parts' own tariff rate, not €3, and catalog.json's shippingVia says JLC3DP ships the parcel by EuroPacket, which JLCPCB's FAQ names under its DDP option and says incurs no €2 handling fee, so JLC charges the duty, the VAT and the courier's fee at its checkout. Sprue can't price"), over.italy);
   assert.doesNotMatch(over.italy, /with the EU's €2 handling fee|you have no say|paid on import/);
-  assert.ok(over.readme.includes("Sprue gives no figure: the duty is the parts' own tariff rate, and on JLC3DP's parcel, which catalog.json's shippingVia says goes by EuroPacket, a DDP line JLCPCB's FAQ says incurs no €2 handling fee, JLC charges it, the VAT and the courier's fee at its checkout."), over.readme);
+  assert.ok(over.readme.includes("Sprue gives no figure: the duty is the parts' own tariff rate, and on JLC3DP's parcel, which catalog.json's shippingVia says goes by EuroPacket, a DDP line JLCPCB's FAQ says incurs no €2 handling fee, JLC charges the duty, the VAT and the courier's fee at its checkout."), over.readme);
   assert.doesNotMatch(over.readme, /paid on import/);
   // With a parcel that pays them on import, the README says both.
   const overBoth = quotedHandoff(t, [jig, cnc("plate")], [quoted("jig", "JLC3DP", 200, "excluded"), ship("EuroPacket"), quoted("plate", "JLCCNC", 200, "excluded"), ql("ship:JLCCNC", "JLCCNC", 10)]);
   assert.ok(overBoth.readme.includes("the duty is the parts' own tariff rate, and the VAT, the €2 handling fee and the courier's fee are paid on import, but on JLC3DP's parcel, which catalog.json's shippingVia says goes by EuroPacket, a DDP line JLCPCB's FAQ says incurs no €2 handling fee, JLC charges the duty, the VAT and the courier's fee at its checkout."), overBoth.readme);
+  // A line riding in it counts toward its €150, and toward no count of items the words give.
+  const pin = { ...ql("pin", "JLCMC", 5), shipsWith: "JLC3DP" };
+  const overPin = quotedHandoff(t, [jig], [quoted("jig", "JLC3DP", 200, "excluded"), ship("EuroPacket"), pin]);
+  assert.ok(overPin.md.includes("They count toward the €150 below."), overPin.md);
+  assert.ok(overPin.readme.includes("A line riding along is in the same parcel (catalog.json shipsWith): it counts toward the €150, but its own price"), overPin.readme);
+  const overPinFee = quotedHandoff(t, [jig], [quoted("jig", "JLC3DP", 200, "excluded"), ship("DHL"), pin]);
+  assert.ok(overPinFee.md.includes("They count toward the €150 and the items below."), overPinFee.md);
+  assert.ok(overPinFee.readme.includes("it counts toward the €150 and the items, but its own price"), overPinFee.readme);
   // Up to €150 with another parcel from outside the EU: how the VAT is paid moves that one's figures.
   const mixed = quotedHandoff(t, [jig, cnc("plate")], [quoted("jig", "JLC3DP", 20, "excluded"), ship("EuroPacket"), quoted("plate", "JLCCNC", 20, "excluded"), ql("ship:JLCCNC", "JLCCNC", 10)]);
   assert.ok(mixed.readme.includes("a DDP line JLCPCB's FAQ says incurs none), and how the VAT is paid moves the other parcel's figures too."), mixed.readme);
