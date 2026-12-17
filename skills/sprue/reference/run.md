@@ -571,7 +571,8 @@ the lower of the one through IOSS and the one without it, where the parts, taken
 VAT on import on everything still paid, a price or shipping that does not say whether it holds VAT taken as not
 holding it; not where a price or the shipping holds VAT, or a line riding along from a shop outside the EU has its VAT
 charged at checkout (its price holds it, or its shop's IOSS collects it whatever its price says, as JLC3DP's does),
-which from outside the EU is collected through IOSS.
+which from outside the EU is collected through IOSS, nor where another cart shows the same seller doing so, as Sprue
+takes a seller in IOSS to use it on all its parcels up to €150.
 A part with no price still gets its folder: its `ORDER.md` is how it gets one. The folder's `README.md` lists the
 parts, which ones share a cart, and what is not in it; `order.json` ties it to the files it was written from.
 

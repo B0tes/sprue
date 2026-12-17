@@ -738,10 +738,17 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   whatever its price says, `QUOTED`'s `ioss`, JLC3DP's by its notice; JLCCNC's page says so only of eligible orders):
   collected at checkout from outside the EU, it is IOSS's, which takes the €3 all the same; the words then say so, and where the reading without IOSS is no lower, what it comes to. A rider's VAT from a seller
   in the EU is that seller's, and one from a shop Sprue has no rule for, or that may be on either side of the border,
-  is not known to be IOSS's, so neither stops the reading without IOSS. Where a parcel from such a country is up to
-  €150 beside one over it, so there is no figure, the words say it takes the €3 where its VAT is collected through
-  IOSS and the preferential rate without IOSS. A country is matched by its other names too (`OUTSIDE_ALIASES`, "&" for
-  "and", a name written inverted such as "Korea, Republic of"), and `sprue validate` says whether a `shipsFrom` name
+  is not known to be IOSS's, so neither stops the reading without IOSS. Nor where another cart of the hand-off shows
+  the same seller charging VAT at checkout on a parcel up to €150 from outside the EU (`sellerIoss`: a price in a cart
+  of its shop or that cart's shipping holding VAT, or a line of its shop riding with VAT in its price): Sprue takes a
+  seller in IOSS to use it on all its parcels up to €150, so on this cart's too, and the words name that cart.
+  Where a parcel from such a country is up to €150 beside one over it, so there is no figure, the words say it takes
+  the €3 where its VAT is collected through IOSS and the preferential rate without IOSS; where a price in a parcel up
+  to €150 or the shipping holds VAT, or another cart shows the seller using IOSS, that the €3 stays; and where a line
+  riding along has its VAT charged at checkout, that it is through IOSS if the parcel holds that line, as Sprue can't
+  say which parcel does. A country is matched by its other names too (`OUTSIDE_ALIASES`, "&" for "and", a name written
+  inverted such as "Korea, Republic of", a leading "Kingdom of", "Principality of", "Grand Duchy of" or "Commonwealth
+  of"), and `sprue validate` says whether a `shipsFrom` name
   is read as one of them. A Craftcloud line riding in another shop's parcel counts toward that parcel's €150 by its own quote:
   where the quote names the country its partner ships from, by its word on VAT (a price with VAT from a partner in
   Germany counts without Italy's 22% at one reading and without Germany's 19% at the other, from anywhere else

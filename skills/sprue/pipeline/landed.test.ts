@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { loadRates } from "./explore.ts";
-import { cartsOf, cents, DUTY_EUR, euCountry, FEE_EUR, FX_OLD_DAYS, fxAge, ITALY, landed, LOW_VALUE_EUR, loadFx, NEAR_EUR, PREFERENTIAL, preferentialCountry, QUOTED, riderRule, sameCountry, toEur, USD_PER_EUR, VAT_IT, type Cart, type Fx } from "./landed.ts";
+import { cartsOf, cents, DUTY_EUR, euCountry, FEE_EUR, FX_OLD_DAYS, fxAge, ITALY, landed, LOW_VALUE_EUR, loadFx, NEAR_EUR, PREFERENTIAL, preferentialCountry, QUOTED, riderRule, sameCountry, sellerIoss, takesThe, toEur, USD_PER_EUR, VAT_IT, type Cart, type Fx } from "./landed.ts";
 import type { QuoteLine, Quotes } from "./types.ts";
 
 const FX: Fx = { usdPerEur: 1.25, date: "2026-11-06", source: "test", url: "https://example.org/rate", read: "2026-11-09" };
@@ -867,4 +867,40 @@ test("goods of preferential origin: from a partner in a country with an EU agree
   assert.deepEqual(riding.map((x) => x.preferential), [undefined, undefined]);
   const over = landedQuote([fromPartner("hook", 160, "excluded", "Japan")], 10);
   assert.deepEqual([over.preferential, over.outside], [{ countries: ["Japan"] }, undefined]);
+});
+
+test("a seller another cart shows charging VAT at checkout through IOSS is taken to use it on a cart from a partner country too", () => {
+  // €100.00 without VAT from Japan: 122 + 2.44 without IOSS, 122 + 5 through it. Beside another cart of the same shop
+  // whose price, up to €150 from outside the EU, holds VAT, the low figure is IOSS's.
+  const jp = () => landedQuote([fromPartner("hook", 100, "excluded", "Japan")]);
+  const alone = sellerIoss([jp()])[0];
+  assert.deepEqual([alone.outside?.[0], alone.iossBy], [c2(122 + 2.44), undefined]);
+  const cn = landedQuote([fromPartner("lid", 40, "included", "China")]);
+  const [x] = sellerIoss([jp(), cn]);
+  assert.deepEqual([x.outside, x.preferential, x.iossBy?.map((e) => [e.x, e.what])], [[127, c2(122 + 6.1)], { countries: ["Japan"] }, [[cn, "price"]]]);
+  // Its shipping with VAT, beside a part up to €150: the same.
+  const ship = landedShip([fromPartner("lid", 40, "excluded", "China")], 10, "included");
+  assert.deepEqual(sellerIoss([jp(), ship])[0].iossBy?.map((e) => e.what), ["shipping"]);
+  // Not a price with VAT over €150 (no IOSS there), from inside the EU, or from either side; not another shop's.
+  for (const y of [landedQuote([fromPartner("lid", 200, "included", "China")]), landedQuote([fromPartner("lid", 40, "included", "Germany")]),
+    landedQuote([fromPartner("lid", 40, "included")]), landedQuote([quoteLine("plate", "JLCCNC", 40, "included")])])
+    assert.deepEqual(sellerIoss([jp(), y])[0].outside?.[0], c2(122 + 2.44), y.cart.shop);
+  // Nor a cart with no partner country, which keeps what it was.
+  assert.deepEqual(sellerIoss([cn, jp()])[0].iossBy, undefined);
+  // A line of the shop riding with VAT in a parcel up to €150 from outside the EU, in order A, shows it for order B.
+  const a = [q("lid", "JLC3DP", 14), { ...fromPartner("pin", 20, "included", "Japan"), shipsWith: "JLC3DP" }], b = [fromPartner("hook", 100, "excluded", "Japan")];
+  const ab = sellerIoss(cartsOf(quotes([...a, ...b], [{ name: "A", lines: a }, { name: "B", lines: b }]), new Set(["lid", "pin", "hook"])).map((c) => landed(c, FX)));
+  const hookB = ab.find((y) => y.cart.ids.includes("hook"))!;
+  assert.deepEqual([hookB.cart.order, hookB.outside?.[0], hookB.iossBy?.map((e) => [e.x.cart.shop, e.x.cart.order, e.what])], ["B", 127, [["JLC3DP", "A", "rider"]]]);
+});
+
+test("country names: a leading Kingdom of, Principality of or Commonwealth of is the country; the ones that take 'the'", () => {
+  assert.deepEqual(["Kingdom of Norway", "Norway, Kingdom of", "Principality of Liechtenstein", "Commonwealth of Dominica", "the Kingdom of Morocco"].map(preferentialCountry),
+    ["Norway", "Norway", "Liechtenstein", "Dominica", "Morocco"]);
+  // Not a Republic of (the Republic of China is not China) or a Federation of (a part of Bosnia and Herzegovina).
+  assert.deepEqual([sameCountry("Republic of China", "China"), preferentialCountry("Federation of Bosnia and Herzegovina")], [false, undefined]);
+  for (const c of ["Kingdom of Norway", "Norway, Kingdom of", "Russian Federation", "Democratic Republic of the Congo", "Hashemite Kingdom of Jordan", "Federated States of Micronesia",
+    "Netherlands", "UK", "Dominican Republic", "Solomon Islands", "Palestinian Authority", "Korea, Republic of", "Occupied Palestinian Territory", "United Arab Emirates"])
+    assert.equal(takesThe(c), true, c);
+  for (const c of ["Norway", "Japan", "China", "South Korea", "Saint Lucia", "Türkiye", "Republican Fab"]) assert.equal(takesThe(c), false, c);
 });
