@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { loadRates } from "./explore.ts";
-import { cartsOf, cents, DUTY_EUR, euCountry, FEE_EUR, FX_OLD_DAYS, fxAge, ITALY, landed, LOW_VALUE_EUR, loadFx, NEAR_EUR, PREFERENTIAL, preferentialCountry, QUOTED, riderRule, toEur, USD_PER_EUR, VAT_IT, type Cart, type Fx } from "./landed.ts";
+import { cartsOf, cents, DUTY_EUR, euCountry, FEE_EUR, FX_OLD_DAYS, fxAge, ITALY, landed, LOW_VALUE_EUR, loadFx, NEAR_EUR, PREFERENTIAL, preferentialCountry, QUOTED, riderRule, sameCountry, toEur, USD_PER_EUR, VAT_IT, type Cart, type Fx } from "./landed.ts";
 import type { QuoteLine, Quotes } from "./types.ts";
 
 const FX: Fx = { usdPerEur: 1.25, date: "2026-11-06", source: "test", url: "https://example.org/rate", read: "2026-11-09" };
@@ -807,6 +807,12 @@ test("goods of preferential origin: from a partner in a country with an EU agree
     "Ivory Coast", "Swaziland", "Republic of Türkiye", "Republic of Moldova", "Macedonia", "Republic of North Macedonia"].map(preferentialCountry),
     ["Saint Kitts and Nevis", "Saint Lucia", "Saint Vincent and the Grenadines", "Palestine", "Palestine", "United Kingdom", "United Kingdom", "United Kingdom",
       "Côte d'Ivoire", "Eswatini", "Türkiye", "Moldova", "North Macedonia", "North Macedonia"]);
+  // "&" for "and", and names written inverted, as some lists write them; "Hong Kong, China" is not China.
+  assert.deepEqual(["Trinidad & Tobago", "Bosnia & Herzegovina", "Bosnia-Herzegovina", "Antigua & Barbuda", "St. Kitts & Nevis", "St. Vincent & Grenadines",
+    "Korea, South", "Korea (South)", "Korea, Republic of", "Bahamas, The", "Moldova, Republic of", "Palestine, State of", "Palestinian Territories"].map(preferentialCountry),
+    ["Trinidad and Tobago", "Bosnia and Herzegovina", "Bosnia and Herzegovina", "Antigua and Barbuda", "Saint Kitts and Nevis", "Saint Vincent and the Grenadines",
+      "South Korea", "South Korea", "South Korea", "Bahamas", "Moldova", "Palestine", "Palestine"]);
+  assert.deepEqual([sameCountry("Trinidad & Tobago", "Trinidad and Tobago"), sameCountry("Hong Kong, China", "China"), preferentialCountry("Korea, North")], [true, false, undefined]);
   for (const c of ["China", "United States", "USA", "Hong Kong", "Taiwan", "India", "Australia", "Armenia", "Kazakhstan", "Syria", "Germany"]) assert.equal(preferentialCountry(c), undefined, c);
   // A part of €100.00 without VAT from Japan and €10.00 of shipping that does not say: through IOSS, 122 + 10 + 5;
   // without it, every price and the shipping with 22% and the fee with 22%, no duty: 122 + 12.20 + 2.44, lower. The

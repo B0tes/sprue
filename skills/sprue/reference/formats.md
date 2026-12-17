@@ -737,7 +737,11 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   outside the EU holds VAT: collected at checkout from outside the EU, it is IOSS's, which takes the €3 all the same;
   the words then say so, and where the reading without IOSS is no lower, what it comes to. A rider's VAT from a seller
   in the EU is that seller's, and one from a shop Sprue has no rule for, or that may be on either side of the border,
-  is not known to be IOSS's, so neither stops the reading without IOSS. A Craftcloud line riding in another shop's parcel counts toward that parcel's €150 by its own quote:
+  is not known to be IOSS's, so neither stops the reading without IOSS. Where a parcel from such a country is up to
+  €150 beside one over it, so there is no figure, the words say it takes the €3 where its VAT is collected through
+  IOSS and the preferential rate without IOSS. A country is matched by its other names too (`OUTSIDE_ALIASES`, "&" for
+  "and", a name written inverted such as "Korea, Republic of"), and `sprue validate` says whether a `shipsFrom` name
+  is read as one of them. A Craftcloud line riding in another shop's parcel counts toward that parcel's €150 by its own quote:
   where the quote names the country its partner ships from, by its word on VAT (a price with VAT from a partner in
   Germany counts without Italy's 22% at one reading and without Germany's 19% at the other, from anywhere else
   without Italy's 22%), and as not saying where it does not, or where the line is at Craftcloud's rate. From

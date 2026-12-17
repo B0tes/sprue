@@ -132,13 +132,19 @@ const OUTSIDE_ALIASES: Record<string, string> = { us: "unitedstates", usa: "unit
   scotland: "unitedkingdom", wales: "unitedkingdom", stkittsandnevis: "saintkittsandnevis", stlucia: "saintlucia",
   stvincentandthegrenadines: "saintvincentandthegrenadines", palestinianauthority: "palestine", stateofpalestine: "palestine",
   ivorycoast: "cotedivoire", swaziland: "eswatini", republicofmoldova: "moldova", macedonia: "northmacedonia",
-  republicofnorthmacedonia: "northmacedonia" };
-/** A country's name as Sprue compares it: its letters only, in lower case, without a leading "the" or accents ("Viet
- * Nam" and "Vietnam", "Curaçao" and "Curacao"), a member state's other English name (EU_ALIASES) as EU_COUNTRIES
- * spells it, and another name of a country outside the EU (OUTSIDE_ALIASES) as one. A name in no Latin letters is
- * compared as it is written. */
+  republicofnorthmacedonia: "northmacedonia", koreasouth: "southkorea", bosniaherzegovina: "bosniaandherzegovina",
+  stvincentandgrenadines: "saintvincentandthegrenadines", saintvincentandgrenadines: "saintvincentandthegrenadines",
+  palestinianterritories: "palestine", occupiedpalestinianterritory: "palestine" };
+/** A name some lists write inverted ("Korea, Republic of", "Bahamas, The", "Korea, South") in its running order
+ * ("Republic of Korea", "The Bahamas", "South Korea"); any other as it is ("Hong Kong, China"). */
+export const uninverted = (name: string) =>
+  name.trim().replace(/^([^,]+),\s*((?:the\s+)?(?:(?:republic|state|kingdom|federation|principality|commonwealth)\s+of|the|south|north))$/i, "$2 $1");
+/** A country's name as Sprue compares it: in its running order (uninverted), its letters only, in lower case, "&" as
+ * "and", without a leading "the" or accents ("Viet Nam" and "Vietnam", "Curaçao" and "Curacao", "Trinidad & Tobago"
+ * and "Trinidad and Tobago"), a member state's other English name (EU_ALIASES) as EU_COUNTRIES spells it, and another
+ * name of a country outside the EU (OUTSIDE_ALIASES) as one. A name in no Latin letters is compared as it is written. */
 const countryKey = (name: string) => {
-  const k = name.trim().toLowerCase().replace(/^the\s+/, "").replace(/\s+/g, " "), l = k.normalize("NFD").replace(/[^a-z]/g, "");
+  const k = uninverted(name).toLowerCase().replace(/&/g, " and ").replace(/^the\s+/, "").replace(/\s+/g, " "), l = k.normalize("NFD").replace(/[^a-z]/g, "");
   return Object.hasOwn(EU_ALIASES, l) ? EU_ALIASES[l] : Object.hasOwn(OUTSIDE_ALIASES, l) ? OUTSIDE_ALIASES[l] : l || k;
 };
 /** A name's letters only, as NOT_A_COUNTRY is compared: "Not stated.", "E.U." and "n.a." are "notstated", "eu", "na". */
