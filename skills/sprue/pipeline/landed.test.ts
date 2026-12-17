@@ -832,9 +832,15 @@ test("goods of preferential origin: from a partner in a country with an EU agree
   // A price, the shipping or the price of a rider from outside the EU with VAT: collected at checkout, so through IOSS,
   // which takes the €3 all the same. The countries are kept for the words.
   const rider = (r: ReturnType<typeof quoteLine>) => landed(cartsOf(quotes([fromPartner("hook", 100, "excluded", "Japan"), { ...r, shipsWith: "Craftcloud" }]), new Set(["hook", r.lineId]))[0], FX);
+  // JLC3DP's IOSS collects its VAT at checkout whatever its price says (its notice), so a JLC3DP rider at its rate, or
+  // quoted without VAT, does too.
   const held = [landedQuote([fromPartner("hook", 100, "included", "Japan")], 10), landedShip([fromPartner("hook", 100, "excluded", "Japan")], 10, "included"),
-    rider(quoteLine("plate", "JLCCNC", 30, "included"))];
-  assert.deepEqual(held.map((x) => [x.preferential, x.outside?.[0]]), [[{ countries: ["Japan"] }, 100 + 10 + 5], [{ countries: ["Japan"] }, 122 + 10 + 5], [{ countries: ["Japan"] }, 122 + 10]]);
+    rider(quoteLine("plate", "JLCCNC", 30, "included")), rider(quoteLine("print", "JLC3DP", 30, "excluded")), rider(q("print", "JLC3DP", 30))];
+  assert.deepEqual(held.map((x) => [x.preferential, x.outside?.[0]]), [[{ countries: ["Japan"] }, 100 + 10 + 5], [{ countries: ["Japan"] }, 122 + 10 + 5],
+    ...[0, 1, 2].map(() => [{ countries: ["Japan"] }, 122 + 10])]);
+  // JLCCNC's page says its IOSS collects the VAT on eligible orders, without saying which: quoted without VAT, its
+  // rider leaves the reading without IOSS standing, 122 + 2.44 x 2 + 3.66.
+  assert.deepEqual(rider(quoteLine("plate", "JLCCNC", 30, "excluded")).preferential, { countries: ["Japan"], items: 1, low: c2(122 + 4.88 + 3.66), ioss: 132 });
   // A rider's VAT from a seller in the EU (Laserboost, in Spain) is that seller's, and one from a shop Sprue has no rule
   // for is not known to be IOSS's: the reading without IOSS stands, 122 + 2.44 x 2 + 3.66.
   for (const r of [quoteLine("panel", "Laserboost", 30, "included"), quoteLine("panel", "Nowhere Fab", 30, "included")])

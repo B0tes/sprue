@@ -30,7 +30,7 @@ import { STOP } from "./pcb/order.ts";
 import { printProcess } from "./stages/check.ts";
 import { lapsedQuotes, whyUnpriced } from "./stages/quote.ts";
 import { BAD_ID, countGaps, exportOf, handoffLines, ID, specGaps, splitOf } from "./handoff-line.ts";
-import { cartsOf, cents, DUTY_EUR, FEE_EUR, FX_OLD_DAYS, fxAge, iossRider, ITALY, landed, loadFx, LOW_VALUE_EUR, NEAR_EUR, ownRate, partnersOf, preferentialCountry, QUOTED, readInItaly, riderRule, sameCountry, toEur, uninverted, untaxed, type CartLine, type Fx, type Landed, type Parcel, type Rider, type VatHeld } from "./landed.ts";
+import { cartsOf, cents, DUTY_EUR, FEE_EUR, FX_OLD_DAYS, fxAge, iossRider, ITALY, landed, loadFx, LOW_VALUE_EUR, NEAR_EUR, ownRate, partnersOf, preferentialCountry, QUOTED, readInItaly, riderRule, sameCountry, takesThe, toEur, uninverted, untaxed, type CartLine, type Fx, type Landed, type Parcel, type Rider, type VatHeld } from "./landed.ts";
 import { exportStale, meshAudit } from "./stages/score.ts";
 import type { Bom, BomLine, Check, Checks, Design, QuoteLine, Quotes, Request } from "./types.ts";
 
@@ -1057,13 +1057,13 @@ const fromText = (x: Landed) => (x.landing?.partners ? `From ${partnersIn(x.cart
 /** A shop's partners as a sentence names them by their countries: "Craftcloud's partner in Germany", "Craftcloud's
  * partners in Germany and Poland". */
 const partnersIn = (shop: string, partners: string[]) => `${md(shop)}'s partner${partners.length > 1 ? "s" : ""} in ${and(partners.map(place))}`;
-/** A country as a sentence says it, in its running order (landed.ts uninverted): "the Netherlands", "the United
- * States", "the USA", "the Dominican Republic", "the Solomon Islands", "the Palestinian Authority", "the State of
- * Palestine", "the Occupied Palestinian Territory", "the Kyrgyz Republic", "the Republic of Korea" (for "Korea, Republic of"). Text from catalog.json is md()'d. */
+/** A country as a sentence says it, in its running order (landed.ts uninverted), with "the" where it takes one
+ * (landed.ts takesThe): "the Netherlands", "the Republic of Korea" (for "Korea, Republic of"). Text from catalog.json
+ * is md()'d. */
 const place = (country: string) => {
   const c = uninverted(country);
   return /^the\s/i.test(c) ? `the ${md(c.replace(/^the\s+/i, ""))}`
-    : `${/^(netherlands|philippines|bahamas|comoros|gambia|maldives|united\b|republic\b|state of\b|palestinian\b|.*\brepublic$|.*\bterritor(y|ies)$|.*\bislands$|(uae|usa?|uk|u\.s\.(a\.)?|u\.k\.)$)/i.test(c) ? "the " : ""}${md(c)}`;
+    : `${takesThe(c) ? "the " : ""}${md(c)}`;
 };
 /** Its shop's partner may make a part on either side of the EU's border (Craftcloud), whatever the cart lands by: what
  * its terms say of its price and shipping holds wherever the parcel ships from. */
@@ -1545,14 +1545,21 @@ function quotedText(x: Landed, after: string): string[] {
     + `${k > pref!.items! ? `, and the duty for ${k - pref!.items! === 1 ? "the item" : `the ${k - pref!.items!} items`} of ${and(others)}, both` : ""} with 22% VAT, as when the ${x.parcels ? "parcels'" : "parcel's"} VAT is collected on import, not at checkout through IOSS, `
     + `and ${prefWho}, taken as made there, ${prefMany ? "are" : "is"} declared in full (H1) with the preference claimed under ${arrangement}, so ${prefMany ? "they pay" : "it pays"} the preferential rate in place of the €3, which Sprue counts as nothing. `
     + `Through IOSS, which takes the €3 all the same, it would be ${eur(pref!.ioss!)}. `;
-  // Why the €3 stays on parts that may benefit from the arrangement: the reading without IOSS is no lower, or a price
-  // holds VAT, which IOSS collected (a rider's, where it comes from outside the EU: iossRider).
-  const priceHeld = counted.includes("included"), riderHeld = x.cart.riders.some(iossRider);
+  // Why the €3 stays on parts that may benefit from the arrangement: the reading without IOSS is no lower, or VAT is
+  // charged at checkout, and so through IOSS: on a price or the shipping that holds it, or on what rides along from
+  // outside the EU (iossRider), whose price holds it or whose shop's IOSS collects it (JLC3DP's).
+  const priceHeld = counted.includes("included"), riderHeld = x.cart.riders.some((r) => r.vat === "included" && iossRider(r));
   const heldNames = [...(priceHeld ? [one === "included" && !x.parcels ? (many ? "their prices" : "its price") : "a price"] : []), ...(sv === "included" ? ["the shipping"] : []),
     ...(riderHeld ? [x.cart.riders.length > 1 ? "a price of what rides along" : "the price of what rides along"] : [])];
+  const byShop = x.cart.riders.filter((r) => r.vat !== "included" && iossRider(r)), shopsIoss = [...new Set(byShop.map((r) => r.supplier))];
+  const priceText = heldNames.length ? `${and(heldNames)} ${heldNames.length > 1 || heldNames[0] === "their prices" ? "hold" : "holds"} VAT, charged at checkout and so through IOSS` : "";
+  const shopHeld = shopsIoss.map((sh) => {
+    const n = byShop.filter((r) => r.supplier === sh).length;
+    return `${md(sh)}'s IOSS collects the VAT of the ${n > 1 ? "lines" : "line"} riding along from it at its checkout`;
+  });
   const prefKept = !pref || prefLow || free ? ""
     : pref.low !== undefined ? `Without IOSS, ${prefWho}, taken as made there, could be declared in full (H1) with the preference claimed under ${arrangement} and pay the preferential rate in place of the €3, but with VAT collected on import on everything, that comes to ${eur(pref.low)}, ${eur(pref.low) === eur(pref.ioss!) ? "the same" : "more"}. `
-    : `${upper(prefWho)}, taken as made there, may benefit from ${arrangement}, but ${and(heldNames)} ${heldNames.length > 1 || heldNames[0] === "their prices" ? "hold" : "holds"} VAT, charged at checkout and so through IOSS, which takes the €3 all the same. `;
+    : `${upper(prefWho)}, taken as made there, may benefit from ${arrangement}, but ${shopHeld.length ? `${[priceText, ...shopHeld].filter(Boolean).join(", and ")}: IOSS takes` : `${priceText}, which takes`} the €3 all the same. `;
   const figures = free
     ? (eur(x.outside[0]) === eur(x.outside[1]) ? "That is " : `The low figure, ${eur(x.outside[0])}, is `) + `${low}${lowShip}, and ${eur(3.66 * k)}: the duty for ${plural(k, "item")} with 22% VAT, as JLC charges it at checkout (DDP). `
       + (eur(x.outside[0]) === eur(x.outside[1]) ? "" : `The high one, ${eur(x.outside[1])}, is ${high}. `)

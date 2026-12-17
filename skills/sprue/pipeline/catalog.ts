@@ -5,7 +5,7 @@
 
 import { quotedPart } from "./adapters/fab.ts";
 import { isDay } from "./io.ts";
-import { euCountry, namesCountry, preferentialCountry, QUOTED, sameCountry, sameService, USD_PER_EUR } from "./landed.ts";
+import { euCountry, namesCountry, preferentialCountry, QUOTED, sameCountry, sameService, takesThe, USD_PER_EUR } from "./landed.ts";
 
 /** The shops whose partner may ship from either side of the EU's border (landed.ts QUOTED). */
 const eitherShops = () => Object.keys(QUOTED).filter((s) => QUOTED[s].from === "either").join(", ");
@@ -298,7 +298,7 @@ export function catalogProblems(raw: unknown, file = "catalog.json", bom?: Bom):
         notes.push(`${file}: ${at}: shopQuote.shipsFrom is read only for a shop whose partner may ship from either side of the EU's border (${eitherShops()}), and Sprue lands ${o.supplier}'s quotes from ${rule.from === "eu" ? "inside" : "outside"} the EU, so nothing reads it`);
       else if (rule) for (const [field, c] of from.filter(([, c]) => !euCountry(c)))
         notes.push(`${file}: ${at}: ${field} ${JSON.stringify(c)} is not one of the EU's member states as Sprue spells them (landed.ts EU_COUNTRIES), so Sprue counts it as outside the EU, and a ${o.supplier} cart whose every part is priced from quotes naming countries outside it lands from outside, as a parcel from each country they name (landed.ts OUTSIDE_ALIASES reads a few other names as one), so spell one country one way: if the partner is in the EU, spell its country as that list does, and if this names no one country, leave ${field === "shopQuote.shipsFrom" ? "shipsFrom" : "that count"} out. `
-          + (preferentialCountry(c) ? `Sprue reads it as ${preferentialCountry(c)}, which has a trade agreement or customs union with the EU (landed.ts PREFERENTIAL), so its parts may skip the €3 duty without IOSS`
+          + (preferentialCountry(c) ? `Sprue reads it as ${takesThe(preferentialCountry(c)!) ? "the " : ""}${preferentialCountry(c)}, which has a trade agreement or customs union with the EU (landed.ts PREFERENTIAL), so its parts may skip the €3 duty without IOSS`
             : "It is none of the countries with a trade agreement or customs union with the EU as Sprue spells them (landed.ts PREFERENTIAL), so Sprue counts the €3 duty on its parts"));
       const x = unknown(o, OFFER);
       if (x.length) problems.push(`${at} has ${strays(x, OFFER)}`);

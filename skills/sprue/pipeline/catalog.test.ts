@@ -132,7 +132,9 @@ test("shopQuote.shipsFrom is read for Craftcloud's quotes only, and a country no
   // Any other name counts as outside the EU, which is right for China and wrong for a misspelt Germany; and the note
   // says whether it is read as a country with a preferential arrangement with the EU, as South Africa and St Lucia are.
   const notOn = "It is none of the countries with a trade agreement or customs union with the EU as Sprue spells them (landed.ts PREFERENTIAL), so Sprue counts the €3 duty on its parts";
-  for (const [c, pref] of [["China", notOn], ["Germnay", notOn], ["Deutschland", notOn], ["USA", notOn],
+  // England is a part of the United Kingdom, not another name of it; "UK" is read as the United Kingdom, with "the".
+  for (const [c, pref] of [["China", notOn], ["Germnay", notOn], ["Deutschland", notOn], ["USA", notOn], ["England", notOn],
+    ["UK", "Sprue reads it as the United Kingdom, which has a trade agreement or customs union with the EU (landed.ts PREFERENTIAL), so its parts may skip the €3 duty without IOSS"],
     ["South Africa", "Sprue reads it as South Africa, which has a trade agreement or customs union with the EU (landed.ts PREFERENTIAL), so its parts may skip the €3 duty without IOSS"],
     ["St Lucia", "Sprue reads it as Saint Lucia, which has a trade agreement or customs union with the EU (landed.ts PREFERENTIAL), so its parts may skip the €3 duty without IOSS"]])
     assert.deepEqual(check(quote("Craftcloud", c)), { problems: [], notes: [

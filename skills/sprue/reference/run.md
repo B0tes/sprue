@@ -569,8 +569,9 @@ the EU (`PREFERENTIAL` in `landed.ts`, from DG Trade's table of agreements in pl
 the lower of the one through IOSS and the one without it, where the parts, taken as made there and declared in full
 (H1) with the preference claimed, pay their preferential rate in place of the €3 (counted as nothing), the €2 fee and
 VAT on import on everything still paid, a price or shipping that does not say whether it holds VAT taken as not
-holding it; not where a price, the shipping or the price of a line riding along from a shop outside the EU holds VAT,
-which from outside the EU was collected through IOSS.
+holding it; not where a price or the shipping holds VAT, or a line riding along from a shop outside the EU has its VAT
+charged at checkout (its price holds it, or its shop's IOSS collects it whatever its price says, as JLC3DP's does),
+which from outside the EU is collected through IOSS.
 A part with no price still gets its folder: its `ORDER.md` is how it gets one. The folder's `README.md` lists the
 parts, which ones share a cart, and what is not in it; `order.json` ties it to the files it was written from.
 

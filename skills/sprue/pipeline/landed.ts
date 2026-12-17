@@ -140,6 +140,11 @@ const OUTSIDE_ALIASES: Record<string, string> = { us: "unitedstates", usa: "unit
  * ("Republic of Korea", "The Bahamas", "South Korea"); any other as it is ("Hong Kong, China"). */
 export const uninverted = (name: string) =>
   name.trim().replace(/^([^,]+),\s*((?:the\s+)?(?:(?:republic|state|kingdom|federation|principality|commonwealth)\s+of|the|south|north))$/i, "$2 $1");
+/** Whether a country's name, in its running order (uninverted), takes "the" in a sentence: "the Netherlands", "the
+ * United Kingdom", "the USA", "the Dominican Republic", "the Kyrgyz Republic", "the Solomon Islands", "the Palestinian
+ * Authority", "the State of Palestine", "the Occupied Palestinian Territory", "the Republic of Korea". */
+export const takesThe = (name: string) =>
+  /^(netherlands|philippines|bahamas|comoros|gambia|maldives|united\b|republic\b|state of\b|palestinian\b|.*\brepublic$|.*\bterritor(y|ies)$|.*\bislands$|(uae|usa?|uk|u\.s\.(a\.)?|u\.k\.)$)/i.test(uninverted(name));
 /** A country's name as Sprue compares it: in its running order (uninverted), its letters only, in lower case, "&" as
  * "and", without a leading "the" or accents ("Viet Nam" and "Vietnam", "Curaçao" and "Curacao", "Trinidad & Tobago"
  * and "Trinidad and Tobago"), a member state's other English name (EU_ALIASES) as EU_COUNTRIES spells it, and another
@@ -205,6 +210,9 @@ export type QuotedRule = {
    * counts the parcel as shipping DDP, the shop charging the VAT and the €3 duty at its checkout (Landed feeFree). The
    * duty, the VAT and the courier's fee for paying them stay. */
   feeFreeVia?: string;
+  /** Its IOSS collects the VAT at its checkout on a parcel up to €150 whatever its price says, as its notice says: a
+   * line of it riding in another cart's parcel puts VAT through IOSS there (iossRider). */
+  ioss?: true;
   /** A cart from a shop on either side of the border whose every line's quote says the country its partner ships from
    * (shopQuote.shipsFrom), all in the EU or all outside it (sided): those countries, in the order the cart first names
    * them, from which side `from` then is. */
@@ -253,7 +261,9 @@ export const QUOTED: Record<string, QuotedRule> = {
   // DDP option: "EuroPacket will not incur any UHF", the EU's handling fee; and (A8) the duty, the VAT and the
   // courier's fee are paid with DDP or without. JLCCNC's page names no such line, nor points to that FAQ.
   JLCCNC: { from: "outside", ddp: true },
-  JLC3DP: { from: "outside", ddp: true, feeFreeVia: "EuroPacket" },
+  // JLC3DP's notice (S11): its IOSS collects the VAT at checkout. JLCCNC's page says so of eligible orders, without
+  // saying which, so a JLCCNC line's VAT is IOSS's only where its price holds it.
+  JLC3DP: { from: "outside", ddp: true, feeFreeVia: "EuroPacket", ioss: true },
 };
 
 /** Two names of one shipping service, as Sprue compares them: their letters only, in lower case ("Euro Packet" and
@@ -382,10 +392,11 @@ export type Landed = {
    * €150 (`outside`), `low` is that reading, for the fewest items, of which `items` are those parts' (one a parcel from
    * such a country): VAT on import on every price, on the shipping and on the fee, and the €3 duty with VAT on the other
    * items (other countries' parts, what rides along); beside it `ioss`, the low figure through IOSS. The low figure is
-   * the lower of the two. None of the three is there where a price of the cart, its shipping or the price of what rides
-   * with it from a shop outside the EU (iossRider) holds VAT: collected at checkout from outside the EU, it is collected
-   * through IOSS, which takes the €3 all the same. A rider's VAT from a seller in the EU is that seller's, and one from a
-   * shop Sprue has no rule for, or that may be on either side of the border, is not known to be IOSS's. */
+   * the lower of the two. None of the three is there where a price of the cart or its shipping holds VAT, or the VAT of
+   * what rides with it from a shop outside the EU is charged at checkout (iossRider: its price holds it, or its shop's
+   * IOSS collects it, JLC3DP's): collected at checkout from outside the EU, it is collected through IOSS, which takes the
+   * €3 all the same. A rider's VAT from a seller in the EU is that seller's, and one from a shop Sprue has no rule for,
+   * or that may be on either side of the border, is not known to be IOSS's. */
   preferential?: { countries: string[]; items?: number; low?: number; ioss?: number };
   /** A cart whose quotes say partners in more than one country outside the EU (sided): a parcel from each country, in
    * the order the cart first names them, each with its own €150 line. Then `value` and `valueLow` are the highest of
@@ -440,9 +451,12 @@ const worth = (eur: number, held?: VatHeld, home = VAT_IT): [number, number] =>
 /** A rider's rule: its shop's, and for a shop on either side of the border (Craftcloud), the side its own quote says its
  * partner ships from, where it says (sided): a rider is read line by line, apart from the cart it rides in. */
 export const riderRule = (r: Rider): QuotedRule | undefined => QUOTED[r.supplier] ? sided(QUOTED[r.supplier], [r]) : undefined;
-/** A rider whose price holds VAT charged at checkout from outside the EU (its rule, riderRule, lands it there), which
- * is collected through IOSS. */
-export const iossRider = (r: Rider) => r.vat === "included" && riderRule(r)?.from === "outside";
+/** A rider from outside the EU (its rule, riderRule, lands it there) whose VAT is collected at checkout, and so through
+ * IOSS: its price holds VAT, or its shop's IOSS collects it whatever the price says (QuotedRule ioss, JLC3DP). */
+export const iossRider = (r: Rider) => {
+  const rule = riderRule(r);
+  return rule?.from === "outside" && (r.vat === "included" || !!rule.ioss);
+};
 /** The VAT a rider's price counts as holding toward €150, and at what rate: a price from a shop on either side of the
  * border (at its rate, or from a quote that does not say where its partner ships from) as not saying, one with VAT from
  * a shop Sprue has no rule for as not saying either, as its rate is not known, and one with VAT from a seller in another
@@ -535,8 +549,8 @@ export function landed(c: Cart, fx: Fx): Landed {
  *   charges them at checkout (DDP) or the courier collects the import VAT, an item a line. Where the parcel goes by a
  *   DDP line that pays no fee (`feeFree`), neither counts the fee, and the low one counts the duty with VAT too, as the
  *   shop charges it at checkout. Where its partners ship from a country with a preferential agreement with the EU
- *   (`preferential`) and no price, nor the shipping, nor a rider's price from outside the EU holds VAT (which would be
- *   IOSS's), the low one is the lower of that and the reading without IOSS, the parts from that country declared in
+ *   (`preferential`) and no price nor the shipping holds VAT, nor is a rider's VAT charged at checkout from outside the EU
+ *   (iossRider), which would be IOSS's, the low one is the lower of that and the reading without IOSS, the parts from that country declared in
  *   full (H1) with the preference claimed: VAT on import on every price and the shipping, the fee with VAT for the
  *   fewest items, and no duty on the items of those parts (their preferential rate, counted as nothing), the €3 with
  *   VAT on the others. */
@@ -554,8 +568,8 @@ function landQuoted(base: Landed, landing: QuotedRule, eurs: number[], helds: Va
   // Without IOSS, goods under a partner country's preferential arrangement declared in full (H1) pay its preferential
   // rate, not the €3: an item a parcel from such a country (one, where the cart is not split) pays the fee alone, with
   // VAT, and the others (another country's parcel, what rides along) the duty and the fee with VAT, as the courier
-  // collects the import VAT on everything. A price, the shipping or a rider's price from outside the EU with VAT was
-  // charged it through IOSS.
+  // collects the import VAT on everything. A price or the shipping with VAT, or a rider whose VAT is charged at checkout
+  // from outside the EU (iossRider), was charged it through IOSS.
   const pref = base.preferential;
   if (pref && base.outside && !base.feeFree && !helds.includes("included") && sv !== "included" && !base.cart.riders.some(iossRider)) {
     const p = base.parcels ? base.parcels.filter((x) => preferentialCountry(x.country)).length : 1;

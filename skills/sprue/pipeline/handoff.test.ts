@@ -1814,6 +1814,11 @@ test("in Italy: parts from a partner in a country with an EU agreement may skip 
   assert.ok(shipHeld.italy.includes("The parts from Japan, taken as made there, may benefit from the EU's preferential arrangement with Japan, but a price and the shipping hold VAT, charged at checkout and so through IOSS,"), shipHeld.italy);
   const jlc = quotedHandoff(t, [hook, cnc("plate")], [from("hook", 40, "excluded", "Japan"), { ...quoted("plate", "JLCCNC", 30, "included", "USD"), shipsWith: "Craftcloud" }]);
   assert.ok(jlc.italy.includes("The part from Japan, taken as made there, may benefit from the EU's preferential arrangement with Japan, but the price of what rides along holds VAT, charged at checkout and so through IOSS, which takes the €3 all the same."), jlc.italy);
+  // A JLC3DP line at its rate riding along: JLC3DP's IOSS collects its VAT at checkout, whatever its price says.
+  const jlcRate = quotedHandoff(t, [hook, lid], [from("hook", 40, "excluded", "Japan"), { ...ql("lid", "JLC3DP", 14), shipsWith: "Craftcloud" }]);
+  assert.ok(jlcRate.italy.includes("The part from Japan, taken as made there, may benefit from the EU's preferential arrangement with Japan, but JLC3DP's IOSS collects the VAT of the line riding along from it at its checkout: IOSS takes the €3 all the same."), jlcRate.italy);
+  const jlcTwo = quotedHandoff(t, [hook, lid, pin], [from("hook", 40, "included", "Japan"), { ...ql("lid", "JLC3DP", 14), shipsWith: "Craftcloud" }, { ...ql("pin", "JLC3DP", 6), shipsWith: "Craftcloud" }]);
+  assert.ok(jlcTwo.italy.includes("but its price holds VAT, charged at checkout and so through IOSS, and JLC3DP's IOSS collects the VAT of the lines riding along from it at its checkout: IOSS takes the €3 all the same."), jlcTwo.italy);
   // From a seller in the EU (Laserboost, in Spain), a rider's VAT is that seller's, not IOSS's: 48.80 + 2.44 x 2 + 3.66.
   const sheet = line({ id: "panel", process: "sheet", file: "fab/panel.step", spec: { material: "stainless steel 304", thicknessMm: 1.5 } });
   const eu = quotedHandoff(t, [hook, sheet], [from("hook", 40, "excluded", "Japan"), { ...quoted("panel", "Laserboost", 30, "included"), shipsWith: "Craftcloud" }]);

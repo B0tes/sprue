@@ -733,9 +733,10 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   counted as nothing, in place of the €3 (Delegated Regulation C(2026) 2760, point (24); the Commission's guidance,
   5.4), and every price, the shipping, the €2 fee and the €3 on the other items (another country's parcel, what rides
   along) take 22% VAT on import, for the fewest items: a price or shipping that does not say whether it holds VAT
-  counts as not holding it there. Not where a price, the shipping or the price of a line riding along from a shop
-  outside the EU holds VAT: collected at checkout from outside the EU, it is IOSS's, which takes the €3 all the same;
-  the words then say so, and where the reading without IOSS is no lower, what it comes to. A rider's VAT from a seller
+  counts as not holding it there. Not where a price or the shipping holds VAT, or a line riding along from a shop
+  outside the EU has its VAT charged at checkout (`iossRider`: its price holds it, or its shop's IOSS collects it
+  whatever its price says, `QUOTED`'s `ioss`, JLC3DP's by its notice; JLCCNC's page says so only of eligible orders):
+  collected at checkout from outside the EU, it is IOSS's, which takes the €3 all the same; the words then say so, and where the reading without IOSS is no lower, what it comes to. A rider's VAT from a seller
   in the EU is that seller's, and one from a shop Sprue has no rule for, or that may be on either side of the border,
   is not known to be IOSS's, so neither stops the reading without IOSS. Where a parcel from such a country is up to
   €150 beside one over it, so there is no figure, the words say it takes the €3 where its VAT is collected through
