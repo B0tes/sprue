@@ -5,7 +5,7 @@
 
 import { quotedPart } from "./adapters/fab.ts";
 import { isDay } from "./io.ts";
-import { euCountry, namesCountry, QUOTED, sameCountry, sameService, USD_PER_EUR } from "./landed.ts";
+import { euCountry, namesCountry, preferentialCountry, QUOTED, sameCountry, sameService, USD_PER_EUR } from "./landed.ts";
 
 /** The shops whose partner may ship from either side of the EU's border (landed.ts QUOTED). */
 const eitherShops = () => Object.keys(QUOTED).filter((s) => QUOTED[s].from === "either").join(", ");
@@ -287,7 +287,8 @@ export function catalogProblems(raw: unknown, file = "catalog.json", bom?: Bom):
       if (quoted && shopQuote && typeof o.supplier === "string" && o.supplier && !Object.hasOwn(QUOTED, o.supplier))
         notes.push(`${file}: ${at} is a quote from ${o.supplier}, which handoff.ts's SHOPS does not list, so Sprue has no rule for the charges into Italy from it: \`sprue handoff\` gives a cart of it Sprue's figure and no landed figure of its own`);
       // Where a quote of a part priced from one says the country its partner ships from: read for a shop on either side
-      // of the border only, and a country not in the EU's list counts as outside it, so a misspelt member state is said.
+      // of the border only, and a country not in the EU's list counts as outside it, so a misspelt member state is said,
+      // as is whether it is read as a country with a preferential arrangement with the EU, so a misspelt one is seen.
       // Each as the quote gives it: one for every total, or a count's own ("shipsFrom["10"]").
       const said = quoted && isObj(o.shopQuote) ? o.shopQuote.shipsFrom : undefined;
       const from: [string, string][] = namesCountry(said) ? [["shopQuote.shipsFrom", said]]
@@ -296,7 +297,9 @@ export function catalogProblems(raw: unknown, file = "catalog.json", bom?: Bom):
       if (rule && rule.from !== "either")
         notes.push(`${file}: ${at}: shopQuote.shipsFrom is read only for a shop whose partner may ship from either side of the EU's border (${eitherShops()}), and Sprue lands ${o.supplier}'s quotes from ${rule.from === "eu" ? "inside" : "outside"} the EU, so nothing reads it`);
       else if (rule) for (const [field, c] of from.filter(([, c]) => !euCountry(c)))
-        notes.push(`${file}: ${at}: ${field} ${JSON.stringify(c)} is not one of the EU's member states as Sprue spells them (landed.ts EU_COUNTRIES), so Sprue counts it as outside the EU, and a ${o.supplier} cart whose every part is priced from quotes naming countries outside it lands from outside, as a parcel from each country they name (landed.ts OUTSIDE_ALIASES reads a few other names as one), so spell one country one way: if the partner is in the EU, spell its country as that list does, and if this names no one country, leave ${field === "shopQuote.shipsFrom" ? "shipsFrom" : "that count"} out`);
+        notes.push(`${file}: ${at}: ${field} ${JSON.stringify(c)} is not one of the EU's member states as Sprue spells them (landed.ts EU_COUNTRIES), so Sprue counts it as outside the EU, and a ${o.supplier} cart whose every part is priced from quotes naming countries outside it lands from outside, as a parcel from each country they name (landed.ts OUTSIDE_ALIASES reads a few other names as one), so spell one country one way: if the partner is in the EU, spell its country as that list does, and if this names no one country, leave ${field === "shopQuote.shipsFrom" ? "shipsFrom" : "that count"} out. `
+          + (preferentialCountry(c) ? `Sprue reads it as ${preferentialCountry(c)}, which has a trade agreement or customs union with the EU (landed.ts PREFERENTIAL), so its parts may skip the €3 duty without IOSS`
+            : "It is none of the countries with a trade agreement or customs union with the EU as Sprue spells them (landed.ts PREFERENTIAL), so Sprue counts the €3 duty on its parts"));
       const x = unknown(o, OFFER);
       if (x.length) problems.push(`${at} has ${strays(x, OFFER)}`);
       for (const k of ["supplier", "url", "capturedAt"]) if (typeof o[k] !== "string" || !o[k]) problems.push(`${at}: ${k} must be text, not ${say(o[k])}`);

@@ -802,6 +802,11 @@ test("goods of preferential origin: from a partner in a country with an EU agree
   assert.deepEqual(PREFERENTIAL.filter((c) => euCountry(c)), []);
   assert.deepEqual(["UK", "Turkey", "turkiye", "Republic of Korea", "Viet Nam", "japan.", "Cote d'Ivoire"].map(preferentialCountry),
     ["United Kingdom", "Türkiye", "Türkiye", "South Korea", "Vietnam", "Japan", "Côte d'Ivoire"]);
+  // DG Trade's own spellings, and other names in use.
+  assert.deepEqual(["St Kitts and Nevis", "St Lucia", "St. Vincent and the Grenadines", "Palestinian Authority", "State of Palestine", "England", "Scotland", "Wales",
+    "Ivory Coast", "Swaziland", "Republic of Türkiye", "Republic of Moldova", "Macedonia", "Republic of North Macedonia"].map(preferentialCountry),
+    ["Saint Kitts and Nevis", "Saint Lucia", "Saint Vincent and the Grenadines", "Palestine", "Palestine", "United Kingdom", "United Kingdom", "United Kingdom",
+      "Côte d'Ivoire", "Eswatini", "Türkiye", "Moldova", "North Macedonia", "North Macedonia"]);
   for (const c of ["China", "United States", "USA", "Hong Kong", "Taiwan", "India", "Australia", "Armenia", "Kazakhstan", "Syria", "Germany"]) assert.equal(preferentialCountry(c), undefined, c);
   // A part of €100.00 without VAT from Japan and €10.00 of shipping that does not say: through IOSS, 122 + 10 + 5;
   // without it, every price and the shipping with 22% and the fee with 22%, no duty: 122 + 12.20 + 2.44, lower. The
@@ -815,11 +820,16 @@ test("goods of preferential origin: from a partner in a country with an EU agree
   // A price whose quote does not say: through IOSS as it is, 100 + 10 + 5; without IOSS with 22%, 136.64, not lower.
   const unsaid = landedQuote([fromPartner("hook", 100, "not stated", "Japan")], 10);
   assert.deepEqual([unsaid.preferential, unsaid.outside?.[0]], [{ countries: ["Japan"], items: 1, low: c2(122 + 12.2 + 2.44), ioss: 115 }, 115]);
-  // A price, the shipping or a rider's price with VAT: collected at checkout, so through IOSS, which takes the €3
-  // whatever the origin. The countries are kept for the words.
+  // A price, the shipping or the price of a rider from outside the EU with VAT: collected at checkout, so through IOSS,
+  // which takes the €3 all the same. The countries are kept for the words.
+  const rider = (r: ReturnType<typeof quoteLine>) => landed(cartsOf(quotes([fromPartner("hook", 100, "excluded", "Japan"), { ...r, shipsWith: "Craftcloud" }]), new Set(["hook", r.lineId]))[0], FX);
   const held = [landedQuote([fromPartner("hook", 100, "included", "Japan")], 10), landedShip([fromPartner("hook", 100, "excluded", "Japan")], 10, "included"),
-    landed(cartsOf(quotes([fromPartner("hook", 100, "excluded", "Japan"), { ...quoteLine("panel", "Laserboost", 30, "included"), shipsWith: "Craftcloud" }]), new Set(["hook", "panel"]))[0], FX)];
+    rider(quoteLine("plate", "JLCCNC", 30, "included"))];
   assert.deepEqual(held.map((x) => [x.preferential, x.outside?.[0]]), [[{ countries: ["Japan"] }, 100 + 10 + 5], [{ countries: ["Japan"] }, 122 + 10 + 5], [{ countries: ["Japan"] }, 122 + 10]]);
+  // A rider's VAT from a seller in the EU (Laserboost, in Spain) is that seller's, and one from a shop Sprue has no rule
+  // for is not known to be IOSS's: the reading without IOSS stands, 122 + 2.44 x 2 + 3.66.
+  for (const r of [quoteLine("panel", "Laserboost", 30, "included"), quoteLine("panel", "Nowhere Fab", 30, "included")])
+    assert.deepEqual([rider(r).preferential, rider(r).outside?.[0]], [{ countries: ["Japan"], items: 1, low: c2(122 + 4.88 + 3.66), ioss: 132 }, c2(122 + 4.88 + 3.66)], r.supplier);
   // A rider of unknown origin: its item pays the €3. 122 + 5 x 2 through IOSS; 122 + 2.44 x 2 + 3.66 without, lower.
   const cable = { ...q("cable", "Adafruit", 25), shipsWith: "Craftcloud" };
   const rides = landed(cartsOf(quotes([fromPartner("hook", 100, "excluded", "Japan"), cable]), new Set(["hook"]))[0], FX);

@@ -727,13 +727,17 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   outside, where a partner's country has a trade agreement or customs union with the EU (`landed.ts`'s
   `PREFERENTIAL`, DG Trade's table of agreements in place less four partnership and cooperation agreements; not the
   EU's GSP or its overseas countries and territories), the low figure is the lower of the reading through IOSS and
-  the one without it: the parts from that country, taken as made there and declared in full (H1) as of preferential
-  origin, pay their preferential rate, counted as nothing, in place of the €3 (Delegated Regulation C(2026) 2760,
-  point (24); the Commission's guidance, 5.4), and every price, the shipping, the €2 fee and the €3 on the other
-  items (another country's parcel, what rides along) take 22% VAT on import, for the fewest items. Not where a
-  price, the shipping or a price riding along holds VAT: collected at checkout from outside the EU, it is IOSS's,
-  which takes the €3 whatever the origin; the words then say so, and where the reading without IOSS is no lower,
-  what it comes to. A Craftcloud line riding in another shop's parcel counts toward that parcel's €150 by its own quote:
+  the one without it: the parts from that country, taken as made there and declared in full (H1) with the preference
+  claimed (goods that benefit from the EU's preferential measures: of the country's preferential origin, or under a
+  customs union, Andorra's, San Marino's and Türkiye's, in free circulation there), pay their preferential rate,
+  counted as nothing, in place of the €3 (Delegated Regulation C(2026) 2760, point (24); the Commission's guidance,
+  5.4), and every price, the shipping, the €2 fee and the €3 on the other items (another country's parcel, what rides
+  along) take 22% VAT on import, for the fewest items: a price or shipping that does not say whether it holds VAT
+  counts as not holding it there. Not where a price, the shipping or the price of a line riding along from a shop
+  outside the EU holds VAT: collected at checkout from outside the EU, it is IOSS's, which takes the €3 all the same;
+  the words then say so, and where the reading without IOSS is no lower, what it comes to. A rider's VAT from a seller
+  in the EU is that seller's, and one from a shop Sprue has no rule for, or that may be on either side of the border,
+  is not known to be IOSS's, so neither stops the reading without IOSS. A Craftcloud line riding in another shop's parcel counts toward that parcel's €150 by its own quote:
   where the quote names the country its partner ships from, by its word on VAT (a price with VAT from a partner in
   Germany counts without Italy's 22% at one reading and without Germany's 19% at the other, from anywhere else
   without Italy's 22%), and as not saying where it does not, or where the line is at Craftcloud's rate. From
