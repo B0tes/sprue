@@ -564,7 +564,12 @@ that makes the part may be on either side of the border, unless every part of it
 the country the partner ships from, `shopQuote.shipsFrom`, all in the EU or all outside it, from two countries outside
 it as a parcel from each, each with its own €150 line and items; a Craftcloud line riding
 in another shop's parcel is read by its own quote's country alone), with the shipping `catalog.json` records for
-the shop counted as the shipping to Italy.
+the shop counted as the shipping to Italy. From a partner in a country with a trade agreement or customs union with
+the EU (`PREFERENTIAL` in `landed.ts`, from DG Trade's table of agreements in place), the low figure from outside is
+the lower of the one through IOSS and the one without it, where the parts, taken as made there and declared in full
+(H1) as of preferential origin, pay their preferential rate in place of the €3 (counted as nothing), the €2 fee and
+VAT on import on everything still paid; not where a price, the shipping or a price riding along holds VAT, which
+from outside the EU was collected through IOSS.
 A part with no price still gets its folder: its `ORDER.md` is how it gets one. The folder's `README.md` lists the
 parts, which ones share a cart, and what is not in it; `order.json` ties it to the files it was written from.
 

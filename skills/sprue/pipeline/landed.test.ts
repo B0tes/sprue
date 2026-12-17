@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { loadRates } from "./explore.ts";
-import { cartsOf, cents, DUTY_EUR, FEE_EUR, FX_OLD_DAYS, fxAge, ITALY, landed, LOW_VALUE_EUR, loadFx, NEAR_EUR, QUOTED, riderRule, toEur, USD_PER_EUR, VAT_IT, type Cart, type Fx } from "./landed.ts";
+import { cartsOf, cents, DUTY_EUR, euCountry, FEE_EUR, FX_OLD_DAYS, fxAge, ITALY, landed, LOW_VALUE_EUR, loadFx, NEAR_EUR, PREFERENTIAL, preferentialCountry, QUOTED, riderRule, toEur, USD_PER_EUR, VAT_IT, type Cart, type Fx } from "./landed.ts";
 import type { QuoteLine, Quotes } from "./types.ts";
 
 const FX: Fx = { usdPerEur: 1.25, date: "2026-11-06", source: "test", url: "https://example.org/rate", read: "2026-11-09" };
@@ -793,4 +793,53 @@ test("a quote read for an address in Italy: a total with VAT holds the VAT charg
   // The field reaches the cart line as the quote records it, and a word for no country is left out.
   assert.equal(landedQuote([at(de, "Italy")]).cart.lines![0].readFor, "Italy");
   assert.equal(landedQuote([at(de, "not stated")]).cart.lines![0].readFor, undefined);
+});
+
+test("goods of preferential origin: from a partner in a country with an EU agreement, the low figure is the lower of IOSS's and the reading without it, with no €3 on its parts", () => {
+  // DG Trade's table of agreements in place, less the four partnership and cooperation agreements: 80 countries, none
+  // in the EU, read by their other names too; none for China, the United States, Hong Kong, India or Australia.
+  assert.equal(PREFERENTIAL.length, 80);
+  assert.deepEqual(PREFERENTIAL.filter((c) => euCountry(c)), []);
+  assert.deepEqual(["UK", "Turkey", "turkiye", "Republic of Korea", "Viet Nam", "japan.", "Cote d'Ivoire"].map(preferentialCountry),
+    ["United Kingdom", "Türkiye", "Türkiye", "South Korea", "Vietnam", "Japan", "Côte d'Ivoire"]);
+  for (const c of ["China", "United States", "USA", "Hong Kong", "Taiwan", "India", "Australia", "Armenia", "Kazakhstan", "Syria", "Germany"]) assert.equal(preferentialCountry(c), undefined, c);
+  // A part of €100.00 without VAT from Japan and €10.00 of shipping that does not say: through IOSS, 122 + 10 + 5;
+  // without it, every price and the shipping with 22% and the fee with 22%, no duty: 122 + 12.20 + 2.44, lower. The
+  // high figure is as before: 122 + 12.20 + 6.10.
+  const jp = landedQuote([fromPartner("hook", 100, "excluded", "Japan")], 10);
+  assert.deepEqual(jp.preferential, { countries: ["Japan"], items: 1, low: c2(122 + 12.2 + 2.44), ioss: 137 });
+  nearAll(jp.outside, [122 + 12.2 + 2.44, 122 + 12.2 + 6.1], "Japan");
+  // Shipping without VAT: 122 + 12.20 + 5 through IOSS. With no shipping: 122 + 5, and 122 + 2.44 without IOSS.
+  assert.deepEqual([landedShip([fromPartner("hook", 100, "excluded", "Japan")], 10, "excluded").preferential?.ioss, landedQuote([fromPartner("hook", 100, "excluded", "Japan")]).outside],
+    [c2(122 + 12.2 + 5), [c2(122 + 2.44), c2(122 + 6.1)]]);
+  // A price whose quote does not say: through IOSS as it is, 100 + 10 + 5; without IOSS with 22%, 136.64, not lower.
+  const unsaid = landedQuote([fromPartner("hook", 100, "not stated", "Japan")], 10);
+  assert.deepEqual([unsaid.preferential, unsaid.outside?.[0]], [{ countries: ["Japan"], items: 1, low: c2(122 + 12.2 + 2.44), ioss: 115 }, 115]);
+  // A price, the shipping or a rider's price with VAT: collected at checkout, so through IOSS, which takes the €3
+  // whatever the origin. The countries are kept for the words.
+  const held = [landedQuote([fromPartner("hook", 100, "included", "Japan")], 10), landedShip([fromPartner("hook", 100, "excluded", "Japan")], 10, "included"),
+    landed(cartsOf(quotes([fromPartner("hook", 100, "excluded", "Japan"), { ...quoteLine("panel", "Laserboost", 30, "included"), shipsWith: "Craftcloud" }]), new Set(["hook", "panel"]))[0], FX)];
+  assert.deepEqual(held.map((x) => [x.preferential, x.outside?.[0]]), [[{ countries: ["Japan"] }, 100 + 10 + 5], [{ countries: ["Japan"] }, 122 + 10 + 5], [{ countries: ["Japan"] }, 122 + 10]]);
+  // A rider of unknown origin: its item pays the €3. 122 + 5 x 2 through IOSS; 122 + 2.44 x 2 + 3.66 without, lower.
+  const cable = { ...q("cable", "Adafruit", 25), shipsWith: "Craftcloud" };
+  const rides = landed(cartsOf(quotes([fromPartner("hook", 100, "excluded", "Japan"), cable]), new Set(["hook"]))[0], FX);
+  assert.deepEqual([rides.items, rides.preferential], [[2, 2], { countries: ["Japan"], items: 1, low: c2(122 + 4.88 + 3.66), ioss: 132 }]);
+  nearAll(rides.outside, [122 + 4.88 + 3.66, 122 + 6.1 * 2], "Japan with a rider");
+  // Partners in China and Japan, a parcel from each: the parcel from China's item pays the €3. 97.60 + 5 x 2 through
+  // IOSS; 97.60 + 2.44 x 2 + 3.66 without, lower. The high figure counts 3 items, as before.
+  const cnJp = landedQuote([fromPartner("hook", 40, "excluded", "China"), fromPartner("lid", 20, "excluded", "Japan"), fromPartner("pin", 20, "excluded", "Japan")]);
+  assert.deepEqual([cnJp.items, cnJp.preferential], [[2, 3], { countries: ["Japan"], items: 1, low: c2(97.6 + 4.88 + 3.66), ioss: 107.6 }]);
+  nearAll(cnJp.outside, [97.6 + 4.88 + 3.66, 97.6 + 6.1 * 3], "China and Japan");
+  // Japan and the UK: both parcels' items pay no duty, 73.20 + 2.44 x 2.
+  const jpUk = landedQuote([fromPartner("hook", 40, "excluded", "Japan"), fromPartner("lid", 20, "excluded", "UK")]);
+  assert.deepEqual(jpUk.preferential, { countries: ["Japan", "UK"], items: 2, low: c2(73.2 + 4.88), ioss: c2(73.2 + 10) });
+  // None from the United States or China, from the EU, from either side, or for a cart riding in another's parcel; over
+  // €150, the countries but no figures.
+  for (const x of [landedQuote([fromPartner("hook", 100, "excluded", "United States")], 10), landedQuote([fromPartner("hook", 100, "excluded", "China"), fromPartner("lid", 20, "excluded", "USA")]),
+    landedQuote([fromPartner("hook", 100, "excluded", "Germany")], 10), landedQuote([fromPartner("hook", 100, "excluded")], 10), landedQuote([quoteLine("plate", "JLCCNC", 100, "excluded")], 10)])
+    assert.equal(x.preferential, undefined, x.cart.lines?.map((y) => y.shipsFrom).join());
+  const riding = cartsOf(quotes([q("lid", "JLC3DP", 1.4), { ...fromPartner("hook", 100, "excluded", "Japan"), shipsWith: "JLC3DP" }]), new Set(["lid", "hook"])).map((c) => landed(c, FX));
+  assert.deepEqual(riding.map((x) => x.preferential), [undefined, undefined]);
+  const over = landedQuote([fromPartner("hook", 160, "excluded", "Japan")], 10);
+  assert.deepEqual([over.preferential, over.outside], [{ countries: ["Japan"] }, undefined]);
 });

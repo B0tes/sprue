@@ -6,7 +6,10 @@
 //                 €150), else on import by the courier, who usually adds a clearance fee of its own
 //   the €3 duty   on a parcel up to €150 sold to a consumer, 1 July 2026 to 1 July 2028, per item: goods with the same
 //                 tariff classification and description are one item however many pieces, and customs charge it per
-//                 line of the declaration
+//                 line of the declaration; not on goods of preferential origin under the EU's trade agreement or
+//                 customs union with their country (PREFERENTIAL), declared in full (H1) with the preference claimed,
+//                 where the parcel's VAT is not collected through IOSS: they pay their preferential rate instead
+//                 (Delegated Regulation C(2026) 2760, point (24); the Commission's guidance of 5 October 2026, 5.4)
 //   the €2 fee    the EU's handling fee, per item counted the same way, on a parcel of any value sold to a consumer,
 //                 since 1 November 2026; whoever declares the parcel owes it and may pass it on: with no VAT when you
 //                 pay it at clearance of a parcel whose VAT IOSS collected, with 22% when the seller charges it at
@@ -152,6 +155,26 @@ export const namesCountry = (name: unknown): name is string =>
 export const euCountry = (name: string) => EU_COUNTRIES.find((c) => countryKey(c) === countryKey(name));
 /** Two names of one country. */
 export const sameCountry = (a: string, b: string) => countryKey(a) === countryKey(b);
+/** The countries outside the EU with a trade agreement or customs union with it in place, in force or applied ahead
+ * of it, as DG Trade's table of the EU's agreements in place gives them (handoff.ts EU_PREF_LIST), less Armenia,
+ * Azerbaijan, Iraq and Kazakhstan, whose partnership and cooperation agreements Access2Markets does not count as trade
+ * agreements: goods of their preferential origin, declared in full (H1) with the preference claimed where the
+ * parcel's VAT is not collected through IOSS, pay their preferential rate in place of the €3 duty. Not the EU's own
+ * preferences for developing countries (GSP) or its overseas countries and territories, which Sprue does not count. */
+export const PREFERENTIAL = [
+  "Albania", "Algeria", "Andorra", "Antigua and Barbuda", "Argentina", "Bahamas", "Barbados", "Belize",
+  "Bosnia and Herzegovina", "Botswana", "Brazil", "Cameroon", "Canada", "Chile", "Colombia", "Comoros", "Costa Rica",
+  "Côte d'Ivoire", "Dominica", "Dominican Republic", "Ecuador", "Egypt", "El Salvador", "Eswatini", "Faroe Islands",
+  "Fiji", "Georgia", "Ghana", "Grenada", "Guatemala", "Guyana", "Honduras", "Iceland", "Israel", "Jamaica", "Japan",
+  "Jordan", "Kenya", "Kosovo", "Lebanon", "Lesotho", "Liechtenstein", "Madagascar", "Mauritius", "Mexico", "Moldova",
+  "Montenegro", "Morocco", "Mozambique", "Namibia", "New Zealand", "Nicaragua", "North Macedonia", "Norway",
+  "Palestine", "Panama", "Papua New Guinea", "Paraguay", "Peru", "Saint Kitts and Nevis", "Saint Lucia",
+  "Saint Vincent and the Grenadines", "Samoa", "San Marino", "Serbia", "Seychelles", "Singapore", "Solomon Islands",
+  "South Africa", "South Korea", "Suriname", "Switzerland", "Trinidad and Tobago", "Tunisia", "Türkiye", "Ukraine",
+  "United Kingdom", "Uruguay", "Vietnam", "Zimbabwe"
+];
+/** The country of PREFERENTIAL `name` names, as it spells it; undefined for any other. */
+export const preferentialCountry = (name: string) => PREFERENTIAL.find((c) => sameCountry(c, name));
 /** The seller's country and its standard VAT rate, for a parcel from inside the EU. */
 export type Seller = { country: string; vat: number };
 /** How a cart with a line priced from a shop's quote lands in Italy. */
@@ -338,6 +361,17 @@ export type Landed = {
    * duty with 22% VAT, as the shop charges it at checkout. Not of a cart riding in another's parcel, which that
    * parcel's service carries. */
   feeFree?: true;
+  /** A cart from outside the EU whose quotes say partners in a country with a trade agreement or customs union with the
+   * EU (PREFERENTIAL): `countries`, as the cart first names them. The parts they ship, taken as made there, may be
+   * declared in full (H1) as of that country's preferential origin, and then pay their preferential rate, which Sprue
+   * counts as nothing, in place of the €3 duty, where the parcel's VAT is not collected through IOSS. On a parcel up to
+   * €150 (`outside`), `low` is that reading, for the fewest items, of which `items` are those parts' (one a parcel from
+   * such a country): VAT on import on every price, on the shipping and on the fee, and the €3 duty with VAT on the other
+   * items (other countries' parts, what rides along); beside it `ioss`, the low figure through IOSS. The low figure is
+   * the lower of the two. None of the three is there where a price of the cart, of what rides with it or its shipping
+   * holds VAT: collected at checkout from outside the EU, it is collected through IOSS, which takes the €3 whatever the
+   * origin. */
+  preferential?: { countries: string[]; items?: number; low?: number; ioss?: number };
   /** A cart whose quotes say partners in more than one country outside the EU (sided): a parcel from each country, in
    * the order the cart first names them, each with its own €150 line. Then `value` and `valueLow` are the highest of
    * the parcels', `small` says every parcel is up to €150, `near` that one may fall on either side, and `items` counts
@@ -439,8 +473,10 @@ export function landed(c: Cart, fx: Fx): Landed {
   const lines = new Set([...c.ids, ...c.riders.map((x) => x.id)]).size, low = (parcels?.length ?? 1) + (c.riders.length ? 1 : 0);
   const shipHeld = landing && landing.from !== "either" && ship !== undefined ? c.shipVat : undefined;
   const feeFree = !c.ridesWith && !!landing?.feeFreeVia && c.shipVia !== undefined && sameService(c.shipVia, landing.feeFreeVia);
+  // Partners in a country with a preferential agreement with the EU: their parts may skip the €3 (landQuoted).
+  const prefs = !c.ridesWith && landing?.from === "outside" ? (landing.partners ?? []).filter((p) => preferentialCountry(p)) : [];
   const base: Landed = { cart: c, rule, quoted, ...(landing ? { landing } : {}), ...(quoted ? { held: [...new Set(helds)] } : {}), parts, ship, ...(shipRate ? { shipRate } : {}),
-    ...(shipHeld ? { shipHeld } : {}), riders, ...(feeFree ? { feeFree: true as const } : {}),
+    ...(shipHeld ? { shipHeld } : {}), riders, ...(feeFree ? { feeFree: true as const } : {}), ...(prefs.length ? { preferential: { countries: prefs } } : {}),
     ...(parcels ? { parcels } : {}), value, ...(valueLow < value ? { valueLow } : {}), small: value <= LOW_VALUE_EUR,
     near: parcels ? parcels.some((p) => p.near) : nearOf(valueLow, value), items: [Math.min(low, lines), Math.max(1, lines)] };
   // A cart that rides in another's parcel has no landing of its own: that parcel's is its.
@@ -480,7 +516,11 @@ export function landed(c: Cart, fx: Fx): Landed {
  *   22% VAT on every price that does not hold it, on the shipping and on the duty and the fee, as when the seller
  *   charges them at checkout (DDP) or the courier collects the import VAT, an item a line. Where the parcel goes by a
  *   DDP line that pays no fee (`feeFree`), neither counts the fee, and the low one counts the duty with VAT too, as the
- *   shop charges it at checkout. */
+ *   shop charges it at checkout. Where its partners ship from a country with a preferential agreement with the EU
+ *   (`preferential`) and no price, nor the shipping, holds VAT (which would be IOSS's), the low one is the lower of that
+ *   and the reading without IOSS, the parts from that country declared in full (H1) as of its preferential origin: VAT
+ *   on import on every price and the shipping, the fee with VAT for the fewest items, and no duty on the items of those
+ *   parts (their preferential rate, counted as nothing), the €3 with VAT on the others. */
 function landQuoted(base: Landed, landing: QuotedRule, eurs: number[], helds: VatHeld[], italy: boolean[]): Landed {
   const s = base.ship ?? 0, [k, n] = base.items, it = 1 + VAT_IT, home = 1 + (ownRate(landing)?.vat ?? VAT_IT), sv = base.shipHeld;
   // A parcel by a DDP line that pays no handling fee: the duty alone, at both ends with VAT, as the shop charges it.
@@ -492,5 +532,16 @@ function landQuoted(base: Landed, landing: QuotedRule, eurs: number[], helds: Va
   if (landing.from !== "eu" && base.small)
     base.outside = [cents(sum((e, h) => (h === "excluded" ? e * it : e)) + (sv === "excluded" ? s * it : s) + lowItem * k),
       cents(sum((e, h) => (h === "included" ? e : e * it)) + (sv === "included" ? s : s * it) + highItem * n)];
+  // Without IOSS, goods of a partner country's preferential origin declared in full (H1) pay its preferential rate, not
+  // the €3: an item a parcel from such a country (one, where the cart is not split) pays the fee alone, with VAT, and
+  // the others (another country's parcel, what rides along) the duty and the fee with VAT, as the courier collects the
+  // import VAT on everything. A price, the shipping or a rider's price with VAT was charged it through IOSS.
+  const pref = base.preferential;
+  if (pref && base.outside && !base.feeFree && !helds.includes("included") && sv !== "included" && !base.cart.riders.some((r) => r.vat === "included")) {
+    const p = base.parcels ? base.parcels.filter((x) => preferentialCountry(x.country)).length : 1;
+    const low = cents(sum((e) => e * it) + s * it + FEE_EUR * it * k + DUTY_EUR * it * (k - p)), ioss = base.outside[0];
+    base.preferential = { ...pref, items: p, low, ioss };
+    base.outside = [Math.min(low, ioss), base.outside[1]];
+  }
   return base;
 }
