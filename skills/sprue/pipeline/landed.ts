@@ -9,7 +9,8 @@
 //                 line of the declaration; not on goods of preferential origin under the EU's trade agreement or
 //                 customs union with their country (PREFERENTIAL), declared in full (H1) with the preference claimed,
 //                 where the parcel's VAT is not collected through IOSS: they pay their preferential rate instead
-//                 (Delegated Regulation C(2026) 2760, point (24); the Commission's guidance of 5 October 2026, 5.4)
+//                 (Delegated Regulation (EU) 2015/2446, Article 1, point (24), as replaced by Delegated Regulation
+//                 C(2026) 2760; the Commission's guidance of 5 October 2026, 5.4)
 //   the €2 fee    the EU's handling fee, per item counted the same way, on a parcel of any value sold to a consumer,
 //                 since 1 November 2026; whoever declares the parcel owes it and may pass it on: with no VAT when you
 //                 pay it at clearance of a parcel whose VAT IOSS collected, with 22% when the seller charges it at
@@ -136,16 +137,25 @@ const OUTSIDE_ALIASES: Record<string, string> = { us: "unitedstates", usa: "unit
   republicofnorthmacedonia: "northmacedonia", koreasouth: "southkorea", bosniaherzegovina: "bosniaandherzegovina",
   stvincentandgrenadines: "saintvincentandthegrenadines", saintvincentandgrenadines: "saintvincentandthegrenadines",
   palestinianterritories: "palestine", occupiedpalestinianterritory: "palestine" };
-/** A name some lists write inverted ("Korea, Republic of", "Bahamas, The", "Korea, South") in its running order
- * ("Republic of Korea", "The Bahamas", "South Korea"); any other as it is ("Hong Kong, China"). */
+/** The tail of a name some lists write inverted: "Republic of", "People's Republic of", "Federated States of",
+ * "Democratic Republic of the", "The", "South". */
+const INVERTED = String.raw`(?:the\s+)?(?:[\p{L}'’]+\s+)*?(?:republic|states?|kingdom|federation|principality|commonwealth)\s+of(?:\s+the)?|the|south|north`;
+/** A name some lists write inverted, after a comma ("Korea, Republic of", "China, People's Republic of", "Bahamas, The",
+ * "Korea, South") or in brackets ("Korea (the Republic of)", "Iran (Islamic Republic of)", "Bahamas (The)"), in its
+ * running order ("Republic of Korea", "People's Republic of China", "The Bahamas", "the Republic of Korea", "Islamic
+ * Republic of Iran"); any other as it is ("Hong Kong, China", "Virgin Islands (U.S.)"). */
 export const uninverted = (name: string) =>
-  name.trim().replace(/^([^,]+),\s*((?:the\s+)?(?:(?:republic|state|kingdom|federation|principality|commonwealth)\s+of|the|south|north))$/i, "$2 $1");
+  name.trim().replace(new RegExp(`^([^,()]+?)\\s*(?:,\\s*(${INVERTED})|\\(\\s*(${INVERTED})\\s*\\))$`, "iu"), (_, n: string, a?: string, b?: string) => `${a ?? b} ${n}`);
 /** Whether a country's name, in its running order (uninverted), takes "the" in a sentence: "the Netherlands", "the
  * United Kingdom", "the USA", "the Dominican Republic", "the Kyrgyz Republic", "the Solomon Islands", "the Palestinian
  * Authority", "the State of Palestine", "the Occupied Palestinian Territory", "the Republic of Korea", "the Kingdom of
- * Norway", "the Russian Federation", "the Democratic Republic of the Congo". */
-export const takesThe = (name: string) =>
-  /^(netherlands|philippines|bahamas|comoros|gambia|maldives|holy see|united\b|palestinian\b|(republic|state|kingdom|principality|grand duchy|commonwealth|federation|federated states|union|sultanate) of\b|.*\b(republic|kingdom|federation|emirates|territory|territories|islands)$|.*\b(republic|kingdom|states) of\b|(uae|usa?|uk|u\.s\.(a\.)?|u\.k\.)$)/i.test(uninverted(name));
+ * Norway", "the Russian Federation", "the Democratic Republic of the Congo", "the Plurinational State of Bolivia". A
+ * name still with a comma or brackets once uninverted ("Hong Kong, China", "Virgin Islands (U.S.)") is said as it is
+ * written, without one. */
+export const takesThe = (name: string) => {
+  const n = uninverted(name);
+  return !/[,()]/.test(n) && /^(netherlands|philippines|bahamas|comoros|gambia|maldives|holy see|united\b|palestinian\b|(republic|state|kingdom|principality|grand duchy|commonwealth|federation|federated states|union|sultanate) of\s+\S|.*\b(republic|kingdom|federation|emirates|territory|territories|islands)$|.*\b(republic|kingdom|states?) of\s+\S|(uae|usa?|uk|u\.s\.(a\.)?|u\.k\.)$)/i.test(n);
+};
 /** A country's name as Sprue compares it: in its running order (uninverted), its letters only, in lower case, "&" as
  * "and", without a leading "the", "Kingdom of", "Principality of", "Grand Duchy of" or "Commonwealth of" ("Kingdom of
  * Norway" and "Norway"; not "Republic of", as the Republic of China is not China, nor "Federation of", as the

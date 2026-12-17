@@ -109,7 +109,7 @@ export const SOURCES: Record<string, Source> = {
   EU_UHF_PREF: { url: "https://taxation-customs.ec.europa.eu/document/download/053e5b4e-f0be-4f20-9a23-3e3b659a6676_en?filename=Customs+Guidance+on+EUR+3+customs+duty.pdf", read: "2026-12-17",
     note: "the Commission's guidance of 5 October 2026: 5.3 and 5.4, goods benefitting from preferential trade and customs union agreements" },
   EU_PREF_REG: { url: "https://data.consilium.europa.eu/doc/document/ST-8820-2026-INIT/en/pdf", read: "2026-12-17",
-    note: "the Commission's Delegated Regulation C(2026) 2760 of 30 April 2026, Article 1, point (24): goods in a postal consignment exclude goods which benefit from preferential measures" },
+    note: "the Commission's Delegated Regulation C(2026) 2760 of 30 April 2026, Article 1, point (1)(a), which replaces point (24) of Article 1 of Delegated Regulation (EU) 2015/2446: goods in a postal consignment exclude goods which benefit from preferential measures" },
   EU_PREF_LIST: { url: "https://policy.trade.ec.europa.eu/eu-trade-relationships-country-and-region/negotiations-and-agreements_en", read: "2026-12-17",
     note: "DG Trade's table of the EU's agreements in place, as of 13 December 2026" },
   A2M_AGREEMENTS: { url: "https://trade.ec.europa.eu/access-to-markets/en/content/eu-trade-agreements-access2markets", read: "2026-12-17",

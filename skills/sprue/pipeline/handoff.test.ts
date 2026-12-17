@@ -1802,6 +1802,7 @@ test("in Italy: parts from a partner in a country with an EU agreement may skip 
   assert.ok(mixed.italy.includes("The low figure, €54.90, is the parts with 22% VAT, as if no price holds it, and €2.44: the fee for 1 item with 22% VAT,"), mixed.italy);
   assert.ok(mixed.readme.includes("counts no €3 duty on the parts from Japan"), mixed.readme);
   for (const k of pref) assert.ok(jp.italy.includes(SOURCES[k].url) && jp.md.split("### Import charges")[1].includes(SOURCES[k].url), k);
+  assert.ok(jp.md.includes("Delegated Regulation C(2026) 2760 of 30 April 2026, Article 1, point (1)(a), which replaces point (24) of Article 1 of Delegated Regulation (EU) 2015/2446"), jp.md);
   // A price whose quote does not say: through IOSS as it is, €55.00, the low figure; without IOSS €63.44, more.
   const unsaid = quotedHandoff(t, [hook], [from("hook", 40, "not stated", "Japan"), ship]);
   assert.ok(unsaid.italy.includes("The low figure, €55.00, is the part as quoted, as if its price holds VAT, the shipping as it is, and €5.00: the duty and the fee for 1 item without VAT, as when the seller collects the VAT at checkout (IOSS) and you pay them at clearance. "
@@ -1848,13 +1849,17 @@ test("in Italy: parts from a partner in a country with an EU agreement may skip 
   assert.ok(dr.italy.includes("and the part from the Dominican Republic, taken as made there, is declared in full (H1) with the preference claimed under the EU's preferential arrangement with the Dominican Republic,"), dr.italy);
   // The partner as its quote names it, and the arrangement as DG Trade's table does.
   for (const [c, said, with_] of [["Palestinian Authority", "the Palestinian Authority", "the Palestinian Authority"], ["Occupied Palestinian Territory", "the Occupied Palestinian Territory", "the Palestinian Authority"],
-    ["Korea, Republic of", "the Republic of Korea", "South Korea"], ["Bahamas, The", "the Bahamas", "the Bahamas"], ["Great Britain", "Great Britain", "the United Kingdom"], ["Norway, Kingdom of", "the Kingdom of Norway", "Norway"]]) {
+    ["Korea, Republic of", "the Republic of Korea", "South Korea"], ["Bahamas, The", "the Bahamas", "the Bahamas"], ["Great Britain", "Great Britain", "the United Kingdom"], ["Norway, Kingdom of", "the Kingdom of Norway", "Norway"],
+    ["Korea (Republic of)", "the Republic of Korea", "South Korea"], ["Korea (the Republic of)", "the Republic of Korea", "South Korea"], ["Bahamas (The)", "the Bahamas", "the Bahamas"]]) {
     const x = quotedHandoff(t, [hook], [from("hook", 40, "excluded", c)]);
     assert.ok(x.italy.includes(`From Craftcloud's partner in ${said} (catalog.json shopQuote.shipsFrom)`) && x.italy.includes(`and the part from ${said}, taken as made there, is declared in full (H1) with the preference claimed under the EU's preferential arrangement with ${with_}, so it pays`), x.italy);
   }
   // A country whose name ends "Republic" takes "the" too.
   const kg = quotedHandoff(t, [hook, lid], [from("hook", 40, "excluded", "Japan"), from("lid", 20, "excluded", "Kyrgyz Republic")]);
   assert.ok(kg.italy.includes("From Craftcloud's partners in Japan and the Kyrgyz Republic (catalog.json shopQuote.shipsFrom)"), kg.italy);
+  // A name written inverted is said in its running order; one still with a comma or brackets is said as written.
+  const cn = quotedHandoff(t, [hook, lid], [from("hook", 40, "excluded", "China, People's Republic of"), from("lid", 20, "excluded", "Virgin Islands (U.S.)")]);
+  assert.ok(cn.italy.includes("From Craftcloud's partners in the People's Republic of China and Virgin Islands (U.S.) (catalog.json shopQuote.shipsFrom)"), cn.italy);
   // Orders A and B, each read without IOSS: the words say both low figures.
   const orders = (la: Quotes["lines"], lb: Quotes["lines"]) => {
     const whole = noQuote(la);

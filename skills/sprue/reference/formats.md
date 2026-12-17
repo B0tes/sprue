@@ -730,8 +730,8 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   the one without it: the parts from that country, taken as made there and declared in full (H1) with the preference
   claimed (goods that benefit from the EU's preferential measures: of the country's preferential origin, or under a
   customs union, Andorra's, San Marino's and Türkiye's, in free circulation there), pay their preferential rate,
-  counted as nothing, in place of the €3 (Delegated Regulation C(2026) 2760, point (24); the Commission's guidance,
-  5.4), and every price, the shipping, the €2 fee and the €3 on the other items (another country's parcel, what rides
+  counted as nothing, in place of the €3 (Delegated Regulation (EU) 2015/2446, Article 1, point (24), as replaced by
+  C(2026) 2760; the Commission's guidance, 5.4), and every price, the shipping, the €2 fee and the €3 on the other items (another country's parcel, what rides
   along) take 22% VAT on import, for the fewest items: a price or shipping that does not say whether it holds VAT
   counts as not holding it there. Not where a price or the shipping holds VAT, or a line riding along from a shop
   outside the EU has its VAT charged at checkout (`iossRider`: its price holds it, or its shop's IOSS collects it
@@ -747,7 +747,7 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   to €150 or the shipping holds VAT, or another cart shows the seller using IOSS, that the €3 stays; and where a line
   riding along has its VAT charged at checkout, that it is through IOSS if the parcel holds that line, as Sprue can't
   say which parcel does. A country is matched by its other names too (`OUTSIDE_ALIASES`, "&" for "and", a name written
-  inverted such as "Korea, Republic of", a leading "Kingdom of", "Principality of", "Grand Duchy of" or "Commonwealth
+  inverted such as "Korea, Republic of" or "Korea (the Republic of)", a leading "Kingdom of", "Principality of", "Grand Duchy of" or "Commonwealth
   of"), and `sprue validate` says whether a `shipsFrom` name
   is read as one of them. A Craftcloud line riding in another shop's parcel counts toward that parcel's €150 by its own quote:
   where the quote names the country its partner ships from, by its word on VAT (a price with VAT from a partner in

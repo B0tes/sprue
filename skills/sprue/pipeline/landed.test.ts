@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { loadRates } from "./explore.ts";
-import { cartsOf, cents, DUTY_EUR, euCountry, FEE_EUR, FX_OLD_DAYS, fxAge, ITALY, landed, LOW_VALUE_EUR, loadFx, NEAR_EUR, PREFERENTIAL, preferentialCountry, QUOTED, riderRule, sameCountry, sellerIoss, takesThe, toEur, USD_PER_EUR, VAT_IT, type Cart, type Fx } from "./landed.ts";
+import { cartsOf, cents, DUTY_EUR, euCountry, FEE_EUR, FX_OLD_DAYS, fxAge, ITALY, landed, LOW_VALUE_EUR, loadFx, NEAR_EUR, PREFERENTIAL, preferentialCountry, QUOTED, riderRule, sameCountry, sellerIoss, takesThe, toEur, uninverted, USD_PER_EUR, VAT_IT, type Cart, type Fx } from "./landed.ts";
 import type { QuoteLine, Quotes } from "./types.ts";
 
 const FX: Fx = { usdPerEur: 1.25, date: "2026-11-06", source: "test", url: "https://example.org/rate", read: "2026-11-09" };
@@ -809,9 +809,17 @@ test("goods of preferential origin: from a partner in a country with an EU agree
       "Côte d'Ivoire", "Eswatini", "Türkiye", "Moldova", "North Macedonia", "North Macedonia"]);
   // "&" for "and", and names written inverted, as some lists write them; "Hong Kong, China" is not China.
   assert.deepEqual(["Trinidad & Tobago", "Bosnia & Herzegovina", "Bosnia-Herzegovina", "Antigua & Barbuda", "St. Kitts & Nevis", "St. Vincent & Grenadines",
-    "Korea, South", "Korea (South)", "Korea, Republic of", "Bahamas, The", "Moldova, Republic of", "Palestine, State of", "Palestinian Territories"].map(preferentialCountry),
+    "Korea, South", "Korea (South)", "Korea, Republic of", "Bahamas, The", "Moldova, Republic of", "Palestine, State of", "Palestinian Territories",
+    "Korea (Republic of)", "Korea (the Republic of)", "Bahamas (The)", "Moldova (the Republic of)"].map(preferentialCountry),
     ["Trinidad and Tobago", "Bosnia and Herzegovina", "Bosnia and Herzegovina", "Antigua and Barbuda", "Saint Kitts and Nevis", "Saint Vincent and the Grenadines",
-      "South Korea", "South Korea", "South Korea", "Bahamas", "Moldova", "Palestinian Authority", "Palestinian Authority"]);
+      "South Korea", "South Korea", "South Korea", "Bahamas", "Moldova", "Palestinian Authority", "Palestinian Authority",
+      "South Korea", "South Korea", "Bahamas", "Moldova"]);
+  // In its running order: "China, People's Republic of" is China, "Korea, Democratic People's Republic of" is not South Korea.
+  assert.deepEqual([sameCountry("China, People's Republic of", "China"), sameCountry("China (People's Republic of)", "PRC"), preferentialCountry("Korea, Democratic People's Republic of"),
+    preferentialCountry("Korea (the Democratic People's Republic of)")], [true, true, undefined, undefined]);
+  assert.deepEqual(["Korea (Republic of)", "China, People's Republic of", "Congo (the Democratic Republic of the)", "Micronesia (Federated States of)", "Bahamas (The)", "Hong Kong, China",
+    "Virgin Islands (U.S.)"].map(uninverted), ["Republic of Korea", "People's Republic of China", "the Democratic Republic of the Congo", "Federated States of Micronesia",
+    "The Bahamas", "Hong Kong, China", "Virgin Islands (U.S.)"]);
   assert.deepEqual([sameCountry("Trinidad & Tobago", "Trinidad and Tobago"), sameCountry("Hong Kong, China", "China"), preferentialCountry("Korea, North")], [true, false, undefined]);
   // England, Scotland and Wales are parts of the United Kingdom, not other names of it: Sprue reads none of them as on
   // the list rather than guess, and `sprue validate` says so.
@@ -901,7 +909,10 @@ test("country names: a leading Kingdom of, Principality of or Commonwealth of is
   assert.deepEqual([sameCountry("Republic of China", "China"), preferentialCountry("Federation of Bosnia and Herzegovina")], [false, undefined]);
   for (const c of ["Kingdom of Norway", "Norway, Kingdom of", "Russian Federation", "Democratic Republic of the Congo", "Hashemite Kingdom of Jordan", "Federated States of Micronesia",
     "Netherlands", "UK", "Dominican Republic", "Solomon Islands", "Palestinian Authority", "Korea, Republic of", "Occupied Palestinian Territory", "United Arab Emirates",
-    "Principality of Liechtenstein", "Commonwealth of Dominica", "Grand Duchy of Luxembourg", "Union of the Comoros", "Sultanate of Oman", "State of Palestine"])
+    "Principality of Liechtenstein", "Commonwealth of Dominica", "Grand Duchy of Luxembourg", "Union of the Comoros", "Sultanate of Oman", "State of Palestine",
+    "Korea (Republic of)", "Iran (Islamic Republic of)", "China, People's Republic of", "Bolivia (Plurinational State of)", "Congo, Democratic Republic of the"])
     assert.equal(takesThe(c), true, c);
-  for (const c of ["Norway", "Japan", "China", "South Korea", "Saint Lucia", "Türkiye", "Republican Fab"]) assert.equal(takesThe(c), false, c);
+  // Not a name still with a comma or brackets once uninverted, said as it is written, nor one ending "of".
+  for (const c of ["Norway", "Japan", "China", "South Korea", "Saint Lucia", "Türkiye", "Republican Fab", "Hong Kong, China", "Virgin Islands (U.S.)", "Falkland Islands (Malvinas)",
+    "Tanzania, United Republic", "Korea Republic of"]) assert.equal(takesThe(c), false, c);
 });
