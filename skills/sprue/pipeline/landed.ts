@@ -405,7 +405,8 @@ export type Landed = {
    * what rides with it from a shop outside the EU is charged at checkout (iossRider: its price holds it, or its shop's
    * IOSS collects it, JLC3DP's): collected at checkout from outside the EU, it is collected through IOSS, which takes the
    * €3 all the same. A rider's VAT from a seller in the EU is that seller's, and one from a shop Sprue has no rule for,
-   * or that may be on either side of the border, is not known to be IOSS's. */
+   * or that may be on either side of the border, is not known to be IOSS's. Nor are they there where another cart shows
+   * the same seller charging VAT at checkout (sellerIoss, which then clears them and says how in `iossBy`). */
   preferential?: { countries: string[]; items?: number; low?: number; ioss?: number };
   /** A cart whose quotes say partners in more than one country outside the EU (sided): a parcel from each country, in
    * the order the cart first names them, each with its own €150 line. Then `value` and `valueLow` are the highest of
@@ -542,27 +543,6 @@ export function landed(c: Cart, fx: Fx): Landed {
   return base;
 }
 
-/** A cart with a line priced from a shop's quote, landed by its shop's rule: `eurs` are its lines in euros (a print
- * rate's without the US tax it holds) and `helds` whether each price holds VAT (from a shop on either side of the
- * border, not stated). Its shipping, the figure catalog.json records, is taken as its shippingVat says (`shipHeld`),
- * as a price whose quote says the same: one with VAT as it is, from a seller in another EU country up to with Italy's
- * rate in place of its own; one without VAT with it added, the seller's own rate up to Italy's. Where it does not say,
- * the low figure counts it as it is and the high one adds 22%.
- *   From inside the EU, no customs. A price that leaves VAT out takes the seller's own rate (low) up to Italy's (high);
- *   one that holds it is as it is (low) up to Italy's rate in place of the seller's (high), but as it is in both where
- *   its quote was read for an address in Italy (`italy`), as it then holds the VAT charged for Italy; one whose quote
- *   does not say is as it is (low) up to with Italy's rate (high). A seller in Italy charges 22% either way.
- *   From outside the EU, on a parcel up to €150: low, VAT collected at checkout (IOSS) on a price that leaves it out
- *   (one that holds it, or does not say, as it is), the €3 duty and the €2 fee without VAT, for the fewest items; high,
- *   22% VAT on every price that does not hold it, on the shipping and on the duty and the fee, as when the seller
- *   charges them at checkout (DDP) or the courier collects the import VAT, an item a line. Where the parcel goes by a
- *   DDP line that pays no fee (`feeFree`), neither counts the fee, and the low one counts the duty with VAT too, as the
- *   shop charges it at checkout. Where its partners ship from a country with a preferential agreement with the EU
- *   (`preferential`) and no price nor the shipping holds VAT, nor is a rider's VAT charged at checkout from outside the EU
- *   (iossRider), which would be IOSS's, the low one is the lower of that and the reading without IOSS, the parts from that country declared in
- *   full (H1) with the preference claimed: VAT on import on every price and the shipping, the fee with VAT for the
- *   fewest items, and no duty on the items of those parts (their preferential rate, counted as nothing), the €3 with
- *   VAT on the others. */
 /** What shows a seller charging VAT at checkout through IOSS, from cart `x`: a price in it, its shipping, or a line of
  * the seller's shop riding in its parcel. */
 export type IossShown = { x: Landed; what: "price" | "shipping" | "rider" };
@@ -595,6 +575,27 @@ export function sellerIoss(carts: Landed[]): Landed[] {
   return carts;
 }
 
+/** A cart with a line priced from a shop's quote, landed by its shop's rule: `eurs` are its lines in euros (a print
+ * rate's without the US tax it holds) and `helds` whether each price holds VAT (from a shop on either side of the
+ * border, not stated). Its shipping, the figure catalog.json records, is taken as its shippingVat says (`shipHeld`),
+ * as a price whose quote says the same: one with VAT as it is, from a seller in another EU country up to with Italy's
+ * rate in place of its own; one without VAT with it added, the seller's own rate up to Italy's. Where it does not say,
+ * the low figure counts it as it is and the high one adds 22%.
+ *   From inside the EU, no customs. A price that leaves VAT out takes the seller's own rate (low) up to Italy's (high);
+ *   one that holds it is as it is (low) up to Italy's rate in place of the seller's (high), but as it is in both where
+ *   its quote was read for an address in Italy (`italy`), as it then holds the VAT charged for Italy; one whose quote
+ *   does not say is as it is (low) up to with Italy's rate (high). A seller in Italy charges 22% either way.
+ *   From outside the EU, on a parcel up to €150: low, VAT collected at checkout (IOSS) on a price that leaves it out
+ *   (one that holds it, or does not say, as it is), the €3 duty and the €2 fee without VAT, for the fewest items; high,
+ *   22% VAT on every price that does not hold it, on the shipping and on the duty and the fee, as when the seller
+ *   charges them at checkout (DDP) or the courier collects the import VAT, an item a line. Where the parcel goes by a
+ *   DDP line that pays no fee (`feeFree`), neither counts the fee, and the low one counts the duty with VAT too, as the
+ *   shop charges it at checkout. Where its partners ship from a country with a preferential agreement with the EU
+ *   (`preferential`) and no price nor the shipping holds VAT, nor is a rider's VAT charged at checkout from outside the EU
+ *   (iossRider), which would be IOSS's, the low one is the lower of that and the reading without IOSS, the parts from that country declared in
+ *   full (H1) with the preference claimed: VAT on import on every price and the shipping, the fee with VAT for the
+ *   fewest items, and no duty on the items of those parts (their preferential rate, counted as nothing), the €3 with
+ *   VAT on the others. */
 function landQuoted(base: Landed, landing: QuotedRule, eurs: number[], helds: VatHeld[], italy: boolean[]): Landed {
   const s = base.ship ?? 0, [k, n] = base.items, it = 1 + VAT_IT, home = 1 + (ownRate(landing)?.vat ?? VAT_IT), sv = base.shipHeld;
   // A parcel by a DDP line that pays no handling fee: the duty alone, at both ends with VAT, as the shop charges it.
