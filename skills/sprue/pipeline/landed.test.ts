@@ -795,7 +795,7 @@ test("a quote read for an address in Italy: a total with VAT holds the VAT charg
   assert.equal(landedQuote([at(de, "not stated")]).cart.lines![0].readFor, undefined);
 });
 
-test("goods of preferential origin: from a partner in a country with an EU agreement, the low figure is the lower of IOSS's and the reading without it, with no €3 on its parts", () => {
+test("goods that benefit from preferential measures: from a partner in a country with an EU agreement, the low figure is the lower of IOSS's and the reading without it, with no €3 on its parts", () => {
   // DG Trade's table of agreements in place, less the four partnership and cooperation agreements: 80 countries, none
   // in the EU, read by their other names too; none for China, the United States, Hong Kong, India or Australia.
   assert.equal(PREFERENTIAL.length, 80);

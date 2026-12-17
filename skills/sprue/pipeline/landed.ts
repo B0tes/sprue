@@ -6,8 +6,9 @@
 //                 €150), else on import by the courier, who usually adds a clearance fee of its own
 //   the €3 duty   on a parcel up to €150 sold to a consumer, 1 July 2026 to 1 July 2028, per item: goods with the same
 //                 tariff classification and description are one item however many pieces, and customs charge it per
-//                 line of the declaration; not on goods of preferential origin under the EU's trade agreement or
-//                 customs union with their country (PREFERENTIAL), declared in full (H1) with the preference claimed,
+//                 line of the declaration; not on goods that benefit from the EU's preferential measures under its
+//                 trade agreement or customs union with their country (PREFERENTIAL: of its preferential origin, or in
+//                 free circulation there under a customs union), declared in full (H1) with the preference claimed,
 //                 where the parcel's VAT is not collected through IOSS: they pay their preferential rate instead
 //                 (Delegated Regulation (EU) 2015/2446, Article 1, point (24), as replaced by Delegated Regulation
 //                 C(2026) 2760; the Commission's guidance of 5 October 2026, 5.4)
