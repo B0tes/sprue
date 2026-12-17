@@ -30,7 +30,7 @@ import { STOP } from "./pcb/order.ts";
 import { printProcess } from "./stages/check.ts";
 import { lapsedQuotes, whyUnpriced } from "./stages/quote.ts";
 import { BAD_ID, countGaps, exportOf, handoffLines, ID, specGaps, splitOf } from "./handoff-line.ts";
-import { cartsOf, cents, FX_OLD_DAYS, fxAge, ITALY, landed, loadFx, LOW_VALUE_EUR, NEAR_EUR, ownRate, partnersOf, QUOTED, readInItaly, riderRule, sameCountry, toEur, untaxed, type CartLine, type Fx, type Landed, type Parcel, type Rider, type VatHeld } from "./landed.ts";
+import { cartsOf, cents, DUTY_EUR, FEE_EUR, FX_OLD_DAYS, fxAge, iossRider, ITALY, landed, loadFx, LOW_VALUE_EUR, NEAR_EUR, ownRate, partnersOf, preferentialCountry, QUOTED, readInItaly, riderRule, sameCountry, sellerIoss, takesThe, toEur, uninverted, untaxed, type CartLine, type Fx, type Landed, type Parcel, type Rider, type VatHeld } from "./landed.ts";
 import { exportStale, meshAudit } from "./stages/score.ts";
 import type { Bom, BomLine, Check, Checks, Design, QuoteLine, Quotes, Request } from "./types.ts";
 
@@ -103,6 +103,17 @@ export const SOURCES: Record<string, Source> = {
   REVENUE_PR: { url: "https://www.revenue.ie/en/corporate/press-office/press-releases/2026/pr-092926-handling-fee.aspx", read: "2026-11-09" },
   EU_UHF_GUIDE: { url: "https://taxation-customs.ec.europa.eu/document/download/053e5b4e-f0be-4f20-9a23-3e3b659a6676_en?filename=Customs+Guidance+on+EUR+3+customs+duty.pdf", read: "2026-11-09",
     note: "the Commission's guidance of 5 October 2026: 6.4, who owes the handling fee; 9.2, VAT on it" },
+  // Goods under the EU's preferential arrangements, read on 2026-12-17.
+  EU_382: { url: "https://eur-lex.europa.eu/eli/reg/2026/382/oj/eng", read: "2026-12-17",
+    note: "Council Regulation (EU) 2026/382, Article 2: the €3 on goods whose VAT IOSS collects, and on goods in a postal consignment" },
+  EU_UHF_PREF: { url: "https://taxation-customs.ec.europa.eu/document/download/053e5b4e-f0be-4f20-9a23-3e3b659a6676_en?filename=Customs+Guidance+on+EUR+3+customs+duty.pdf", read: "2026-12-17",
+    note: "the Commission's guidance of 5 October 2026: 5.3 and 5.4, goods benefitting from preferential trade and customs union agreements" },
+  EU_PREF_REG: { url: "https://data.consilium.europa.eu/doc/document/ST-8820-2026-INIT/en/pdf", read: "2026-12-17",
+    note: "the Commission's Delegated Regulation C(2026) 2760 of 30 April 2026, Article 1, point (1)(a), which replaces point (24) of Article 1 of Delegated Regulation (EU) 2015/2446: goods in a postal consignment exclude goods which benefit from preferential measures" },
+  EU_PREF_LIST: { url: "https://policy.trade.ec.europa.eu/eu-trade-relationships-country-and-region/negotiations-and-agreements_en", read: "2026-12-17",
+    note: "DG Trade's table of the EU's agreements in place, as of 13 December 2026" },
+  A2M_AGREEMENTS: { url: "https://trade.ec.europa.eu/access-to-markets/en/content/eu-trade-agreements-access2markets", read: "2026-12-17",
+    note: "Access2Markets' list of the EU's trade agreements, which has none with Armenia, Azerbaijan, Iraq or Kazakhstan" },
   THE_LOCAL: { url: "https://www.thelocal.se/20261030/eu-to-slap-new-e2-fee-on-online-shopping-orders-from-outside-europe", read: "2026-11-09",
     note: "The Local, 30 October 2026, quoting BEUC" },
   IT_BUDGET: { url: "https://www.informazionefiscale.it/tassa-sui-pacchi-novita-manovra-2027-contributi-dazi-spedizioni-ue", read: "2026-11-09",
@@ -920,7 +931,8 @@ export function orderMd(input: HandoffInput, o: Order, bytes: Buffer, hasPreview
     const abroad = o.priced.length ? italyOf(input).filter((x) => x.cart.ids.includes(l.id) && !x.cart.ridesWith && x.landing && x.landing.from !== "eu").map((x) => x.cart.shop) : [];
     const jlc = listed.some(({ shop }) => shop.hosts.some((h) => h.startsWith("jlc"))) || abroad.some((s) => s.startsWith("JLC"));
     if (listed.some(({ shop }) => shop.from !== "eu") || abroad.length)
-      shops.push(...euImport(input.written, jlc, listed.some(({ shop }) => shop.id === "craftcloud") || abroad.includes("Craftcloud")));
+      shops.push(...euImport(input.written, jlc, listed.some(({ shop }) => shop.id === "craftcloud") || abroad.includes("Craftcloud"),
+        italyOf(input).some((x) => x.cart.ids.includes(l.id) && !!x.preferential)));
     out.push(...section("Shops", shops.slice(0, -1)));
   }
 
@@ -1016,7 +1028,8 @@ function italyOf(input: HandoffInput): Landed[] {
   // cart, and rides in none.
   const made = handoffLines(input.dir, input.bom).filter((l) => !homePinned(l));
   const ids = new Set(made.filter((l) => (input.quotes?.lines ?? []).some((x) => x.lineId === l.id)).map((l) => l.id));
-  return cartsOf(input.quotes, ids, new Set(made.map((l) => l.id))).map((c) => landed(c, input.fx));
+  // A seller another cart shows charging VAT at checkout through IOSS is taken to use it on every cart (sellerIoss).
+  return sellerIoss(cartsOf(input.quotes, ids, new Set(made.map((l) => l.id))).map((c) => landed(c, input.fx)));
 }
 
 const eur = (n: number) => `€${n.toFixed(2)}`;
@@ -1045,8 +1058,14 @@ const fromText = (x: Landed) => (x.landing?.partners ? `From ${partnersIn(x.cart
 /** A shop's partners as a sentence names them by their countries: "Craftcloud's partner in Germany", "Craftcloud's
  * partners in Germany and Poland". */
 const partnersIn = (shop: string, partners: string[]) => `${md(shop)}'s partner${partners.length > 1 ? "s" : ""} in ${and(partners.map(place))}`;
-/** A country as a sentence says it: "the Netherlands", "the United States", "the USA". Text from catalog.json is md()'d. */
-const place = (country: string) => `${/^(netherlands|philippines|united\b|(uae|usa?|uk|u\.s\.(a\.)?|u\.k\.)$)/i.test(country.trim()) ? "the " : ""}${md(country.trim())}`;
+/** A country as a sentence says it, in its running order (landed.ts uninverted), with "the" where it takes one
+ * (landed.ts takesThe): "the Netherlands", "the Republic of Korea" (for "Korea, Republic of"). Text from catalog.json
+ * is md()'d. */
+const place = (country: string) => {
+  const c = uninverted(country);
+  return /^the\s/i.test(c) ? `the ${md(c.replace(/^the\s+/i, ""))}`
+    : `${takesThe(c) ? "the " : ""}${md(c)}`;
+};
 /** Its shop's partner may make a part on either side of the EU's border (Craftcloud), whatever the cart lands by: what
  * its terms say of its price and shipping holds wherever the parcel ships from. */
 const anySide = (x: Landed) => QUOTED[x.cart.shop]?.from === "either";
@@ -1070,6 +1089,30 @@ const italySources = (fx: Fx, carts: Landed[], all: Landed[]) => sourcesText([
     : !x.rule ? (x.cart.shop === "JLC3DP" && usTaxOff(x) ? ["JLC_USTAX"] : [])
     : x.cart.shop === "Craftcloud" ? ["S3", ...(x.outside ? ["EU_VAT_DUTY"] : [])] : x.cart.shop === "JLC3DP" ? ["JLC_USTAX", "S11", "JLC_EU_FAQ", ...(x.outside ? ["EU_VAT_DUTY"] : []), ...(x.near ? ["JLC_VAT"] : [])] : [])])],
   [`${fx.url} (read ${fx.read})`]);
+/** The pages behind the €3 waived for goods under the EU's preferential arrangements (landed.ts PREFERENTIAL). */
+const PREF_SOURCES = ["EU_382", "EU_PREF_REG", "EU_UHF_PREF", "EU_PREF_LIST", "A2M_AGREEMENTS"];
+/** A cart whose low figure from outside the EU is the reading without IOSS (landed.ts preferential), as it comes lower:
+ * VAT on import on every price and on the shipping, so a price or shipping that does not say is counted without it. */
+const prefLowOf = (x: Landed) => !!x.outside && x.preferential?.low !== undefined && x.preferential.low < x.preferential.ioss!;
+/** Whether parcel `p` of `x` is from a partner in a country with a preferential arrangement with the EU (landed.ts
+ * preferential). */
+const prefParcel = (x: Landed, p: Parcel) => !!x.preferential?.countries.some((c) => sameCountry(c, p.country));
+/** Such countries as the EU's arrangements with them name them, each once and as PREFERENTIAL spells them ("UK" as "the
+ * United Kingdom", "Korea, Republic of" as "South Korea"). */
+const prefPlaces = (countries: string[]) => [...new Set(countries.map((c) => preferentialCountry(c) ?? c))].map(place);
+/** Countries, each once, as first named. */
+const onceEach = (countries: string[]) => countries.filter((c, i) => countries.findIndex((d) => sameCountry(c, d)) === i);
+/** A cart, by its shop and order. */
+const cartOf = (x: Landed) => `${md(x.cart.shop)}'s${x.cart.order ? ` order ${md(x.cart.order)}` : ""} cart`;
+/** What another cart shows of a cart's seller charging VAT at checkout through IOSS (landed.ts sellerIoss), as a
+ * clause ending on `where`: "a price in Craftcloud's order B cart holds VAT, charged at checkout by the same seller and
+ * so through IOSS, which Sprue takes it to use on this cart's parcel too". */
+const sellerText = (x: Landed, where: string) => {
+  const names = (x.iossBy ?? []).map((e) => (e.what === "price" ? `a price in ${cartOf(e.x)}` : e.what === "shipping" ? `the shipping of ${cartOf(e.x)}` : `a ${md(x.cart.shop)} line riding in ${cartOf(e.x)}`));
+  return !names.length ? "" : `${and(names)} ${names.length > 1 ? "hold" : "holds"} VAT, charged at checkout by the same seller and so through IOSS, which Sprue takes it to use on ${where} too`;
+};
+/** A rider whose shop's IOSS collects its VAT at checkout whatever its price says (landed.ts QUOTED ioss, JLC3DP's). */
+const shopIoss = (r: Rider) => iossRider(r) && !!riderRule(r)?.ioss;
 /** The sources of a cart priced from a shop's quote, landed by its shop's rule: from inside the EU, no customs and the
  * seller's VAT; from outside, the shop's page on the EU's charges; the VAT on shipping, and on the duty at the high. */
 const quotedSources = (x: Landed): string[] => {
@@ -1079,7 +1122,10 @@ const quotedSources = (x: Landed): string[] => {
   const abroad = !!ownRate(q), elsewhere = !abroad && q.from === "eu" && !!q.partners?.some((p) => !sameCountry(p, "Italy"));
   // Craftcloud's terms are behind its seller and its shipping (8.1.2), wherever the cart's parcel ships from.
   return [...(anySide(x) ? ["S3"] : []), ...(x.eu ? ["EU_UNION", ...(abroad ? ["EU_PLACE", "EU_OSS", "EU_RATES", "EU_B2B"] : elsewhere ? ["EU_PLACE", "EU_OSS"] : [])] : []),
-    ...(x.eu || x.outside ? ["EU_TAXABLE"] : []), ...(q.from !== "eu" ? out : []), ...(x.outside ? ["EU_VAT_DUTY"] : []), ...(usTaxOff(x) ? ["JLC_USTAX"] : [])];
+    ...(x.eu || x.outside ? ["EU_TAXABLE"] : []), ...(q.from !== "eu" ? out : []), ...(x.outside ? ["EU_VAT_DUTY"] : []), ...(usTaxOff(x) ? ["JLC_USTAX"] : []),
+    // The €3 waived under a preferential arrangement, said of the low figure from outside or of a parcel up to €150 in a
+    // cart with one over it (overDuty).
+    ...(x.preferential && (x.outside || x.parcels?.some((p) => p.small && prefParcel(x, p))) ? PREF_SOURCES : [])];
 };
 
 /** How many lines of the carts are priced from a shop's quote: all (none is at Sprue's rate for request.json's
@@ -1162,10 +1208,12 @@ function italyText(input: HandoffInput, o: Order, carts: Landed[]): string[] {
 }
 
 /** How the figures take a landed cart's shipping, after "count it as the shipping to Italy": with VAT or without as
- * catalog.json's shippingVat says, or both ways where it does not say or Sprue counts the shop's word as not saying. */
+ * catalog.json's shippingVat says, or both ways where it does not say or Sprue counts the shop's word as not saying,
+ * but with VAT in both where the low figure is read without IOSS (prefLowOf). */
 const shipVatText = (x: Landed) => x.shipHeld === "included" ? ", and as holding VAT, as catalog.json's shippingVat says."
   : x.shipHeld === "excluded" ? ", and as leaving VAT out, as catalog.json's shippingVat says, so the figures add VAT to it."
   : x.cart.shipVat ? `: the low figure as it is, the high one with 22% VAT on it. catalog.json's shippingVat says it ${x.cart.shipVat === "included" ? "holds VAT" : "leaves VAT out"}, but Sprue counts ${md(x.cart.shop)}'s word on VAT as not saying, as ${eitherWhy(x)}.`
+  : prefLowOf(x) ? `: with 22% VAT on it in both figures, as Sprue does not know whether it holds VAT and the low one reads the ${x.parcels ? "parcels'" : "parcel's"} VAT as collected on import, not at checkout through IOSS (below).`
   : ": the low figure as it is, the high one with 22% VAT on it, as Sprue does not know whether it holds VAT.";
 
 /** One cart's euro figures. */
@@ -1381,8 +1429,29 @@ const overDuty = (x: Landed) => {
   const free = x.feeFree ? `. No €2 handling fee: catalog.json's shippingVia says ${md(x.cart.shop)} ships ${x.parcels ? "the parcels" : "the parcel"} by ${x.landing!.feeFreeVia}, which JLCPCB's FAQ names under its DDP option and says incurs none` : "";
   if (x.feeFree && !small.length)
     return `the duty is the parts' own tariff rate, not €3, and catalog.json's shippingVia says ${md(x.cart.shop)} ships ${x.parcels ? "the parcels" : "the parcel"} by ${x.landing!.feeFreeVia}, which JLCPCB's FAQ names under its DDP option and says incurs no €2 handling fee, so JLC charges the duty, the VAT and the courier's fee at its checkout`;
+  // A parcel up to €150 from a partner in a country with a preferential arrangement with the EU (landed.ts
+  // preferential) takes the €3 through IOSS; without it, its parts declared with the preference claimed pay the
+  // preferential rate in its place. Not where the seller charges VAT at checkout, and so uses IOSS on its parcels up to
+  // €150: a price in one of them or the shipping holds VAT, or another cart shows it (landed.ts sellerIoss). A line
+  // riding along whose VAT is charged at checkout (iossRider) puts the parcel it goes in through IOSS, which Sprue
+  // can't say.
+  const smallIds = small.flatMap((p) => p.ids);
+  const ownHeld = [...new Set((x.cart.lines ?? []).filter((l) => l.quoted && l.vat === "included" && smallIds.includes(l.id)).map((l) => l.id))];
+  const names = [...(ownHeld.length ? [`the ${ownHeld.length > 1 ? "prices" : "price"} of ${and(ownHeld.map((id) => md(id)))}`] : []), ...(x.shipHeld === "included" ? ["the shipping"] : [])];
+  const rides = [...new Set(x.cart.riders.filter(iossRider).map((r) => r.id))];
+  const smallText = (ps: Parcel[], pref: boolean) => {
+    const many = ps.length > 1, parts = ps.flatMap((p) => p.ids).length > 1, partners = prefPlaces(ps.map((p) => p.country));
+    const sure = [...(names.length ? [`${and(names)} ${names.length > 1 || ownHeld.length > 1 ? "hold" : "holds"} VAT, charged at checkout and so through IOSS`] : []),
+      ...(x.iossBy ? [sellerText(x, `${many ? "these parcels" : "this parcel"}`)] : [])];
+    const head = `the ${many ? "ones" : "one"} from ${and(ps.map((p) => place(p.country)))}, up to €150, ${many ? "take" : "takes"} the €3 duty an item`;
+    const arrangement = `the EU's preferential arrangement${partners.length > 1 ? "s" : ""} with ${and(partners)}`;
+    return !pref ? head
+      : sure.length ? `${head}: ${many ? "their" : "its"} ${parts ? "parts" : "part"}, taken as made there, may benefit from ${arrangement}, but ${sure.length > 1 || x.iossBy ? `${sure.join(", and ")}: IOSS takes` : `${sure[0]}, which takes`} the €3 all the same`
+      : `${head} where ${many ? "their" : "its"} VAT is collected through IOSS${rides.length ? `, as it is if ${many ? "one of them holds" : "it holds"} ${rides.length > 1 ? `${rides.slice(0, -1).map((id) => md(id)).join(", ")} or ${md(rides.at(-1))}` : md(rides[0])}, riding along with ${rides.length > 1 ? "their" : "its"} VAT charged at checkout` : ""}, but without IOSS ${many ? "their" : "its"} ${parts ? "parts" : "part"}, taken as made there and declared in full (H1) with the preference claimed under ${arrangement}, ${parts ? "pay" : "pays"} the preferential rate in place of the €3`;
+  };
+  const smalls = [small.filter((p) => !prefParcel(x, p)), small.filter((p) => prefParcel(x, p))].map((ps, i) => (ps.length ? smallText(ps, i === 1) : "")).filter(Boolean);
   return !small.length ? `the duty is the parts' own tariff rate, not €3, and the VAT and the courier's fee are paid on import${ddp ? `, or at the checkout if the parcel ships ${DDP}` : ""}, with the EU's €2 handling fee`
-    : `the duty on the ${from(over)} is the parts' own tariff rate, not €3, and ${over.length > 1 ? "their" : "its"} VAT and the courier's fee are paid on import${ddp ? `, or at the checkout if it ships ${DDP}` : ""}; the ${small.length > 1 ? "ones" : "one"} from ${and(small.map((p) => place(p.country)))}, up to €150, ${small.length > 1 ? "take" : "takes"} the €3 duty an item${free || ". The parcels pay the EU's €2 handling fee"}`;
+    : `the duty on the ${from(over)} is the parts' own tariff rate, not €3, and ${over.length > 1 ? "their" : "its"} VAT and the courier's fee are paid on import${ddp ? `, or at the checkout if it ships ${DDP}` : ""}; ${smalls.join("; ")}${free || ". The parcels pay the EU's €2 handling fee"}`;
 };
 /** A cart of several lines with a shop's quote among them: Sprue counts one parcel, but the shop may ship them apart;
  * a cart in parcels, one a country, each parcel of several lines. */
@@ -1474,12 +1543,51 @@ function quotedText(x: Landed, after: string): string[] {
     : free && !shipped ? `${parts} and ${duty}, both with 22% VAT${kept ? ", and the shipping as it is" : ""}`
     : `${parts}, ${duty}, all with 22% VAT${kept ? ", and the shipping as it is" : ""}`;
   const lowShip = s > 0 ? `, the shipping ${sv === "excluded" ? "with 22% VAT" : "as it is"}` : "";
+  // Partners in a country with a preferential arrangement with the EU (landed.ts preferential): where the reading
+  // without IOSS, their parts declared in full (H1) with the preference claimed, comes lower, it is the low figure
+  // (prefLow); where it does not, it is said after the low figure; where a price holds VAT, which IOSS collected, why
+  // the €3 stays.
+  const pref = x.preferential, prefLow = prefLowOf(x);
+  const prefMany = !pref ? false : x.parcels ? x.parcels.filter((y) => prefParcel(x, y)).flatMap((y) => y.ids).length > 1 : many;
+  const partners = !pref ? [] : prefPlaces(pref.countries);
+  const prefWho = !pref ? "" : `${prefMany ? "the parts" : "the part"} from ${and(pref.countries.map(place))}`;
+  const arrangement = !pref ? "" : `the EU's preferential arrangement${partners.length > 1 ? "s" : ""} with ${and(partners)}`;
+  const prefFee = !pref?.items ? 0 : cents(FEE_EUR * 1.22 * k + DUTY_EUR * 1.22 * (k - pref.items));
+  // The low figure's other items, which pay the €3: those of each other country's parcel, and of what rides along.
+  const others = !pref ? [] : [...(x.parcels ?? []).filter((y) => !prefParcel(x, y))
+    .map((y) => `${y.ids.length > 1 ? "the parts" : "the part"} from ${place(y.country)}`), ...(x.cart.riders.length ? ["what rides along"] : [])];
+  // Without IOSS the VAT is collected on import, so a price whose quote does not say, and shipping that does not, count
+  // as not holding it.
+  const unsaidPrice = counted.includes("not stated"), unsaidShip = s > 0 && !sv;
+  const asIf = !unsaidPrice && !unsaidShip ? ""
+    : !unsaidShip ? `, as if ${one === "not stated" ? `${many ? "their prices do" : "its price does"} not hold it` : "no price holds it"}`
+    : !unsaidPrice ? ", as if the shipping does not hold it"
+    : `, as if neither ${one === "not stated" ? (many ? "their prices" : "its price") : "a price"} nor the shipping holds it`;
+  const prefLowText = !prefLow ? "" : `The low figure, ${eur(x.outside[0])}, is ${parts}${s > 0 ? " and the shipping," : ""} with 22% VAT${asIf}, and ${eur(prefFee)}: the fee for ${plural(k, "item")}`
+    + `${k > pref!.items! ? `, and the duty for ${k - pref!.items! === 1 ? "the item" : `the ${k - pref!.items!} items`} of ${and(others)}, both` : ""} with 22% VAT, as when the ${x.parcels ? "parcels'" : "parcel's"} VAT is collected on import, not at checkout through IOSS, `
+    + `and ${prefWho}, taken as made there, ${prefMany ? "are" : "is"} declared in full (H1) with the preference claimed under ${arrangement}, so ${prefMany ? "they pay" : "it pays"} the preferential rate in place of the €3, which Sprue counts as nothing. `
+    + `Through IOSS, which takes the €3 all the same, it would be ${eur(pref!.ioss!)}. `;
+  // Why the €3 stays on parts that may benefit from the arrangement: the reading without IOSS is no lower, or VAT is
+  // charged at checkout, and so through IOSS: on a price or the shipping that holds it, or on what rides along from
+  // outside the EU (iossRider), whose price holds it or whose shop's IOSS collects it (JLC3DP's).
+  const priceHeld = counted.includes("included"), riderHeld = x.cart.riders.some((r) => r.vat === "included" && iossRider(r) && !shopIoss(r));
+  const heldNames = [...(priceHeld ? [one === "included" && !x.parcels ? (many ? "their prices" : "its price") : "a price"] : []), ...(sv === "included" ? ["the shipping"] : []),
+    ...(riderHeld ? [x.cart.riders.length > 1 ? "a price of what rides along" : "the price of what rides along"] : [])];
+  const byShop = x.cart.riders.filter(shopIoss), shopsIoss = [...new Set(byShop.map((r) => r.supplier))];
+  const priceText = heldNames.length ? `${and(heldNames)} ${heldNames.length > 1 || heldNames[0] === "their prices" ? "hold" : "holds"} VAT, charged at checkout and so through IOSS` : "";
+  const shopHeld = shopsIoss.map((sh) => {
+    const n = byShop.filter((r) => r.supplier === sh).length;
+    return `${md(sh)}'s IOSS collects the VAT of the ${n > 1 ? "lines" : "line"} riding along from it at its checkout`;
+  });
+  const prefKept = !pref || prefLow || free ? ""
+    : pref.low !== undefined ? `Without IOSS, ${prefWho}, taken as made there, could be declared in full (H1) with the preference claimed under ${arrangement} and pay the preferential rate in place of the €3, but with VAT collected on import on everything, that comes to ${eur(pref.low)}, ${eur(pref.low) === eur(pref.ioss!) ? "the same" : "more"}. `
+    : `${upper(prefWho)}, taken as made there, may benefit from ${arrangement}, but ${shopHeld.length || x.iossBy ? `${[priceText, ...shopHeld, sellerText(x, `this cart's ${x.parcels ? "parcels" : "parcel"}`)].filter(Boolean).join(", and ")}: IOSS takes` : `${priceText}, which takes`} the €3 all the same. `;
   const figures = free
     ? (eur(x.outside[0]) === eur(x.outside[1]) ? "That is " : `The low figure, ${eur(x.outside[0])}, is `) + `${low}${lowShip}, and ${eur(3.66 * k)}: the duty for ${plural(k, "item")} with 22% VAT, as JLC charges it at checkout (DDP). `
       + (eur(x.outside[0]) === eur(x.outside[1]) ? "" : `The high one, ${eur(x.outside[1])}, is ${high}. `)
-    : `The low figure, ${eur(x.outside[0])}, is ${low}${lowShip}, and ${eur((3 + 2) * k)}: the duty and the fee for ${plural(k, "item")} without VAT, as when the seller collects the VAT at checkout (IOSS) and you pay them at clearance. `
-      + `The high one, ${eur(x.outside[1])}, is ${high}, as when ${q.ddp ? "the seller charges them at checkout (DDP) or " : ""}the courier collects the VAT on delivery. `;
-  out.push(`${fromText(x)}: ${span(x.outside)}${after}, and the courier's own fee ${x.landing!.ddp ? (free ? "for paying the VAT and duty, charged at JLC's checkout with DDP" : "for paying the VAT or duty, charged at JLC's checkout or by the courier on delivery") : "if it collects VAT or duty on delivery"}. T${worth.slice(1)}, so the EU's €3 duty${free ? " comes" : " and €2 handling fee come"} on top, ${declare}.${riderSaid(x)}${vatRead(vatLines(x, true))} `
+    : (prefLowText || `The low figure, ${eur(x.outside[0])}, is ${low}${lowShip}, and ${eur((3 + 2) * k)}: the duty and the fee for ${plural(k, "item")} without VAT, as when the seller collects the VAT at checkout (IOSS) and you pay them at clearance. `)
+      + `${prefKept}The high one, ${eur(x.outside[1])}, is ${high}, as when ${q.ddp ? "the seller charges them at checkout (DDP) or " : ""}the courier collects the VAT on delivery. `;
+  out.push(`${fromText(x)}: ${span(x.outside)}${after}, and the courier's own fee ${x.landing!.ddp ? (free ? "for paying the VAT and duty, charged at JLC's checkout with DDP" : "for paying the VAT or duty, charged at JLC's checkout or by the courier on delivery") : "if it collects VAT or duty on delivery"}. T${worth.slice(1)}, so the EU's €3 duty${free ? " comes" : " and €2 handling fee come"} on top${prefLow ? ` (in the low figure, the duty not on ${prefWho})` : ""}, ${declare}.${riderSaid(x)}${vatRead(vatLines(x, true))} `
     + `${figures}${q.ddp ? `${jlcFee(x)} ` : ""}${apartText(x).slice(1)}${apartText(x) ? " " : ""}See the import charges under Shops.`);
   return out;
 }
@@ -1558,12 +1666,22 @@ const overCharges = (overs: Landed[], all: Landed[]) => {
  * without as catalog.json's shippingVat says, and as it is up to with 22% VAT where it does not (or the shop's word
  * counts as not saying). */
 function shipSaid(landedQuotes: Landed[], shops: (xs: Landed[]) => string): string {
-  const shipped = landedQuotes.filter((x) => (x.ship ?? 0) > 0), known = shipped.filter((x) => x.shipHeld), unknown = shipped.filter((x) => !x.shipHeld);
+  const shipped = landedQuotes.filter((x) => (x.ship ?? 0) > 0), known = shipped.filter((x) => x.shipHeld);
+  // Shipping that does not say: as it is up to with 22% VAT, but with VAT in both figures of a cart whose low figure is
+  // read without IOSS (prefLowOf), named by its cart. Each way names its carts first, but the shippingVat one, which
+  // reads as before.
+  const unknown = shipped.filter((x) => !x.shipHeld && !prefLowOf(x)), prefs = shipped.filter((x) => !x.shipHeld && prefLowOf(x));
   if (!shipped.length) return "";
   const both = "as it is in the low figure and with 22% VAT in the high one, as Sprue does not know whether it holds VAT";
+  const inBoth = `with 22% VAT in both figures, as Sprue does not know whether it holds VAT and the low figure${prefs.length > 1 ? "s read" : " reads"} the VAT as collected on import, not at checkout through IOSS`;
+  // Beside a cart read without IOSS, every way names its carts, as one shop's orders A and B may differ.
+  const who = (xs: Landed[]) => (prefs.length ? and(xs.map(cartOf)) : shops(xs));
+  const ways: [string, string][] = [...(known.length ? [[who(known), "with VAT or without as catalog.json's shippingVat says"] as [string, string]] : []),
+    ...(unknown.length ? [[who(unknown), both] as [string, string]] : []), ...(prefs.length ? [[who(prefs), inBoth] as [string, string]] : [])];
+  const said = ways.map(([w, how], i) => (i || !known.length ? `for ${w} ${how}` : `${how} for ${w}`));
   return " Its shipping is the figure catalog.json records for the shop, which Sprue counts as the shipping to Italy (it is, if it was read at the checkout for an address in Italy), "
-    + (!known.length ? `${both}.` : !unknown.length ? "with VAT or without as catalog.json's shippingVat says, as each price is as its quote says."
-      : `with VAT or without as catalog.json's shippingVat says for ${shops(known)}, and for ${shops(unknown)} ${both}.`);
+    + (ways.length === 1 ? (known.length ? "with VAT or without as catalog.json's shippingVat says, as each price is as its quote says." : `${ways[0][1]}.`)
+      : ways.length === 2 ? `${said.join(", and ")}.` : `${said.slice(0, -1).join("; ")}; and ${said.at(-1)}.`);
 }
 
 /** README.md's "In Italy, in euros": a row a cart, then what the rows mean, from the carts in them. */
@@ -1581,6 +1699,13 @@ function italyNotes(input: HandoffInput, carts: Landed[]): string[] {
   const own = carts.filter((x) => !x.cart.ridesWith);
   // Carts priced from a shop's quote that Sprue lands, and those of them from a seller in another EU country.
   const landedQuotes = own.filter((x) => x.landing && (x.eu || x.outside));
+  // Carts whose low figure from outside the EU is the reading without IOSS, their parts declared in full (H1) with the
+  // preference claimed under a partner country's arrangement (landed.ts preferential), and those parts, once each.
+  const prefLows = own.filter(prefLowOf);
+  const prefIds = new Set(prefLows.flatMap((x) => x.parcels ? x.parcels.filter((y) => prefParcel(x, y)).flatMap((y) => y.ids) : x.cart.ids));
+  const prefFrom = `${prefIds.size > 1 ? "parts" : "part"} from ${and(onceEach(prefLows.flatMap((x) => x.preferential!.countries)).map(place))}`;
+  // Of them, those with a price whose quote does not say whether it holds VAT, which their low figure counts without it.
+  const prefUnsaid = prefLows.filter((x) => x.held?.includes("not stated"));
   const abroad = landedQuotes.filter((x) => x.eu && ownRate(x.landing));
   // Carts Sprue lands with a line riding along: from inside the EU only, they count toward no €150.
   const ridden = own.filter((x) => x.cart.riders.length && (x.quoted ? x.landing : x.rule));
@@ -1609,9 +1734,10 @@ function italyNotes(input: HandoffInput, carts: Landed[]): string[] {
     ...(allIn.length ? [`From a partner in the EU, the shop's checkout price is the whole price, and Sprue's figure from inside the EU is its estimate of it: pick a partner in the EU where you can. Sprue did not confirm whether its ${shops(allIn)} rate holds VAT and shipping, as the shop's own price does, so the low figure is as if it holds both and the high one as if it holds neither.`] : []),
     ...(allIn.some((x) => x.ship !== undefined) ? [`Sprue's figure adds the quote's shipping, which ${shops(allIn.filter((x) => x.ship !== undefined))}'s own price may already hold.`] : []),
     ...(allIn.some((x) => x.ship === undefined) ? [`The quote counts no shipping for ${shops(allIn.filter((x) => x.ship === undefined))}, so its high figures are before any shipping.`] : []),
-    ...(carts.some((x) => x.outside) ? [`From outside the EU, ${carts.some((x) => x.outside && eur(x.outside[0]) !== eur(x.outside[1])) ? "the low figure counts the fewest items the seller can declare the parcel as and the high one an item a line" : "the figure counts an item a line"}, each item with the €3 duty and the €2 handling fee${feeFreeSaid(carts.filter((x) => x.outside), carts)}${paysVat(carts)}.`] : []),
+    ...(carts.some((x) => x.outside) ? [`From outside the EU, ${carts.some((x) => x.outside && eur(x.outside[0]) !== eur(x.outside[1])) ? "the low figure counts the fewest items the seller can declare the parcel as and the high one an item a line" : "the figure counts an item a line"}, each item with the €3 duty${prefLows.length ? ` (but not on the ${prefFrom} in the low figure${prefLows.length > 1 ? "s" : ""} of ${and(prefLows.map(cartOf))}: below)` : ""} and the €2 handling fee${feeFreeSaid(carts.filter((x) => x.outside), carts)}${paysVat(carts)}.`] : []),
+    ...(prefLows.length ? [`The low figure${prefLows.length > 1 ? "s" : ""} of ${and(prefLows.map(cartOf))} ${prefLows.length > 1 ? "count" : "counts"} no €3 duty on the ${prefFrom} (catalog.json shopQuote.shipsFrom), taken as made there: goods that benefit from the EU's preferential measures under its trade agreement or customs union with their country, declared in full (H1) with the preference claimed where the parcel's VAT is not collected at checkout through IOSS, pay the preferential rate in place of the €3, which Sprue counts as nothing, and that reading, with VAT collected on import on everything, comes lower there than the one through IOSS.`] : []),
     // A cart priced from a shop's quote, landed by its shop's rule.
-    ...(landedQuotes.length ? [`Where Sprue lands a cart with a part priced from a shop's quote, it takes VAT as each quote records it (catalog.json shopQuote.vat): a price that leaves VAT out gets it, ${readText()}and one whose quote does not say counts as holding it in the low figure and as not in the high one.${landedQuotes.some((x) => x.landing!.from === "either") ? ` It counts ${shops(landedQuotes.filter((x) => x.landing!.from === "either"))}'s as not saying, as ${landedQuotes.filter((x) => x.landing!.from === "either").map(eitherWhy).filter((w, i, all) => all.indexOf(w) === i).join(", or ")}.` : ""}${landedQuotes.some((x) => x.landing!.partners) ? ` Where every part of a ${shops(landedQuotes.filter((x) => x.landing!.partners))} cart is priced from a quote saying the country its partner ships from (catalog.json shopQuote.shipsFrom), all in the EU or all outside it, Sprue lands the cart from that side${landedQuotes.some((x) => x.parcels) ? ", from outside it as a parcel from each country, each with its own €150 line and items," : ""} and takes its quotes' word on VAT.` : ""}${shipSaid(landedQuotes, shops)}`] : []),
+    ...(landedQuotes.length ? [`Where Sprue lands a cart with a part priced from a shop's quote, it takes VAT as each quote records it (catalog.json shopQuote.vat): a price that leaves VAT out gets it, ${readText()}and one whose quote does not say counts as holding it in the low figure and as not in the high one${prefUnsaid.length ? `, but as not holding it in both figures of ${and(prefUnsaid.map(cartOf))}, whose low figure${prefUnsaid.length > 1 ? "s read" : " reads"} the VAT as collected on import` : ""}.${landedQuotes.some((x) => x.landing!.from === "either") ? ` It counts ${shops(landedQuotes.filter((x) => x.landing!.from === "either"))}'s as not saying, as ${landedQuotes.filter((x) => x.landing!.from === "either").map(eitherWhy).filter((w, i, all) => all.indexOf(w) === i).join(", or ")}.` : ""}${landedQuotes.some((x) => x.landing!.partners) ? ` Where every part of a ${shops(landedQuotes.filter((x) => x.landing!.partners))} cart is priced from a quote saying the country its partner ships from (catalog.json shopQuote.shipsFrom), all in the EU or all outside it, Sprue lands the cart from that side${landedQuotes.some((x) => x.parcels) ? ", from outside it as a parcel from each country, each with its own €150 line and items," : ""} and takes its quotes' word on VAT.` : ""}${shipSaid(landedQuotes, shops)}`] : []),
     ...(abroad.length ? [`${and(abroad.map((x) => `${md(x.cart.shop)} sells from ${ownRate(x.landing)!.country}`).filter((t, i, a) => a.indexOf(t) === i))}: a seller in another EU country charges a person in Italy Italy's 22% VAT, but may charge its own country's rate where the parcel ships from there and its sales to people in other EU countries stayed under €10,000 this year and last${abroad.some((x) => (x.held ?? []).includes("excluded")) ? ", so the low figure adds its own country's rate to a price without VAT" : ""}. A business with an EU VAT number pays it no VAT, and accounts for Italy's itself.`] : []),
     ...(carts.some((x) => x.ship !== undefined && !x.quoted) ? [`${carts.some((x) => x.ship !== undefined && x.quoted) ? "For a cart at Sprue's rate, its" : "Sprue's"} shipping is the quote's, for request.json's region (${md(input.region)}), not a price to Italy.`] : []),
     ...(own.some((x) => x.ship === undefined && ((x.rule && !x.rule.allIn) || x.landing)) ? [`Where a figure says before shipping, the quote counts none: the shop gives it at checkout${own.some((x) => x.ship === undefined && x.landing && anySide(x)) ? `, where ${shops(own.filter((x) => x.ship === undefined && x.landing && anySide(x)))} may add none, as its terms put regular shipping in its price` : ""}.`] : []),
@@ -1635,11 +1761,12 @@ const longDate = (day: string) => `${Number(day.slice(8, 10))} ${MONTHS[Number(d
 /** The block on charges into the EU from a shop outside it; with JLC, where its IOSS collects the VAT. `written` is
  * the folder's date: Italy's own €2 was put off to 1 January 2027 and the €3 duty runs to 1 July 2028, and Sprue has
  * not read what applies after either. */
-function euImport(written: string, jlc: boolean, craftcloud = false): string[] {
+function euImport(written: string, jlc: boolean, craftcloud = false, pref = false): string[] {
   return ["### Import charges into the EU, from a shop outside it", "",
     "- VAT at your country's rate, on a parcel of any value. Italy's is 22%. A seller in IOSS (the EU's Import One-Stop Shop, for parcels up to €150) collects it at its checkout. Otherwise the courier collects it on delivery and usually charges a clearance fee of its own.",
     ...(craftcloud ? ["- Craftcloud's price includes VAT where it applies (its terms, 8.1.2), but not customs, duties or import taxes, which are billed to you separately (8.2). Sprue did not confirm that a partner outside the EU collects the VAT at checkout: if its checkout shows no VAT, expect the courier to collect 22% and a fee on delivery."] : []),
     `- A €3 customs duty per item on a parcel worth up to €150 sold to a consumer, from 1 July 2026 to 1 July 2028. An item is goods with the same tariff classification and description (and origin, where declared), however many pieces: customs charge it per line of the customs declaration${jlc ? ", which is what JLC calls a line item" : ""}. The seller declares the parcel, not you. The duty bears no VAT when you pay it on import of a parcel whose VAT IOSS collected, and 22% (€3.66 in Italy) when the seller charges it at checkout or the courier collects the import VAT.`
+      + (pref ? " Goods that benefit from the EU's preferential measures under its trade agreement or customs union with their country, declared in full (H1) with the preference claimed, pay the preferential rate in its place, where the parcel's VAT is not collected through IOSS: through IOSS, the €3 is due all the same. The €2 handling fee is due either way." : "")
       + (written >= "2028-07-01" ? " This folder is dated 1 July 2028 or later, when the €3 was to end: Sprue has not read whether it was extended or what replaced it, and its figures still count it." : ""),
     ...(jlc ? [`- Up to €150 a parcel (JLCPCB's VAT page draws the line at orders of 170 US dollars), JLC's IOSS collects the VAT at its checkout (JLCCNC's page says on eligible orders, without saying which), but not the €3, which you pay on import, or at its checkout if the parcel ships ${DDP}. The courier charges a fee for paying it, with DDP or without (JLCPCB's FAQ).`] : []),
     `- Over €150 a parcel, the VAT, the duty at the goods' own tariff rate and the courier's fees are all paid on import${jlc ? " (no IOSS), or at the checkout with DDP" : ""}.`,
@@ -1650,7 +1777,7 @@ function euImport(written: string, jlc: boolean, craftcloud = false): string[] {
       + (written < "2027-01-01" ? " Sprue does not count it: ask the shop whether it is charged, above all on a parcel that clears customs from 1 January 2027."
         : " Sprue has not read whether it is charged now, and does not count it: ask the shop."),
     "- A business order always goes through formal customs.", "",
-    sourcesText(["S11", "S12", ...(jlc ? ["JLC_EU_FAQ", "JLC_VAT"] : []), ...(craftcloud ? ["S3"] : []), "EU_VAT", "IT_VAT", "COUNCIL", "EU_DUTY", "A2M", "EU_VAT_DUTY", "REVENUE", "REVENUE_HOW", "REVENUE_PR", "EU_UHF_GUIDE", "THE_LOCAL", "IT_DL193", "IT_BUDGET"]), ""];
+    sourcesText(["S11", "S12", ...(jlc ? ["JLC_EU_FAQ", "JLC_VAT"] : []), ...(craftcloud ? ["S3"] : []), "EU_VAT", "IT_VAT", "COUNCIL", "EU_DUTY", "A2M", "EU_VAT_DUTY", "REVENUE", "REVENUE_HOW", "REVENUE_PR", "EU_UHF_GUIDE", "THE_LOCAL", "IT_DL193", "IT_BUDGET", ...(pref ? PREF_SOURCES : [])]), ""];
 }
 
 /** README.md's cells of a part's row: the part, its folder, how it is made, the material, how many, the file to upload

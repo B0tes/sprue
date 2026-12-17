@@ -723,7 +723,33 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   without DDP, and from partners in two countries outside it, as a parcel from each country, each with its own €150
   line and at least an item (each counting a line riding in the cart at its higher reading only, as Sprue can't say
   which parcel it goes in, so a parcel over €150 only with it may be over it),
-  where every parcel is up to €150 the figures adding up their duties and fees and the one shipping figure. A Craftcloud line riding in another shop's parcel counts toward that parcel's €150 by its own quote:
+  where every parcel is up to €150 the figures adding up their duties and fees and the one shipping figure. From
+  outside, where a partner's country has a trade agreement or customs union with the EU (`landed.ts`'s
+  `PREFERENTIAL`, DG Trade's table of agreements in place less four partnership and cooperation agreements; not the
+  EU's GSP or its overseas countries and territories), the low figure is the lower of the reading through IOSS and
+  the one without it: the parts from that country, taken as made there and declared in full (H1) with the preference
+  claimed (goods that benefit from the EU's preferential measures: of the country's preferential origin, or under a
+  customs union, Andorra's, San Marino's and Türkiye's, in free circulation there), pay their preferential rate,
+  counted as nothing, in place of the €3 (Delegated Regulation (EU) 2015/2446, Article 1, point (24), as replaced by
+  C(2026) 2760; the Commission's guidance, 5.4), and every price, the shipping, the €2 fee and the €3 on the other items (another country's parcel, what rides
+  along) take 22% VAT on import, for the fewest items: a price or shipping that does not say whether it holds VAT
+  counts as not holding it there. Not where a price or the shipping holds VAT, or a line riding along from a shop
+  outside the EU has its VAT charged at checkout (`iossRider`: its price holds it, or its shop's IOSS collects it
+  whatever its price says, `QUOTED`'s `ioss`, JLC3DP's by its notice; JLCCNC's page says so only of eligible orders):
+  collected at checkout from outside the EU, it is IOSS's, which takes the €3 all the same; the words then say so, and where the reading without IOSS is no lower, what it comes to. A rider's VAT from a seller
+  in the EU is that seller's, and one from a shop Sprue has no rule for, or that may be on either side of the border,
+  is not known to be IOSS's, so neither stops the reading without IOSS. Nor where another cart of the hand-off shows
+  the same seller charging VAT at checkout on a parcel up to €150 from outside the EU (`sellerIoss`: a price in a cart
+  of its shop or that cart's shipping holding VAT, or a line of its shop riding with VAT in its price): Sprue takes a
+  seller in IOSS to use it on all its parcels up to €150, so on this cart's too, and the words name that cart.
+  Where a parcel from such a country is up to €150 beside one over it, so there is no figure, the words say it takes
+  the €3 where its VAT is collected through IOSS and the preferential rate without IOSS; where a price in a parcel up
+  to €150 or the shipping holds VAT, or another cart shows the seller using IOSS, that the €3 stays; and where a line
+  riding along has its VAT charged at checkout, that it is through IOSS if the parcel holds that line, as Sprue can't
+  say which parcel does. A country is matched by its other names too (`OUTSIDE_ALIASES`, "&" for "and", a name written
+  inverted such as "Korea, Republic of" or "Korea (the Republic of)", a leading "Kingdom of", "Principality of", "Grand Duchy of" or "Commonwealth
+  of"), and `sprue validate` says whether a `shipsFrom` name
+  is read as one of them. A Craftcloud line riding in another shop's parcel counts toward that parcel's €150 by its own quote:
   where the quote names the country its partner ships from, by its word on VAT (a price with VAT from a partner in
   Germany counts without Italy's 22% at one reading and without Germany's 19% at the other, from anywhere else
   without Italy's 22%), and as not saying where it does not, or where the line is at Craftcloud's rate. From
