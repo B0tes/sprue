@@ -900,7 +900,8 @@ test("country names: a leading Kingdom of, Principality of or Commonwealth of is
   // Not a Republic of (the Republic of China is not China) or a Federation of (a part of Bosnia and Herzegovina).
   assert.deepEqual([sameCountry("Republic of China", "China"), preferentialCountry("Federation of Bosnia and Herzegovina")], [false, undefined]);
   for (const c of ["Kingdom of Norway", "Norway, Kingdom of", "Russian Federation", "Democratic Republic of the Congo", "Hashemite Kingdom of Jordan", "Federated States of Micronesia",
-    "Netherlands", "UK", "Dominican Republic", "Solomon Islands", "Palestinian Authority", "Korea, Republic of", "Occupied Palestinian Territory", "United Arab Emirates"])
+    "Netherlands", "UK", "Dominican Republic", "Solomon Islands", "Palestinian Authority", "Korea, Republic of", "Occupied Palestinian Territory", "United Arab Emirates",
+    "Principality of Liechtenstein", "Commonwealth of Dominica", "Grand Duchy of Luxembourg", "Union of the Comoros", "Sultanate of Oman", "State of Palestine"])
     assert.equal(takesThe(c), true, c);
   for (const c of ["Norway", "Japan", "China", "South Korea", "Saint Lucia", "Türkiye", "Republican Fab"]) assert.equal(takesThe(c), false, c);
 });
