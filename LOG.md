@@ -2,6 +2,48 @@
 
 Newest entry first. Each run adds one entry; Tobias can reply inline.
 
+## 2026-12-17 (the €3 waived for goods under an EU trade agreement)
+**Shipped:** the next item from PLAN's made-part quotes item, from the Italy rules.
+- From a Craftcloud partner in a country with a trade agreement or customs union with the EU (`landed.ts`
+  `PREFERENTIAL`, 80 countries: DG Trade's table of agreements in place, less the four partnership and cooperation
+  agreements Access2Markets does not count as trade agreements), the low figure from outside the EU is now the lower of
+  two readings: through IOSS, as before, and without it. Without IOSS the parts, taken as made there and declared in
+  full (H1) with the preference claimed, pay their preferential rate, counted as nothing, in place of the €3, and
+  every price, the shipping and the €2 fee take 22% VAT on import. Sources: Regulation (EU) 2026/382, Delegated
+  Regulation (EU) 2015/2446's point (24) as C(2026) 2760 replaces it, and the Commission's guidance of 5 October 2026
+  (5.3, 5.4): the preference can be claimed only where IOSS does not collect the VAT, and the €2 stays.
+- A hook at €40.00 without VAT from Japan with €10.00 of shipping was €63.80 to €67.10 and is €63.44 to €67.10.
+- Where a price or the shipping holds VAT, a line riding along from outside the EU has its VAT charged at checkout
+  (its price holds it, or it is JLC3DP's, whose IOSS collects it whatever its price says), or another cart (order A
+  beside order B) shows the same seller charging VAT at checkout, Sprue takes the parcel as IOSS's: the €3 stays and
+  the words say why. Where the reading without IOSS is not lower, the words give it after the low figure. A parcel up
+  to €150 beside one over it says the €3 is waived without IOSS.
+- The words name the arrangement as DG Trade's table does and the partner as its quote does, in running order
+  ("Korea, Republic of" and "Korea (the Republic of)" are the Republic of Korea), and `sprue validate` says whether it
+  reads a `shipsFrom` name as such a country (England, Scotland and Wales are not read as the United Kingdom). The
+  examples record no `shipsFrom`, so their figures are as before.
+
+**Checked:** new tests for each blocking case, one part and several, split carts, orders A and B, riders, over
+€150, country spellings and validate's notes. Planted faults: 116, all caught.
+**Review:** eight rounds, each finding checked by a second reader, two readers (numbers and words) each round. Round
+one found 7 (shipping that does not say read as holding VAT in the reading without IOSS, other spellings of the
+countries, a customs union's goods called of preferential origin, a rider from an EU seller blocking the reading,
+plurals and articles); round two 6 (names written inverted or with "&", a small parcel beside one over €150 saying
+nothing of the waiver, the shipping sentences naming no cart, two possessives, "the" before the Palestinian
+Authority); round three 5 (the sources missing in that over-€150 case, England, Scotland and Wales read as the United
+Kingdom, the arrangement named by the quote's spelling, "pays" for several parts, "low figure" for two orders); round
+four 2 (JLC3DP's IOSS collects the VAT of a line riding along whatever its price says, validate's "United Kingdom"
+without "the"); round five 4 (another cart of the same seller showing it uses IOSS, the over-€150 words where a price
+holds VAT, a JLC3DP rider counted twice, "Kingdom of Norway" not read as Norway); round six 2 (the README's line on
+what each item takes missed the exception, a doc comment out of place); round seven 2 (a citation's point number, "the"
+before a name in brackets); round eight none in the code and one comment. All fixed, with tests.
+**Preview:** https://anatomy-2-git-claude-2026-12-17-preferent-88da7d-b0tes-projects.vercel.app
+**PR:** #80, stacked on #79
+**Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product
+passes, seeded faults 11 of 11 caught with 0 false alarms, the board VERIFIED. Ponder not yet, unchanged ($5,371.43).
+Suite 763 tests: 758 pass here. The other 5 are the browser's quiet-console checks, which this container's Chromium
+fails with a GPU-stall warning on the base commit too (CI passed them on #79); CI's browser job runs them.
+
 ## 2026-12-16 (a JLC3DP parcel by EuroPacket)
 **Shipped:** the next item from PLAN's made-part quotes item, from the Italy rules.
 - catalog.json's `shippingVia` records the shipping service a shop's checkout ships the order by, for a figure read
