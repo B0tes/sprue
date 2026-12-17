@@ -121,15 +121,16 @@ const EU_ALIASES: Record<string, string> = { czechrepublic: "czechia", holland: 
 /** Other names of countries outside the EU, by their letters only (countryKey), as Sprue reads them: landed() counts a
  * parcel from each country a cart's quotes name, so two names of one are one country. A name not here is its own
  * country, which `sprue validate` notes (catalog.ts), so a country spelt two other ways is seen. A place with customs
- * of its own (Hong Kong) is not another name of its country. DG Trade's spellings of countries on PREFERENTIAL ("St
+ * of its own (Hong Kong) is not another name of its country, and a part of one (England, Scotland, Wales) is not read
+ * as all of it. DG Trade's spellings of countries on PREFERENTIAL ("St
  * Lucia", "Palestinian Authority") are here. */
 const OUTSIDE_ALIASES: Record<string, string> = { us: "unitedstates", usa: "unitedstates", unitedstatesofamerica: "unitedstates",
   uk: "unitedkingdom", gb: "unitedkingdom", greatbritain: "unitedkingdom", britain: "unitedkingdom",
   unitedkingdomofgreatbritainandnorthernireland: "unitedkingdom", prc: "china", prchina: "china", chinaprc: "china",
   peoplesrepublicofchina: "china", mainlandchina: "china", chinamainland: "china", hongkongsar: "hongkong", korea: "southkorea",
   republicofkorea: "southkorea", korearepublicof: "southkorea", turkiye: "turkey", uae: "unitedarabemirates",
-  russianfederation: "russia", republicofturkiye: "turkey", republicofturkey: "turkey", england: "unitedkingdom",
-  scotland: "unitedkingdom", wales: "unitedkingdom", stkittsandnevis: "saintkittsandnevis", stlucia: "saintlucia",
+  russianfederation: "russia", republicofturkiye: "turkey", republicofturkey: "turkey",
+  stkittsandnevis: "saintkittsandnevis", stlucia: "saintlucia",
   stvincentandthegrenadines: "saintvincentandthegrenadines", palestinianauthority: "palestine", stateofpalestine: "palestine",
   ivorycoast: "cotedivoire", swaziland: "eswatini", republicofmoldova: "moldova", macedonia: "northmacedonia",
   republicofnorthmacedonia: "northmacedonia", koreasouth: "southkorea", bosniaherzegovina: "bosniaandherzegovina",
@@ -181,7 +182,7 @@ export const PREFERENTIAL = [
   "Fiji", "Georgia", "Ghana", "Grenada", "Guatemala", "Guyana", "Honduras", "Iceland", "Israel", "Jamaica", "Japan",
   "Jordan", "Kenya", "Kosovo", "Lebanon", "Lesotho", "Liechtenstein", "Madagascar", "Mauritius", "Mexico", "Moldova",
   "Montenegro", "Morocco", "Mozambique", "Namibia", "New Zealand", "Nicaragua", "North Macedonia", "Norway",
-  "Palestine", "Panama", "Papua New Guinea", "Paraguay", "Peru", "Saint Kitts and Nevis", "Saint Lucia",
+  "Palestinian Authority", "Panama", "Papua New Guinea", "Paraguay", "Peru", "Saint Kitts and Nevis", "Saint Lucia",
   "Saint Vincent and the Grenadines", "Samoa", "San Marino", "Serbia", "Seychelles", "Singapore", "Solomon Islands",
   "South Africa", "South Korea", "Suriname", "Switzerland", "Trinidad and Tobago", "Tunisia", "Türkiye", "Ukraine",
   "United Kingdom", "Uruguay", "Vietnam", "Zimbabwe"

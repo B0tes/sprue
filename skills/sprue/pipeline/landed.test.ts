@@ -803,16 +803,19 @@ test("goods of preferential origin: from a partner in a country with an EU agree
   assert.deepEqual(["UK", "Turkey", "turkiye", "Republic of Korea", "Viet Nam", "japan.", "Cote d'Ivoire"].map(preferentialCountry),
     ["United Kingdom", "Türkiye", "Türkiye", "South Korea", "Vietnam", "Japan", "Côte d'Ivoire"]);
   // DG Trade's own spellings, and other names in use.
-  assert.deepEqual(["St Kitts and Nevis", "St Lucia", "St. Vincent and the Grenadines", "Palestinian Authority", "State of Palestine", "England", "Scotland", "Wales",
+  assert.deepEqual(["St Kitts and Nevis", "St Lucia", "St. Vincent and the Grenadines", "Palestinian Authority", "State of Palestine", "Palestine",
     "Ivory Coast", "Swaziland", "Republic of Türkiye", "Republic of Moldova", "Macedonia", "Republic of North Macedonia"].map(preferentialCountry),
-    ["Saint Kitts and Nevis", "Saint Lucia", "Saint Vincent and the Grenadines", "Palestine", "Palestine", "United Kingdom", "United Kingdom", "United Kingdom",
+    ["Saint Kitts and Nevis", "Saint Lucia", "Saint Vincent and the Grenadines", "Palestinian Authority", "Palestinian Authority", "Palestinian Authority",
       "Côte d'Ivoire", "Eswatini", "Türkiye", "Moldova", "North Macedonia", "North Macedonia"]);
   // "&" for "and", and names written inverted, as some lists write them; "Hong Kong, China" is not China.
   assert.deepEqual(["Trinidad & Tobago", "Bosnia & Herzegovina", "Bosnia-Herzegovina", "Antigua & Barbuda", "St. Kitts & Nevis", "St. Vincent & Grenadines",
     "Korea, South", "Korea (South)", "Korea, Republic of", "Bahamas, The", "Moldova, Republic of", "Palestine, State of", "Palestinian Territories"].map(preferentialCountry),
     ["Trinidad and Tobago", "Bosnia and Herzegovina", "Bosnia and Herzegovina", "Antigua and Barbuda", "Saint Kitts and Nevis", "Saint Vincent and the Grenadines",
-      "South Korea", "South Korea", "South Korea", "Bahamas", "Moldova", "Palestine", "Palestine"]);
+      "South Korea", "South Korea", "South Korea", "Bahamas", "Moldova", "Palestinian Authority", "Palestinian Authority"]);
   assert.deepEqual([sameCountry("Trinidad & Tobago", "Trinidad and Tobago"), sameCountry("Hong Kong, China", "China"), preferentialCountry("Korea, North")], [true, false, undefined]);
+  // England, Scotland and Wales are parts of the United Kingdom, not other names of it: Sprue reads none of them as on
+  // the list rather than guess, and `sprue validate` says so.
+  for (const c of ["England", "Scotland", "Wales"]) assert.equal(preferentialCountry(c), undefined, c);
   for (const c of ["China", "United States", "USA", "Hong Kong", "Taiwan", "India", "Australia", "Armenia", "Kazakhstan", "Syria", "Germany"]) assert.equal(preferentialCountry(c), undefined, c);
   // A part of €100.00 without VAT from Japan and €10.00 of shipping that does not say: through IOSS, 122 + 10 + 5;
   // without it, every price and the shipping with 22% and the fee with 22%, no duty: 122 + 12.20 + 2.44, lower. The

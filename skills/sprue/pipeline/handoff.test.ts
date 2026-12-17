@@ -1037,7 +1037,7 @@ test("in Italy: a Craftcloud cart from partners in two countries outside the EU 
   assert.ok(three.readme.includes("| Craftcloud | 2 parcels: hook and pin (China), lid (Japan) |"), three.readme);
   // One parcel over €150: no figure, the words naming it, the other's side said too (Japan's €3 through IOSS only).
   const over = quotedHandoff(t, [hook, lid], [from("hook", 160, "excluded", "China"), from("lid", 20, "excluded", "Japan"), ship]);
-  assert.ok(over.italy.includes("outside the EU, a parcel from each: the parcels are worth €160.00 from China and €20.00 from Japan (the goods, with any shipping Craftcloud's prices hold, and without VAT), the one from China over €150 (within €20 of it: customs converts at its own rate, so it may fall on either side) and the one from Japan up to €150. Over €150, the duty on the parcel from China is the parts' own tariff rate, not €3, and its VAT and the courier's fee are paid on import; the one from Japan, up to €150, takes the €3 duty an item where its VAT is collected through IOSS, but without IOSS its parts, taken as made there and declared in full (H1) with the preference claimed under the EU's preferential arrangement with Japan, pay the preferential rate in place of the €3. The parcels pay the EU's €2 handling fee for 2 items, one a parcel: you have no say in how the seller declares the parcels."), over.italy);
+  assert.ok(over.italy.includes("outside the EU, a parcel from each: the parcels are worth €160.00 from China and €20.00 from Japan (the goods, with any shipping Craftcloud's prices hold, and without VAT), the one from China over €150 (within €20 of it: customs converts at its own rate, so it may fall on either side) and the one from Japan up to €150. Over €150, the duty on the parcel from China is the parts' own tariff rate, not €3, and its VAT and the courier's fee are paid on import; the one from Japan, up to €150, takes the €3 duty an item where its VAT is collected through IOSS, but without IOSS its part, taken as made there and declared in full (H1) with the preference claimed under the EU's preferential arrangement with Japan, pays the preferential rate in place of the €3. The parcels pay the EU's €2 handling fee for 2 items, one a parcel: you have no say in how the seller declares the parcels."), over.italy);
   assert.ok(over.italy.includes("so it gives no figure from outside the EU, as the parcel from China is over €150."), over.italy);
   assert.ok(over.readme.includes("| None: it ships from outside the EU | Over €150: no figure |"), over.readme);
   // One that may be over: its two readings, and why.
@@ -1132,12 +1132,12 @@ test("in Italy: a Craftcloud cart from partners in three countries outside the E
   const two = quotedHandoff(t, parts, [from("hook", 180, "China"), from("lid", 175, "USA"), from("pin", 20, "Japan"), ship]);
   for (const s of [
     "the parcels are worth €180.00 from China, €175.00 from the USA and €20.00 from Japan (the goods, with any shipping Craftcloud's prices hold, and without VAT), the one from China over €150, the one from the USA over €150 and the one from Japan up to €150.",
-    "Over €150, the duty on the parcels from China and the USA is the parts' own tariff rate, not €3, and their VAT and the courier's fee are paid on import; the one from Japan, up to €150, takes the €3 duty an item where its VAT is collected through IOSS, but without IOSS its parts, taken as made there and declared in full (H1) with the preference claimed under the EU's preferential arrangement with Japan, pay the preferential rate in place of the €3. The parcels pay the EU's €2 handling fee for 3 items, one a parcel:",
+    "Over €150, the duty on the parcels from China and the USA is the parts' own tariff rate, not €3, and their VAT and the courier's fee are paid on import; the one from Japan, up to €150, takes the €3 duty an item where its VAT is collected through IOSS, but without IOSS its part, taken as made there and declared in full (H1) with the preference claimed under the EU's preferential arrangement with Japan, pays the preferential rate in place of the €3. The parcels pay the EU's €2 handling fee for 3 items, one a parcel:",
     "as the parcel from China is over €150 and the parcel from the USA is over €150.",
   ]) assert.ok(two.italy.includes(s), `${s}\n\n${two.italy}`);
   // One over and two up to it.
   const one = quotedHandoff(t, parts, [from("hook", 180, "China"), from("lid", 30, "USA"), from("pin", 20, "Japan"), ship]);
-  assert.ok(one.italy.includes("Over €150, the duty on the parcel from China is the parts' own tariff rate, not €3, and its VAT and the courier's fee are paid on import; the one from the USA, up to €150, takes the €3 duty an item; the one from Japan, up to €150, takes the €3 duty an item where its VAT is collected through IOSS, but without IOSS its parts, taken as made there and declared in full (H1) with the preference claimed under the EU's preferential arrangement with Japan, pay the preferential rate in place of the €3."), one.italy);
+  assert.ok(one.italy.includes("Over €150, the duty on the parcel from China is the parts' own tariff rate, not €3, and its VAT and the courier's fee are paid on import; the one from the USA, up to €150, takes the €3 duty an item; the one from Japan, up to €150, takes the €3 duty an item where its VAT is collected through IOSS, but without IOSS its part, taken as made there and declared in full (H1) with the preference claimed under the EU's preferential arrangement with Japan, pays the preferential rate in place of the €3."), one.italy);
   // Every parcel over: said once, and the duty for all of them.
   const all = quotedHandoff(t, parts.slice(0, 2), [from("hook", 180, "China"), from("lid", 175, "Japan"), ship]);
   for (const s of [
@@ -1837,20 +1837,44 @@ test("in Italy: parts from a partner in a country with an EU agreement may skip 
   // A country whose name takes "the", or is written inverted.
   const dr = quotedHandoff(t, [hook], [from("hook", 40, "excluded", "Dominican Republic")]);
   assert.ok(dr.italy.includes("and the part from the Dominican Republic, taken as made there, is declared in full (H1) with the preference claimed under the EU's preferential arrangement with the Dominican Republic,"), dr.italy);
-  for (const [c, said] of [["Palestinian Authority", "the Palestinian Authority"], ["Korea, Republic of", "the Republic of Korea"], ["Bahamas, The", "the Bahamas"]]) {
+  // The partner as its quote names it, and the arrangement as DG Trade's table does.
+  for (const [c, said, with_] of [["Palestinian Authority", "the Palestinian Authority", "the Palestinian Authority"], ["Occupied Palestinian Territory", "the Occupied Palestinian Territory", "the Palestinian Authority"],
+    ["Korea, Republic of", "the Republic of Korea", "South Korea"], ["Bahamas, The", "the Bahamas", "the Bahamas"], ["Great Britain", "Great Britain", "the United Kingdom"]]) {
     const x = quotedHandoff(t, [hook], [from("hook", 40, "excluded", c)]);
-    assert.ok(x.italy.includes(`From Craftcloud's partner in ${said} (catalog.json shopQuote.shipsFrom)`) && x.italy.includes(`under the EU's preferential arrangement with ${said}, so it pays`), x.italy);
+    assert.ok(x.italy.includes(`From Craftcloud's partner in ${said} (catalog.json shopQuote.shipsFrom)`) && x.italy.includes(`and the part from ${said}, taken as made there, is declared in full (H1) with the preference claimed under the EU's preferential arrangement with ${with_}, so it pays`), x.italy);
   }
+  // A country whose name ends "Republic" takes "the" too.
+  const kg = quotedHandoff(t, [hook, lid], [from("hook", 40, "excluded", "Japan"), from("lid", 20, "excluded", "Kyrgyz Republic")]);
+  assert.ok(kg.italy.includes("From Craftcloud's partners in Japan and the Kyrgyz Republic (catalog.json shopQuote.shipsFrom)"), kg.italy);
+  // Orders A and B, each read without IOSS: the words say both low figures.
+  const orders = (la: Quotes["lines"], lb: Quotes["lines"]) => {
+    const whole = noQuote(la);
+    whole.phases = [{ ...noQuote(la), name: "A", units: 1 }, { ...noQuote(lb), name: "B", units: 1 }];
+    return sectionOf(text(renderHandoff({ ...rig(t, [hook], { units: 2, firstArticle: 1, quotes: whole }), fx: FX }), "README.md"), "In Italy, in euros");
+  };
+  // €10.00 and €8.00 that do not say, no shipping: 12.20 + 2.44 is below 10 + 5 through IOSS.
+  const unsaidAB = orders([from("hook", 10, "not stated", "Japan")], [from("hook", 8, "not stated", "Japan")]);
+  assert.ok(unsaidAB.includes("but as not holding it in both figures of Craftcloud's order A cart and Craftcloud's order B cart, whose low figures read the VAT as collected on import."), unsaidAB);
+  assert.ok(unsaidAB.includes("The low figures of Craftcloud's order A cart and Craftcloud's order B cart count no €3 duty on the part from Japan (catalog.json shopQuote.shipsFrom)"), unsaidAB);
+  const shipAB = orders([from("hook", 40, "excluded", "Japan"), ship], [from("hook", 60, "excluded", "Japan"), ship]);
+  assert.ok(shipAB.includes("with 22% VAT in both figures, as Sprue does not know whether it holds VAT and the low figures read the VAT as collected on import, not at checkout through IOSS."), shipAB);
   // In parcels, the shipping's words say the parcels' VAT.
   const parcels = quotedHandoff(t, [hook, lid], [from("hook", 30, "excluded", "China"), from("lid", 20, "excluded", "Japan"), ql("ship:Craftcloud", "Craftcloud", 5)]);
   assert.ok(parcels.italy.includes("as Sprue does not know whether it holds VAT and the low one reads the parcels' VAT as collected on import, not at checkout through IOSS (below)."), parcels.italy);
   // A parcel from Japan up to €150 beside one from China over it: no figure, and the €3 on Japan's through IOSS only.
   const over = quotedHandoff(t, [hook, lid, pin], [from("hook", 200, "excluded", "China"), from("lid", 20, "excluded", "Japan"), from("pin", 20, "excluded", "USA")], "lid");
   assert.ok(over.italy.includes("Over €150, the duty on the parcel from China is the parts' own tariff rate, not €3, and its VAT and the courier's fee are paid on import; the one from the USA, up to €150, takes the €3 duty an item; "
-    + "the one from Japan, up to €150, takes the €3 duty an item where its VAT is collected through IOSS, but without IOSS its parts, taken as made there and declared in full (H1) with the preference claimed under the EU's preferential arrangement with Japan, pay the preferential rate in place of the €3. The parcels pay the EU's €2 handling fee"), over.italy);
+    + "the one from Japan, up to €150, takes the €3 duty an item where its VAT is collected through IOSS, but without IOSS its part, taken as made there and declared in full (H1) with the preference claimed under the EU's preferential arrangement with Japan, pays the preferential rate in place of the €3. The parcels pay the EU's €2 handling fee"), over.italy);
+  // Its words make the claim, so its sources are cited, though the cart has no figure.
+  for (const k of pref) assert.ok(over.italy.includes(k === "EU_UHF_PREF" ? SOURCES[k].note! : SOURCES[k].url), k);
+  // Two parts in the parcel from Japan, and one from the UK: their parts pay, under the arrangements with both.
+  const overTwo = quotedHandoff(t, [hook, lid, pin, cap], [from("hook", 200, "excluded", "China"), from("lid", 20, "excluded", "Japan"), from("pin", 20, "excluded", "Japan"), from("cap", 20, "excluded", "UK")], "lid");
+  assert.ok(overTwo.italy.includes("the ones from Japan and the UK, up to €150, take the €3 duty an item where their VAT is collected through IOSS, but without IOSS their parts, taken as made there and declared in full (H1) with the preference claimed under the EU's preferential arrangements with Japan and the United Kingdom, pay the preferential rate in place of the €3."), overTwo.italy);
+  const overJp = quotedHandoff(t, [hook, lid, pin], [from("hook", 200, "excluded", "China"), from("lid", 20, "excluded", "Japan"), from("pin", 20, "excluded", "Japan")], "lid");
+  assert.ok(overJp.italy.includes("the one from Japan, up to €150, takes the €3 duty an item where its VAT is collected through IOSS, but without IOSS its parts, taken as made there and declared in full (H1) with the preference claimed under the EU's preferential arrangement with Japan, pay the preferential rate in place of the €3."), overJp.italy);
   // From the UK, with a line riding along: its item pays the €3. 48.80 + 2.44 x 2 + 3.66.
   const uk = quotedHandoff(t, [hook], [from("hook", 40, "excluded", "UK"), { ...ql("cable", "Adafruit", 10), shipsWith: "Craftcloud" }]);
-  assert.ok(uk.italy.includes("The low figure, €57.34, is the part with 22% VAT, and €8.54: the fee for 2 items, and the duty for the item of what rides along, both with 22% VAT, as when the parcel's VAT is collected on import, not at checkout through IOSS, and the part from the UK, taken as made there, is declared in full (H1) with the preference claimed under the EU's preferential arrangement with the UK,"), uk.italy);
+  assert.ok(uk.italy.includes("The low figure, €57.34, is the part with 22% VAT, and €8.54: the fee for 2 items, and the duty for the item of what rides along, both with 22% VAT, as when the parcel's VAT is collected on import, not at checkout through IOSS, and the part from the UK, taken as made there, is declared in full (H1) with the preference claimed under the EU's preferential arrangement with the United Kingdom,"), uk.italy);
   // From China or the United States: no word of it, and no sources for it.
   for (const c of ["China", "United States"]) {
     const none = quotedHandoff(t, [hook], [from("hook", 40, "excluded", c), ship]);
