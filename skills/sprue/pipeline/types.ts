@@ -300,7 +300,7 @@ export type FaultEdit = {
 export type FaultList = {
   slug: string;
   note?: string;
-  faults: { id: string; area: "mechanical" | "pcb" | "bom"; fault: string; edit: FaultEdit[]; expect: string[] }[];
+  faults: { id: string; area: "mechanical" | "pcb" | "bom" | "figure"; fault: string; edit: FaultEdit[]; expect: string[] }[];
   known: { problem: string; why: string }[];
 };
 

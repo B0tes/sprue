@@ -654,7 +654,8 @@ const SKILL = fileURLToPath(new URL("../../", import.meta.url));
  * euro rate only sprue handoff's words read, which no gate's verdict turns on. */
 export const gateCode = (rel: string) => !rel.endsWith(".test.ts") && rel !== "pipeline/fx.json";
 
-/** One sha256 over the code of Sprue's gates (gateCode) in pipeline/, cad/ and bin/ of the skill at `root`. */
+/** One sha256 over the code of Sprue's gates (gateCode) in pipeline/, cad/, bin/ and kit/ (the drawing kit the figure
+ * and its checks in `sprue all` run on) of the skill at `root`. */
 export function gatesDigest(root = SKILL): string {
   const h = createHash("sha256");
   const walk = (rel: string) => {
@@ -664,7 +665,7 @@ export function gatesDigest(root = SKILL): string {
       else if (e.isFile() && gateCode(`${rel}/${e.name}`)) h.update(`${rel}/${e.name}\0`).update(readFileSync(join(root, rel, e.name))).update("\0");
     }
   };
-  for (const d of ["pipeline", "cad", "bin"]) if (existsSync(join(root, d))) walk(d);
+  for (const d of ["pipeline", "cad", "bin", "kit"]) if (existsSync(join(root, d))) walk(d);
   return h.digest("hex");
 }
 

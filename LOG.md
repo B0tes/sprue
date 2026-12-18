@@ -2,6 +2,36 @@
 
 Newest entry first. Each run adds one entry; Tobias can reply inline.
 
+## 2026-12-18 (seeded faults the figure catches)
+**Shipped:** PLAN's item on what `sprue faults` reads of the figure.
+- `sprue faults` now reads the problems the figure prints in its part of `sprue all` (a BOM line neither drawn nor
+  hidden, a part drawn with NaN), as a `figure` gate. Before, it read only the figure's error line, so a fault only the
+  figure catches read as missed. The figure writes these problems to no file, so its printed lines are the only place
+  to read them; the rest of what `sprue all` prints is still not read, since its other stages write their findings to
+  files.
+- A fault in `reference/faults.json` may now have `area: "figure"`. The keypad adds two: its rubber feet left out of
+  the figure, and a keycap whose dish is drawn with NaN from a misspelt spec field (`topMM`). Each is caught only by the
+  figure, so the old reading would have missed both.
+- The gates' digest (`sprue:gates`), which tells whether `faults.json` is of the gates as they are, now covers
+  `kit/`, the drawing kit the figure is checked with.
+- README, `run.md`, `formats.md` and `docs/pipeline.md` say thirteen faults and where each problem is read from.
+- Not taken today: the next Italy rules on line 56. JLCCNC's EU customs FAQ (last updated 27 June 2026, read again
+  today) still names no EuroPacket and says nothing of the handling fee, and a JLC3DP shipping figure needs a checkout
+  quote, which waits for Tobias.
+
+**Checked:** new tests for the figure's lines (its part of the output only, other stages' ✗ lines left out, a figure
+that was skipped, deeper indents, error lines), the `figure` area, and the digest changing with the kit. Planted
+faults: 8, all caught.
+**Review:** two rounds, each finding checked by a second reader. Round one found 6 (the digest left out the drawing
+kit, the README's count, two docs that named no figure gate, a sentence that said every printed line is read, and the
+records this rerun regenerates); round two none in the code (one point on a label, refuted). All fixed.
+**Preview:** https://anatomy-2-git-claude-2026-12-18-figure-faults-b0tes-projects.vercel.app
+**PR:** #81, stacked on #80
+**Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product
+passes, seeded faults 13 of 13 caught with 0 false alarms, the board VERIFIED. Ponder not yet, unchanged ($5,371.43).
+Suite 763 tests: 758 pass here. The other 5 are the browser's quiet-console checks, which this container's Chromium
+fails with a GPU-stall warning (CI passed them on #80); CI's browser job runs them.
+
 ## 2026-12-17 (the €3 waived for goods under an EU trade agreement)
 **Shipped:** the next item from PLAN's made-part quotes item, from the Italy rules.
 - From a Craftcloud partner in a country with a trade agreement or customs union with the EU (`landed.ts`
