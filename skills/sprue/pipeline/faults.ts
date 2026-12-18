@@ -1,12 +1,13 @@
 // Seeded faults (`sprue faults <slug>`): the checks, checked. Each fault in products/<slug>/reference/faults.json is
-// put into a copy of the product (a param, a BOM line, an offer, a line of the CAD or of the board code), and the
-// copy goes through every gate a user's run would: sprue cad (the parts, the board, its read-back and the
-// whole-product check), sprue verify, sprue validate and sprue all (the checks, the quote and the score). A copy with
-// no fault goes through the same, and a fault counts as caught only by a problem that copy does not have (numbers
-// aside) which names what the fault broke: a design that already fails a gate would otherwise "catch" any fault at
-// all. What the clean copy reports is held to the list's `known` problems, real ones each with why; any other is a
-// false alarm. It writes products/<slug>/faults.json, which the score reads (score.ts faultsAudit). Nothing in the
-// product itself is touched: every copy is in a temporary folder, removed at the end (kept with --keep).
+// put into a copy of the product (a param, a BOM line, an offer, a line of the CAD, the board code or the figure), and
+// the copy goes through every gate a user's run would: sprue cad (the parts, the board, its read-back and the
+// whole-product check), sprue verify, sprue validate and sprue all (the figure, the checks, the quote and the score;
+// the figure's problems are read from what all prints, as it writes them to no file). A copy with no fault goes through
+// the same, and a fault counts as caught only by a problem that copy does not have (numbers aside) which names what the
+// fault broke: a design that already fails a gate would otherwise "catch" any fault at all. What the clean copy reports
+// is held to the list's `known` problems, real ones each with why; any other is a false alarm. It writes
+// products/<slug>/faults.json, which the score reads (score.ts faultsAudit). Nothing in the product itself is touched:
+// every copy is in a temporary folder, removed at the end (kept with --keep).
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";

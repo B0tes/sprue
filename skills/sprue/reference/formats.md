@@ -178,7 +178,7 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   edits, before or after any step, was made is not run. An edit with any other key, a path out of the product, or one
   that changes nothing, is refused, since its copy would be the clean one and read as a fault the gates missed. `expect` lists
   the words (a part such as `ins1`, a line, a param) one of which a problem must name to catch it: a problem any gate
-  writes to its file (`checks.json`, `system.json`, `pcb/`, the score), one `validate` or `cad` prints, a command's
+  writes to its file (`checks.json`, `system.json`, `pcb/`, the score), validate's list, a BOM print `cad` says it did not build, a command's
   error line, or one the figure prints in its part of `sprue all` (a line neither drawn nor hidden, a part drawn with
   NaN), which it writes to no file. `known` is the
   problems the clean design really has, each with why: they are not false alarms.
@@ -1144,7 +1144,8 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   (when it has `cad/`), `sprue verify` (when it has a board), `sprue validate` and `sprue all`; so does a copy with
   no fault, `control`. A problem is `{ gate, text }`, from a command's error line, validate's list, the failed
   checks, `pcb/drc.json`'s errors, the failed layers of `pcb/verify.json` that hold the board back (KiCad's verdict
-  on a board fault is `kicad`, apart), each failing gate of `system.json`, a BOM print `sprue cad` did not build and
+  on a board fault is `kicad`, apart), each failing gate of `system.json`, a BOM print `sprue cad` did not build, the figure's problems in its part
+  of `sprue all` (gate `figure`: a line neither drawn nor hidden, a part drawn with NaN) and
   the score's misses (a missing role, an unpriced line, the cost out of its band, a file not ok). One that only says a stage did not run on these files
   (of an earlier design, not generated yet, no board zip for the whole-product check since the audit stopped it) is
   in `stale`, never a catch. A fault is `caught` only by a problem the
@@ -1172,4 +1173,5 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   the product that no one can follow, how it fails; and so is each folder that holds nothing counted (but
   `firmware/`, which `sprue pcb` makes), as `<folder>/`, since a copy makes it even so and `sprue cad` runs or not by
   whether `cad/` is there),
-  and of the gates' code (`pipeline/`, `cad/` and `bin/` but tests and `pipeline/fx.json`) as `sprue:gates`.
+  and of the gates' code (`pipeline/`, `cad/`, `bin/` and `kit/`, the drawing kit the figure is checked with, but tests
+  and `pipeline/fx.json`) as `sprue:gates`.

@@ -467,7 +467,7 @@ test("a check runs, is skipped when the design has none of its params, and fails
   assert.ok(!off.skipped?.some((s) => s.id === "usb-power"));
 });
 
-test("the gates' digest: their code changes it; their tests and pipeline/fx.json, the euro rate, do not", () => {
+test("the gates' digest: their code and the drawing kit change it; their tests and pipeline/fx.json, the euro rate, do not", () => {
   const root = join(dir, "skill-digest");
   const put = (rel: string, body: string) => { mkdirSync(join(root, rel, ".."), { recursive: true }); writeFileSync(join(root, rel), body); };
   put("pipeline/gates.ts", "export const a = 1;\n");
@@ -475,6 +475,7 @@ test("the gates' digest: their code changes it; their tests and pipeline/fx.json
   put("pipeline/fx.json", '{"usdPerEur":1.1}\n');
   put("pipeline/sub/fx.json", "{}\n");
   put("bin/sprue", "#!/bin/sh\n");
+  put("kit/iso-kit.mjs", "export const b = 1;\n");
   const first = gatesDigest(root);
   put("pipeline/gates.test.ts", "test 2\n");
   put("pipeline/fx.json", '{"usdPerEur":1.2}\n');
@@ -484,6 +485,9 @@ test("the gates' digest: their code changes it; their tests and pipeline/fx.json
   const second = gatesDigest(root);
   put("pipeline/gates.ts", "export const a = 2;\n");
   assert.notEqual(gatesDigest(root), second, "a gate's code changed and the digest did not");
+  const third = gatesDigest(root);
+  put("kit/iso-kit.mjs", "export const b = 2;\n");
+  assert.notEqual(gatesDigest(root), third, "the kit the figure is drawn with changed and the digest did not");
   assert.equal(gateCode("pipeline/fx.json"), false);
   assert.equal(gateCode("pipeline/landed.ts"), true);
   assert.equal(gateCode("cad/fx.json"), true);
