@@ -258,7 +258,8 @@ test("the fault list is held to its shape before anything runs", () => {
   assert.throws(() => readFaultList(list([fault, fault])), /a: the id is taken/);
   assert.throws(() => readFaultList(list([{ ...fault, id: "clean" }])), /clean: the id is taken/);
   assert.throws(() => readFaultList(list([{ ...fault, id: "A b" }])), /lower-case letters/);
-  assert.throws(() => readFaultList(list([{ ...fault, area: "firmware" }])), /area must be/);
+  assert.throws(() => readFaultList(list([{ ...fault, area: "firmware" }])), /area must be mechanical, pcb, bom or figure/);
+  assert.equal(readFaultList(list([{ ...fault, area: "figure" }])).faults[0].area, "figure");
   assert.throws(() => readFaultList(list([{ ...fault, expect: [] }])), /expect must be a list/);
   assert.throws(() => readFaultList(list([{ ...fault, expect: "x" }])), /expect must be a list/, "a string is not a list, though it has a length");
   assert.throws(() => readFaultList(list([{ ...fault, edit: [] }])), /edit must be a list of edits/);
@@ -459,13 +460,21 @@ test("every gate's problems are collected, and a stage that did not run is said 
   const got = collect(dir, [
     { step: "cad", code: 1, out: "", err: `Traceback (most recent call last):\n  File "top.py", line 3\nValueError: the lid's boss is outside the plate\n✗ cad: Command failed: python3 ${dirname(dirname(dir))}/products/x/cad\n` },
     { step: "validate", code: 1, out: "  ✗ bom.json: sw has no role\n  · pending\n", err: "" },
-    { step: "all", code: 0, out: "  ✗ printed by all, not a problem list\n", err: "" },
+    { step: "all", code: 0, out: "  ✗ printed by all, not a problem list\n· design: figure\n" +
+      "  ✗ feet (Adhesive rubber foot) is neither drawn nor hidden: add fig.part(\"feet\", ...) or fig.hidden(\"feet\", why)\n" +
+      "  ⚑ sw: drawn 8, the BOM needs 9 per unit\n  · step 3 has no caption\n    ✗ indented deeper, not the figure's\n" +
+      "wrote (with problems) products/x/figure.svg, figure.json and view.html\n" +
+      "  ✗ fig.part(\"cap\"): its drawing has NaN or undefined in it (9 calls)\n· design: check\n  ✗ mx-plate: Cutout 13.5 mm (14.0)\n" +
+      "· design: figure skipped, no products/x/figure.mjs yet\n  ✗ not the figure's either\n", err: "" },
   ]);
   const texts = got.problems.map((p) => `${p.gate} | ${p.text}`);
   assert.deepEqual(texts, [
     "cad:crash | ValueError: the lid's boss is outside the plate",
     "cad:crash | Command failed: python3 products/x/cad",
     "validate | bom.json: sw has no role",
+    // The figure writes its problems to no file: they are read from its part of sprue all, and nothing else all prints.
+    "figure | feet (Adhesive rubber foot) is neither drawn nor hidden: add fig.part(\"feet\", ...) or fig.hidden(\"feet\", why)",
+    "figure | fig.part(\"cap\"): its drawing has NaN or undefined in it (9 calls)",
     "checks | mx-plate: Cutout 13.5 mm (14.0)",
     "pcb | track GND #5 on B.Cu is 0.20 mm wide, the minimum is 0.25 mm",
     "readback | OPEN: GP10 is in 2 pieces",

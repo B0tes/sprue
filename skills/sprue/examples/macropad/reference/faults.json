@@ -90,6 +90,26 @@
       "fault": "the BOM buys 8 switches for 9 keys",
       "edit": [{ "file": "bom.json", "set": { "lines[id=sw].qtyPerUnit": 8 } }],
       "expect": ["switches", "sw"]
+    },
+    {
+      "id": "feet-undrawn",
+      "area": "figure",
+      "fault": "the figure leaves out the rubber feet the BOM buys, neither drawing them nor saying why they are hidden (only the figure reads what it draws)",
+      "edit": [{ "file": "figure.mjs", "replace": [{
+        "from": "    if (item.foot) fig.part(\"feet\", footOf(item.at), { step: 7, lift: rise(UP.feet) });",
+        "to": "    if (item.foot) continue;"
+      }] }],
+      "expect": ["feet"]
+    },
+    {
+      "id": "cap-nan",
+      "area": "figure",
+      "fault": "the figure reads the keycap's top as topMM, a field its spec does not have, so each keycap's dish is drawn with NaN",
+      "edit": [{ "file": "figure.mjs", "replace": [{
+        "from": "k.circleRing(x, y, CAP.topMm * 0.42, 40)",
+        "to": "k.circleRing(x, y, CAP.topMM * 0.42, 40)"
+      }] }],
+      "expect": ["cap"]
     }
   ],
   "known": []

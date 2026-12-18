@@ -161,7 +161,7 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
 - `reference/reference.json` (optional, for scoring): `{ slug, source: url, units, roles: [{ role, spec, qtyPerUnit }],
   batchUsd: { low, high, basis } }`
 - `reference/faults.json` (optional, for `sprue faults`): `{ slug, note?, faults: [{ id, area, fault, edit, expect }],
-  known: [{ problem, why }] }`. Each fault breaks a copy of the product in one way: `area` is mechanical, pcb or bom;
+  known: [{ problem, why }] }`. Each fault breaks a copy of the product in one way: `area` is mechanical, pcb, bom or figure;
   `fault` says what it breaks; `edit` is `[{ file, set?, delete?, replace?, copy?, after?, optional? }]`: in any file
   `replace` is `[{ from, to }]`, each `from` found exactly once in the file as it stands; then in a JSON file `set`
   maps a path such as `params.caseWallMm` or `lines[id=sw].qtyPerUnit` to its new value and `delete` lists paths (each
@@ -177,7 +177,10 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   `optional: true` skips the edit when the product has no such file (`offers.digikey.json`); a fault none of whose
   edits, before or after any step, was made is not run. An edit with any other key, a path out of the product, or one
   that changes nothing, is refused, since its copy would be the clean one and read as a fault the gates missed. `expect` lists
-  the words (a part such as `ins1`, a line, a param) one of which a problem must name to catch it. `known` is the
+  the words (a part such as `ins1`, a line, a param) one of which a problem must name to catch it: a problem any gate
+  writes to its file (`checks.json`, `system.json`, `pcb/`, the score), one `validate` or `cad` prints, a command's
+  error line, or one the figure prints in its part of `sprue all` (a line neither drawn nor hidden, a part drawn with
+  NaN), which it writes to no file. `known` is the
   problems the clean design really has, each with why: they are not false alarms.
 - `rules.ts` (optional): plain TypeScript, no imports needed.
 

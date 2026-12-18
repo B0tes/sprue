@@ -64,7 +64,7 @@ export function readFaultList(dir: string): FaultList {
     if (!f.id || !/^[a-z0-9-]+$/.test(f.id)) say(`a fault's id must be lower-case letters, digits and dashes (got ${JSON.stringify(f.id)})`);
     if (ids.has(f.id) || f.id === "clean") say(`${f.id}: the id is taken`);
     ids.add(f.id);
-    if (!["mechanical", "pcb", "bom"].includes(f.area)) say(`${f.id}: area must be mechanical, pcb or bom`);
+    if (!["mechanical", "pcb", "bom", "figure"].includes(f.area)) say(`${f.id}: area must be mechanical, pcb, bom or figure`);
     if (!f.fault || typeof f.fault !== "string") say(`${f.id}: fault (what it breaks, in words) is empty`);
     if (!Array.isArray(f.expect) || !f.expect.length || !f.expect.every((w) => typeof w === "string" && w.trim()))
       say(`${f.id}: expect must be a list of the parts, lines or words a problem must name to catch it`);
@@ -259,8 +259,10 @@ export function collect(dir: string, said: Said[]): { problems: Problem[]; stale
     }
   };
   // A command that stopped with an error says why on one line (cli.ts), and a part or board code that threw names
-  // its exception (a Python traceback's last line, or Node's); validate lists what is missing, and cad a BOM line's
-  // print it did not build.
+  // its exception (a Python traceback's last line, or Node's); validate lists what is missing, cad a BOM line's print
+  // it did not build, and the figure, in its part of sprue all (from "· design: figure" to the next stage's "· "), what
+  // its drawing gets wrong (figure.ts: a line neither drawn nor hidden, a part drawn with NaN), which it writes to no
+  // file. sprue all's other lines are not read: what its other stages find is in the files below.
   for (const s of said) {
     for (const line of s.err.split("\n")) {
       const m = /^✗ \w+: (.*)$/.exec(line.trim()) ?? /^([A-Z]\w*(?:Error|Exception)\b.*)$/.exec(line.trim());
@@ -269,6 +271,14 @@ export function collect(dir: string, said: Said[]): { problems: Problem[]; stale
     if (s.step === "validate" || s.step === "cad") for (const line of s.out.split("\n")) {
       const m = s.step === "validate" ? /^\s*✗ (.*)$/.exec(line) : /^\s*✗ ([\w-]+: \S+ not built)$/.exec(line);
       if (m) raw.push({ gate: s.step, text: m[1] });
+    }
+    if (s.step === "all") {
+      let figure = false;
+      for (const line of s.out.split("\n")) {
+        if (line.startsWith("· ")) figure = /^· design: figure$/.test(line.trimEnd());
+        const m = figure ? /^ {2}✗ (.*)$/.exec(line) : null;
+        if (m) raw.push({ gate: "figure", text: m[1] });
+      }
     }
   }
   for (const c of read<Checks>("checks.json")?.checks ?? []) if (c.status === "fail") raw.push({ gate: "checks", text: `${c.id}: ${c.detail}` });
