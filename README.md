@@ -7,7 +7,7 @@ Idea to RFQ. Part of Tobias's World idea lab.
 ## Install
 
 You need [Claude Code](https://claude.com/claude-code) and Node 22.15 or newer. The CAD step also needs Python 3 with
-build123d (`python3 -m pip install build123d`; on Homebrew Python, install it in a venv and start Claude Code from
+build123d (`python3 -m pip install build123d==0.14.0`; on Homebrew Python, install it in a venv and start Claude Code from
 there). Reading a board's files back (`sprue verify`) needs Python 3.12 or newer with gerbonara and shapely, in
 a venv of their own that `sprue verify` finds by itself:
 `python3 -m venv --clear ~/.cache/sprue/venv && ~/.cache/sprue/venv/bin/python -m pip install --no-deps -r ~/.claude/skills/sprue/pipeline/pcb/requirements.txt`

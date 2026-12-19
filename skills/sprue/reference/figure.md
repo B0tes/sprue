@@ -48,8 +48,8 @@ export default function draw({ k, G, T, fig, params, bom, design, line, spec, bo
 
 - `k` is `kit/iso-kit.mjs`, `G` is `kit/lathe.mjs` (round parts on any axis), `T` is `kit/tube.mjs` (cables, pipes,
   hoses). They are passed in, so the product folder never imports anything by path.
-- `params` is `design.json` `params`, `bom` is `bom.json`, `design` is all of `design.json`. Read every size from
-  them, so an edit moves the figure and the CAD together. A size the figure needs that isn't there yet goes into
+- `params` is `design.json` `params`, `bom` is `bom.json`, `design` is all of `design.json` but its `costNotes`
+  and `estimates`, words for people. Read every size from them, so an edit moves the figure and the CAD together. A size the figure needs that isn't there yet goes into
   `params` (or the BOM line's `spec`) first, from the datasheet.
 - `line(id)` is a BOM line and `spec(id)` its `spec`. Read lines through them: a line bom.json doesn't have stops
   the figure with `bom.json has no <id> line, which figure.mjs draws`, rather than on whatever its missing numbers

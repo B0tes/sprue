@@ -6,14 +6,15 @@
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
 import type { Bom, Checks, Design, FaultsReport, Quotes, Reference, SystemCheck } from "../types.ts";
 import { runChecks } from "./check.ts";
-import { BOM_FOR_ONE_UNIT, bomForOneUnit, DESIGN_PARAMS, UNREAD_LINE_FIELDS, buildRecord, designParams, exportRecord, exportStale, faultsInputs, gateCode, gatesDigest, meshAudit, score, systemAudit, systemInputs, volumeMismatch, withSystem } from "./score.ts";
+import { BOM_FOR_ONE_UNIT, bomForOneUnit, DESIGN_PARAMS, UNREAD_LINE_FIELDS, buildRecord, designParams, exportRecord, exportStale, faultsInputs, gateCode, gatesDigest, meshAudit, score, systemAudit, systemInputs, volumeMismatch, withoutWords, withSystem } from "./score.ts";
 
 type V = [number, number, number];
 type Tri = [V, V, V];
@@ -291,6 +292,137 @@ test("a product that lists seeded faults passes only with each caught and no fal
   } finally {
     for (const f of ["reference", "faults.json", "notes.md"]) rmSync(join(dir, f), { recursive: true, force: true });
   }
+});
+
+test("faults.json hashes design.json without its words for people and design.md empty: a cost note, an estimate or design.md's text leaves it current, any other edit makes it stale", () => {
+  const root = join(dir, "faults-inputs"), design = join(root, "design.json"), pretty = (o: unknown) => JSON.stringify(o, null, 2) + "\n";
+  const base = { slug: "t", summary: "a box", architecture: ["USB 5V -> Pico VSYS"], params: { wallMm: 2 }, keyMap: { K1: "GP2" }, assembly: ["Wire K1 GP2"] };
+  const sha = (b: string | Buffer) => createHash("sha256").update(b).digest("hex");
+  // base with more members written in before its closing brace, as bytes.
+  const end = pretty(base).lastIndexOf("\n}");
+  const at = (text: string | Buffer) => Buffer.concat([Buffer.from(pretty(base).slice(0, end)), Buffer.from(",\n  "), Buffer.from(text), Buffer.from(pretty(base).slice(end))]);
+  mkdirSync(root, { recursive: true });
+  try {
+    writeFileSync(design, pretty(base));
+    const first = faultsInputs(root), key = () => faultsInputs(root)["design.json"];
+    assert.equal(first["design.json"], sha(pretty(base)), "with no words for people, the file as it is");
+    // A cost note added where there was none, more of them and an estimate, both emptied and moved, as sprue and Claude
+    // write the file; a word named with an escape, named twice, or holding escaped quotes and backslashes.
+    for (const text of [pretty({ ...base, costNotes: ["Duty: about $4"] }), pretty({ ...base, costNotes: ["Duty", "Shipping"], estimates: ["Lid mass 8 g"] }),
+      pretty({ costNotes: [], ...base, estimates: [] }), at('"estim\\u0061tes": ["y", "]\\"["]'), at('"costNotes": ["s"], "costNotes": ["x"]'),
+      at('"costNotes": ["C:\\\\", "\\\\"], "estimates": ["20 \u00b0C"]')]) {
+      writeFileSync(design, text);
+      assert.deepEqual(faultsInputs(root), first, text.toString().slice(0, 200));
+    }
+    // The same with CRLF line ends.
+    const crlf = (o: unknown) => pretty(o).replace(/\n/g, "\r\n");
+    writeFileSync(design, crlf(base));
+    const windows = key();
+    for (const o of [{ ...base, costNotes: ["Duty: about $4"] }, { estimates: ["Lid mass 8 g"], ...base, costNotes: [] }]) {
+      writeFileSync(design, crlf(o));
+      assert.equal(key(), windows, JSON.stringify(o));
+    }
+    // design.md is there empty in each copy, as it is there in the product: its text is no input, being there is.
+    writeFileSync(design, pretty(base));
+    for (const text of ["# Box\n", "# Box, again\n", ""]) {
+      writeFileSync(join(root, "design.md"), text);
+      assert.deepEqual({ ...faultsInputs(root) }, { ...first, "design.md": sha("") });
+    }
+    rmSync(join(root, "design.md"));
+    assert.deepEqual(faultsInputs(root), first);
+    // Any other edit is of another design: a param (2.0 for 2 too, a float to Python's json), an assembly step (the
+    // board's audit reads its key-to-GPIO map), keyMap, the slug (the board's silkscreen), the summary and the
+    // architecture (limits.ts), a field Sprue does not know, and a word for people inside params.
+    const seen = new Set([first["design.json"]]);
+    for (const text of [pretty({ ...base, params: { wallMm: 2.4 } }), pretty(base).replace('"wallMm": 2', '"wallMm": 2.0'),
+      pretty({ ...base, assembly: ["Wire K1 GP3"] }), pretty({ ...base, keyMap: { K1: "GP3" } }), pretty({ ...base, slug: "u" }),
+      pretty({ ...base, summary: "a bigger box" }), pretty({ ...base, architecture: [] }), pretty({ ...base, notes: ["a field Sprue does not know"] }),
+      pretty({ ...base, params: { wallMm: 2, costNotes: ["x"] } })]) {
+      writeFileSync(design, text);
+      assert.ok(!seen.has(key()), text);
+      seen.add(key());
+    }
+    // A word that is not a list of text (the build plan maps costNotes), bytes Python's json stops on (one not UTF-8, a
+    // number past its 4300 digits, nesting past its depth), and a file that does not parse as an object: hashed as they
+    // are, words and all, so the copies meet what the product meets and any edit of them is another design.
+    for (const text of [pretty({ ...base, costNotes: "Duty" }), pretty({ ...base, costNotes: "Shipping" }), pretty({ ...base, estimates: { lid: "8 g" } }),
+      at('"costNotes": [1]'), at('"costNotes": [null]'), at('"estimates": [["x"]]'), at('"costNotes": "s", "costNotes": ["x"]'), at('"costNotes": ["x"], "costNotes": "s"'),
+      at(Buffer.concat([Buffer.from('"costNotes": ["'), Buffer.from([0xff, 0xfe]), Buffer.from('"]')])), at(Buffer.concat([Buffer.from('"estimates": ["20 '), Buffer.from([0xb0]), Buffer.from('C"]')])),
+      at(`"estimates": [${"9".repeat(5000)}]`), at(`"estimates": ${"[".repeat(30000)}${"]".repeat(30000)}`),
+      "{ not json", '{"costNotes":["x"]', '{"costNotes":["y"]', "[1]", "[]", "null"]) {
+      writeFileSync(design, text);
+      assert.ok(!seen.has(key()), text.toString().slice(0, 200));
+      assert.equal(key(), sha(text), text.toString().slice(0, 200));
+      seen.add(key());
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("design.md's text is no input of faults.json, but it is read all the same: one that can't be read stops faultsInputs, as it would stop the explorer", () => {
+  const root = join(dir, "faults-md");
+  mkdirSync(root, { recursive: true });
+  try {
+    writeFileSync(join(root, "design.json"), "{}");
+    writeFileSync(join(root, "design.md"), "# Box\n");
+    chmodSync(join(root, "design.md"), 0o000);
+    // As root a file's mode stops no read, so the child drops the capabilities that let it past.
+    const drop = process.getuid?.() === 0 ? ["setpriv", "--bounding-set=-dac_override,-dac_read_search"] : [];
+    const code = `import(${JSON.stringify(join(import.meta.dirname, "score.ts"))}).then((m) => { try { m.faultsInputs(${JSON.stringify(root)}); console.log("read"); } catch (e) { console.log(e.code); } })`;
+    const r = spawnSync(drop[0] ?? process.execPath, [...drop.slice(1), ...(drop.length ? [process.execPath] : []), "--experimental-strip-types", "--disable-warning=ExperimentalWarning", "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "-e", code], { encoding: "utf8" });
+    assert.equal(r.stdout.trim(), "EACCES", r.stderr);
+  } finally {
+    chmodSync(join(root, "design.md"), 0o644);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("withoutWords takes every top-level costNotes and estimates out of design.json's bytes while each is a list of text, and leaves every other byte; anything else comes back as it is", () => {
+  const w = (t: string | Buffer) => withoutWords(Buffer.isBuffer(t) ? t : Buffer.from(t));
+  const cases: [string, string][] = [
+    ['{"a":1,"costNotes":["x"],"b":2}', '{"a":1,"b":2}'],
+    ['{"costNotes":["x"],"a":1,"b":2}', '{"a":1,"b":2}'],
+    ['{"a":1,"b":2,"costNotes":["x"]}', '{"a":1,"b":2}'],
+    ['{"costNotes":["x"]}', "{}"],
+    [' { "costNotes" : [ "x" ] , "estimates":["y"] } \n', " {  } \n"],
+    ['{\n  "a": 1,\n  "costNotes": [\n    "x"\n  ],\n  "b": 2.0\n}\n', '{\n  "a": 1,\n  "b": 2.0\n}\n'],
+    // CRLF line ends and tabs, as an editor on Windows writes them.
+    ['{\r\n\t"a": 1,\r\n\t"costNotes": [\r\n\t\t"x"\r\n\t],\r\n\t"b": 2\r\n}\r\n', '{\r\n\t"a": 1,\r\n\t"b": 2\r\n}\r\n'],
+    ['{\r\n\t"costNotes": [],\r\n\t"a": 1\t\r\n}\r\n', '{\r\n\t"a": 1\t\r\n}\r\n'],
+    ['{"a":1\t,\r"estimates":["y"]\r,\t"b":true\r}', '{"a":1\t,\r"b":true\r}'],
+    ['{"a":1\t,\r\n"costNotes":[]}', '{"a":1}'],
+    ['{"b":true\r,"estimates":[]}', '{"b":true}'],
+    // The comma that joined a word goes with the spaces around it.
+    ['{"a":1 , "costNotes":[] , "b":2}', '{"a":1 , "b":2}'],
+    // Named twice, both go; named with an escape, it is the same name; inside another member, or a longer name, it stays.
+    ['{"costNotes":["s"],"a":1,"costNotes":["x"]}', '{"a":1}'],
+    ['{"cost\\u004eotes":["1"],"a":1}', '{"a":1}'],
+    ['{"params":{"costNotes":[1]},"estimatesMm":2}', '{"params":{"costNotes":[1]},"estimatesMm":2}'],
+    // Strings that look like JSON, or end in an escaped backslash, in a value, a word or a name.
+    ['{"a":"},\\"costNotes\\":[","costNotes":["]}"],"b":[{"c":"]"}]}', '{"a":"},\\"costNotes\\":[","b":[{"c":"]"}]}'],
+    ['{"a":"x\\\\","costNotes":["\\\\"],"b":"\\\\"}', '{"a":"x\\\\","b":"\\\\"}'],
+    ['{"a\\\\":1,"costNotes":["y\\\\"]}', '{"a\\\\":1}'],
+    // Numbers, true, false and null beside a word.
+    ['{"costNotes":[],"a":-1.5e3,"estimates":[],"b":false,"c":null,"d":true,"e":-0,"f":1E+5}', '{"a":-1.5e3,"b":false,"c":null,"d":true,"e":-0,"f":1E+5}'],
+  ];
+  for (const [from, to] of cases) {
+    assert.equal(w(from).toString("utf8"), to, from);
+    const { costNotes, estimates, ...rest } = JSON.parse(from) as Record<string, unknown>;
+    assert.deepEqual(JSON.parse(to), rest, `what is left parses as the object less its words: ${from}`);
+    assert.ok(costNotes !== undefined || estimates !== undefined || from === to);
+  }
+  // A word that is not a list of text, a file not strict UTF-8 (in a word or not), not an object, or not JSON: as it is.
+  const kept = [Buffer.concat([Buffer.from('{"costNotes":["'), Buffer.from([0xff, 0xfe]), Buffer.from('"],"a":1}')]),
+    Buffer.concat([Buffer.from('{"a":"'), Buffer.from([0xff]), Buffer.from('","costNotes":[]}')])];
+  for (const t of [...kept, '{"costNotes":"s","a":1}', '{"estimates":{"lid":"8 g"}}', '{"costNotes":[1]}', '{"costNotes":[null]}', '{"estimates":[["x"]]}',
+    '{"costNotes":["x"],"costNotes":"s"}', '{"costNotes":"s","costNotes":["x"]}', '["costNotes",["x"]]', "[]", '{"costNotes":["x"]', "{", '{"a":1,"costNotes":["x"]',
+    "null", '"costNotes"', "\ufeff{\"costNotes\":[]}", ""]) {
+    const b = Buffer.isBuffer(t) ? t : Buffer.from(t);
+    assert.equal(w(b), b, b.toString());
+  }
+  const none = Buffer.from('{"a":1}');
+  assert.equal(w(none), none, "with no words for people, the very bytes");
 });
 
 test("the score's files fail on a part with a sealed void", () => {

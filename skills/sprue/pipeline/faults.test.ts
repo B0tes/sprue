@@ -6,6 +6,7 @@
 
 import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -299,6 +300,56 @@ test("a copy holds the product's own files, not what a run wrote", () => {
   assert.equal(faultsInputs(dir)["firmware/code.py"], undefined);
   writeFileSync(join(dir, "firmware/code.py"), "# mine\n");
   assert.ok(faultsInputs(dir)["firmware/code.py"]);
+});
+
+test("a copy holds design.json without its words for people and design.md empty, as faults.json's inputs hash them", () => {
+  const design = {
+    slug: "t", params: { wallMm: 2 }, costNotes: ["Duty: about $4", "K1 GP10 at JLC"], keyMap: { K1: "GP10" },
+    assembly: ["Wire K1 GP10"], estimates: ["K1 GP10 is a guess"],
+  };
+  const dir = folder({ "design.json": design, "design.md": "# T\n", "cad/top.py": "a = 1\n" });
+  const to = join(tmp, `copy${n++}`);
+  copyProduct(dir, to);
+  const { costNotes, estimates, ...rest } = design;
+  assert.ok(costNotes.length && estimates.length);
+  assert.deepEqual(json(to, "design.json"), rest);
+  assert.equal(readFileSync(join(to, "design.md"), "utf8"), "");
+  assert.equal(readFileSync(join(to, "cad/top.py"), "utf8"), "a = 1\n");
+  // The copy is what the inputs hash, so a copy of it hashes the same; a cost note, an estimate or design.md written in
+  // the product leaves them as they were.
+  const again = join(tmp, `copy${n++}`);
+  copyProduct(to, again);
+  assert.deepEqual([faultsInputs(to), faultsInputs(again)], [faultsInputs(dir), faultsInputs(dir)]);
+  assert.equal(faultsInputs(dir)["design.md"], createHash("sha256").update("").digest("hex"));
+  // A fault's edit meets only what the gates read: "K1 GP10" is once in the copy, though three times in the product.
+  assert.throws(() => applyEdits(dir, [{ file: "design.json", replace: [{ from: "K1 GP10", to: "K1 GP11" }] }]), /is there 3 times, not once/);
+  applyEdits(again, [{ file: "design.json", replace: [{ from: "K1 GP10", to: "K1 GP11" }] }]);
+  assert.deepEqual(json(again, "design.json").assembly, ["Wire K1 GP11"]);
+  const before = faultsInputs(dir);
+  writeFileSync(join(dir, "design.json"), JSON.stringify({ ...design, costNotes: ["Shipping"], estimates: [] }, null, 2));
+  writeFileSync(join(dir, "design.md"), "# T, again\n");
+  assert.deepEqual(faultsInputs(dir), before);
+  // design.md that a name in the product leads to is copied and hashed, so the copy's link leads to what it did.
+  symlinkSync("design.md", join(dir, "notes.md"));
+  const linked = join(tmp, `copy${n++}`);
+  copyProduct(dir, linked);
+  assert.equal(readFileSync(join(linked, "notes.md"), "utf8"), "# T, again\n");
+  assert.equal(faultsInputs(dir)["design.md"], createHash("sha256").update("# T, again\n").digest("hex"));
+  // design.json a link to another file of the product: that file is what goes without the words, in the copy and the
+  // inputs alike. design.md a link: kept, and the file it leads to an input.
+  const named = folder({ "spec/design.json": design, "docs/d.md": "# T\n" });
+  symlinkSync(join("spec", "design.json"), join(named, "design.json"));
+  symlinkSync(join("docs", "d.md"), join(named, "design.md"));
+  const through = join(tmp, `copy${n++}`);
+  copyProduct(named, through);
+  assert.deepEqual([json(through, "design.json"), readlinkSync(join(through, "design.json"))], [rest, "spec/design.json"]);
+  assert.equal(readFileSync(join(through, "design.md"), "utf8"), "# T\n");
+  const was = faultsInputs(named);
+  assert.deepEqual([was["design.json"], was["design.md"]], ["-> spec/design.json", "-> docs/d.md"]);
+  writeFileSync(join(named, "design.json"), JSON.stringify({ ...design, costNotes: ["Shipping"] }, null, 2));
+  assert.deepEqual(faultsInputs(named), was);
+  writeFileSync(join(named, "design.md"), "# T, again\n");
+  assert.notDeepEqual(faultsInputs(named), was);
 });
 
 test("a copy's links lead into the copy, however the product's are written", () => {

@@ -27,7 +27,9 @@ export type Design = {
   /** Which GPIO each key's socket is wired to ("K1": "GP10"), for a board with key sockets: the intent the PCB audit
    * holds the drawn board to (pipeline/pcb/intent.ts). */
   keyMap?: Record<string, string>;
-  /** Numbers that are still estimates, each with where it came from; shown at gate 1. */
+  /** Numbers that are still estimates, each with where it came from; shown at gate 1. Words for people, like
+   * costNotes (io.ts DESIGN_WORDS): no check reads them, product code is handed design.json without them, and sprue
+   * faults runs each copy without them. */
   estimates?: string[];
   /** Costs the quote leaves out (duty, unpriced shipping, consumables), shown under the plan's headline. */
   costNotes?: string[];

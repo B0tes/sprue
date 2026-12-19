@@ -327,7 +327,9 @@ once Inspect is accepted. Otherwise, once Inspect is accepted, the run is where 
    `materials` only quotes those. For more than a few units, suggest building a few first: set
    `firstArticleUnits` in `design.json` params, and the quote also prices order A (those units) and order B (the
    rest and the spares), and what two orders cost over one. Spares, `costNotes` and `firstArticleUnits` change
-   the order, not the design, so they don't reopen gate 1 or 2. Spares and `costNotes` leave `system.json` current,
+   the order, not the design, so they don't reopen gate 1 or 2. `costNotes` and `estimates` leave `faults.json`
+   current too (each copy `sprue faults` runs holds design.json without them, while each is a list of text), but a
+   pick or spares do not, as the quote reads them. Spares and `costNotes` leave `system.json` current,
    as a pick does (it records design.json's `params` and bom.json for one unit, without the batch's size and the
    lines' pins, spares, `qtyPerBatch`, part numbers, alternates and notes), but `firstArticleUnits` is a param, so it makes `system.json` stale, and
    the source gate refuses until the check has run again. So before gate 3 run `A status <slug>`: when it shows
@@ -403,10 +405,11 @@ After a swap or a new supplier, ask again. Declining works as in gate 1.
    each line's pieces needed and bought, and the packs to put in the cart. With `firstArticleUnits` it also writes
    `order-a.csv` and `order-b.csv`, and the plan has a section for the two orders. If `reference/reference.json`
    exists, run `A score <slug>`; if `reference/faults.json` exists too, run `A faults <slug>` before it (a few
-   minutes): it breaks copies of the product in each way the list names, runs every gate on each, and writes the
-   share caught and the false alarms on the clean design to `faults.json`. The score passes only with every fault
-   caught and no false alarm, on the product's files and Sprue's gates as they are now, so after any later change
-   run `A faults` again before the score.
+   minutes) unless `A status` shows `faults.json` with its counts: it breaks copies of the product in each way the
+   list names, runs every gate on each, and writes the share caught and the false alarms on the clean design to
+   `faults.json`. The score passes only with every fault caught and no false alarm, on the product's files and
+   Sprue's gates as they are now, so `A status` shows `faults.json (stale)` after a change to either (a cost note, an
+   estimate or an edit of `design.md` does not make it stale).
 4. Run `A view <slug>`. The page now shows Build: the steps (choosing one shows it in the figure), the order list
    and the files. The user can click through the whole run on it.
 

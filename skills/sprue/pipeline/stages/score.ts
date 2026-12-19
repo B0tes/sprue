@@ -1,10 +1,11 @@
 // Scores a pipeline run against the reference product's answer key (docs/pipeline.md).
 
+import { isUtf8 } from "node:buffer";
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { batchNeed, errorText, inProduct, linkFrom, outsideProduct, realPath } from "../io.ts";
+import { batchNeed, DESIGN_WORDS, errorText, inProduct, linkFrom, outsideProduct, realPath } from "../io.ts";
 import { inputsHash, type Reads } from "../pcb/fresh.ts";
 import { ORDER_DIR, orderStaleness, specProblems, type BoardJson } from "../pcb/order.ts";
 import type { Bom, Checks, FaultsReport, Quotes, Reference, Score, SystemCheck } from "../types.ts";
@@ -669,21 +670,129 @@ export function gatesDigest(root = SKILL): string {
   return h.digest("hex");
 }
 
+/** design.json's bytes without its words for people (io.ts DESIGN_WORDS) when each is a list of text, as the build plan
+ * and the page read them: every top-level member of either name taken out, however often it is there, with the comma
+ * that joined it to the rest and the spaces around that comma; every other byte as it is, so a param written 2.0 for 2,
+ * which Python's json reads as a float, stays another design. What is left parses as the same object less those
+ * members. A file that is not strict UTF-8 (Python's json reads the whole file and stops on such a byte), that does not
+ * parse as an object, or that has a word that is not a list of text (the build plan stops on a costNotes it can't map)
+ * comes back as it is, so the copies meet what the product meets. */
+export function withoutWords(raw: Buffer): Buffer {
+  if (!isUtf8(raw)) return raw;
+  let json: unknown;
+  try {
+    json = JSON.parse(raw.toString("utf8"));
+  } catch {
+    return raw;
+  }
+  if (!json || typeof json !== "object" || Array.isArray(json)) return raw;
+  const { members, end } = topMembers(raw);
+  const words = members.filter((m) => DESIGN_WORDS.includes(m.key));
+  if (!words.length || !words.every((m) => listOfText(raw.subarray(m.value, m.end)))) return raw;
+  const kept = members.filter((m) => !words.includes(m));
+  // Up to the first member; each member kept with what followed it up to the next member there was (a comma and
+  // spaces), but the last one kept; and from the last member's end.
+  const parts = [raw.subarray(0, members[0]?.start ?? end)];
+  kept.forEach((m, j) => {
+    parts.push(raw.subarray(m.start, m.end));
+    if (j < kept.length - 1) parts.push(raw.subarray(m.end, members[members.indexOf(m) + 1].start));
+  });
+  parts.push(raw.subarray(members.at(-1)?.end ?? end));
+  return Buffer.concat(parts);
+}
+
+/** Whether JSON text is a list of strings. */
+function listOfText(value: Buffer): boolean {
+  const v: unknown = JSON.parse(value.toString("utf8"));
+  return Array.isArray(v) && v.every((x) => typeof x === "string");
+}
+
+/** The product as sprue faults copies it to each case (faults.ts copyProduct) and as faults.json's inputs hash it
+ * (faultsInputs), from one walk so the two agree: walkProduct's, with `bytes`, what each file is in the copy: the file
+ * design.json is (itself, or the one it is a link to) without its words for people (withoutWords), `stripped`; design.md,
+ * which no check reads, empty, `emptied`, when it is a file no other name in the product leads to (it is still read, so
+ * one that can't be read fails here as the explorer would, and the copy has one as the product does); any other file
+ * as it is. So a cost note, an estimate or design.md's text leaves faults.json current, and still no case runs on bytes
+ * it does not hash. */
+export function faultsProduct(dir: string): ReturnType<typeof walkProduct> & { stripped?: string; emptied?: string; bytes: (f: string) => Buffer } {
+  const walk = walkProduct(dir), named = new Set(walk.links.values());
+  const at = walk.links.get("design.json") ?? "design.json", stripped = walk.files.includes(at) ? at : undefined;
+  const emptied = walk.files.includes("design.md") && !named.has("design.md") ? "design.md" : undefined;
+  const bytes = (f: string) => {
+    const real = walk.real.get(f) as string;
+    if (f === emptied) {
+      readFileSync(real, "utf8");
+      return Buffer.alloc(0);
+    }
+    return f === stripped ? withoutWords(readFileSync(real)) : readFileSync(real);
+  };
+  return { ...walk, stripped, emptied, bytes };
+}
+
+/** The top-level members of JSON text that parses as an object, by their bytes: each one's name as JSON.parse reads it
+ * (escapes and all), [start, end) from its name's opening quote to its value's end, and where its value starts; and
+ * where the object's closing brace is. */
+function topMembers(raw: Buffer): { members: { key: string; start: number; value: number; end: number }[]; end: number } {
+  const members: { key: string; start: number; value: number; end: number }[] = [];
+  let i = 0;
+  const ws = () => {
+    while (raw[i] === 0x20 || raw[i] === 0x09 || raw[i] === 0x0a || raw[i] === 0x0d) i++;
+  };
+  // A string from its opening quote, as JSON text; the bytes it skips can be anything but a quote or a backslash.
+  const str = () => {
+    const a = i++;
+    while (raw[i] !== 0x22) i += raw[i] === 0x5c ? 2 : 1;
+    return raw.subarray(a, ++i).toString("utf8");
+  };
+  const value = () => {
+    if (raw[i] === 0x22) return void str();
+    if (raw[i] === 0x7b || raw[i] === 0x5b) {
+      let depth = 0;
+      do {
+        if (raw[i] === 0x22) { str(); continue; }
+        if (raw[i] === 0x7b || raw[i] === 0x5b) depth++;
+        else if (raw[i] === 0x7d || raw[i] === 0x5d) depth--;
+        i++;
+      } while (depth > 0);
+      return;
+    }
+    // A number, true, false or null runs to the next comma, brace, bracket or space.
+    while (i < raw.length && ![0x2c, 0x7d, 0x5d, 0x20, 0x09, 0x0a, 0x0d].includes(raw[i])) i++;
+  };
+  ws();
+  i++; // {
+  ws();
+  while (raw[i] === 0x22) {
+    const start = i, key = JSON.parse(str()) as string;
+    ws();
+    i++; // :
+    ws();
+    const at = i;
+    value();
+    members.push({ key, start, value: at, end: i });
+    ws();
+    if (raw[i] !== 0x2c) break;
+    i++;
+    ws();
+  }
+  return { members, end: i };
+}
+
 /** The firmware `sprue pcb` wrote (it says so), which each copy's run writes again from its board. */
 const OWN_FIRMWARE = /`(sprue|distinta) pcb [\w-]+` wrote it/;
 
-/** The files faults.json's result depends on, by their sha256: every file of the product's own (productFiles), which
- * is what each copy starts from, reference/faults.json among them, but the firmware `sprue pcb` wrote (a user's own
- * code.py counts); each name for another of them (productLinks), by where it leads; and the code of the gates as
- * sprue:gates. */
+/** The files faults.json's result depends on, by their sha256: every file of the product as sprue faults copies it
+ * (faultsProduct: design.json without its words for people, design.md empty), which is what each copy starts from,
+ * reference/faults.json among them, but the firmware `sprue pcb` wrote (a user's own code.py counts); each name for
+ * another of them (productLinks), by where it leads; and the code of the gates as sprue:gates. */
 export function faultsInputs(dir: string): Record<string, string> {
   // No prototype, so a file or link named __proto__ is a key like any other.
   const out: Record<string, string> = Object.create(null);
-  const { files, folders, links, real, broken } = walkProduct(dir);
+  const { files, folders, links, broken, bytes } = faultsProduct(dir);
   for (const f of files) {
-    const at = real.get(f) as string;
-    if ((f === "firmware/code.py" || f === "firmware/README.md") && OWN_FIRMWARE.test(readFileSync(at, "utf8"))) continue;
-    out[f] = sha256(at);
+    const b = bytes(f);
+    if ((f === "firmware/code.py" || f === "firmware/README.md") && OWN_FIRMWARE.test(b.toString("utf8"))) continue;
+    out[f] = createHash("sha256").update(b).digest("hex");
   }
   for (const [name, to] of links) out[name] = broken.has(name) ? `-> ${to} (${broken.get(name)})` : `-> ${to}`;
   // A folder that holds nothing counted too, since a copy makes it even so and a gate can run or not by whether it is
