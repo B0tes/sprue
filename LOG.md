@@ -23,7 +23,7 @@ skipped the words while the copies still held them) could be read around by prod
 now leave the words out. Round two found 7 (malformed words, links, docs, a test gap), round three 2 (an unreadable
 `design.md`, a step in `run.md`), round four 2 small ones (no test with CRLF or tabs, a reason in `formats.md` too
 broad). All fixed.
-**Preview:** PREVIEW
+**Preview:** https://anatomy-2-git-claude-2026-12-19-faults-read-b0tes-projects.vercel.app
 **PR:** #82, stacked on #81
 **Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product
 passes, seeded faults 13 of 13 caught with 0 false alarms, the board VERIFIED. Ponder not yet, unchanged ($5,371.43).
