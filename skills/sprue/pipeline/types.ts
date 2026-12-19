@@ -28,7 +28,8 @@ export type Design = {
    * holds the drawn board to (pipeline/pcb/intent.ts). */
   keyMap?: Record<string, string>;
   /** Numbers that are still estimates, each with where it came from; shown at gate 1. Words for people, like
-   * costNotes (score.ts DESIGN_WORDS): no check reads them, so sprue faults runs each copy without them. */
+   * costNotes (io.ts DESIGN_WORDS): no check reads them, product code is handed design.json without them, and sprue
+   * faults runs each copy without them. */
   estimates?: string[];
   /** Costs the quote leaves out (duty, unpriced shipping, consumables), shown under the plan's headline. */
   costNotes?: string[];

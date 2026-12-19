@@ -4,7 +4,8 @@
 // the firmware's generator and runner, ../firmware/); the audit also reads design.json's keyMap and assembly steps
 // (the intent check) and the footprints' references (fixtures/), and the read-back (readback.py, at the pins of
 // requirements.txt) checks the written files, so its readback.json carries the same fingerprint. The board code is
-// handed all of design.json and bom.json too, so whatever it reads of them counts: the harness watches which of their
+// handed all of design.json (but its words for people, costNotes and estimates: io.ts designForCode) and bom.json too,
+// so whatever it reads of them counts: the harness watches which of their
 // keys it reads (`watch`, such as design.json's slug for the silkscreen and its assembly text for a warning), drc.json
 // lists them as `reads` with the modules, and their values go into the fingerprint, each object's keys in order. A
 // fingerprint of all that goes into drc.json when the board is built, and the scorer compares it, so an edit that has
@@ -16,10 +17,10 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import module from "node:module";
 import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { realPath } from "../io.ts";
+import { designForCode, realPath } from "../io.ts";
 
-/** The keys of design.json and bom.json the board code read ("*" is the whole file), and the modules it loaded, by
- * their path from the product folder. */
+/** The keys of design.json and bom.json the board code read ("*" is all it is handed: the whole file, for design.json
+ * but its words for people), and the modules it loaded, by their path from the product folder. */
 export type Reads = { design: string[]; bom: string[]; modules?: string[] };
 
 /** `obj` as the board code sees it, noting each top-level key it reads in `seen` (all of them, as "*", when it lists
@@ -179,7 +180,8 @@ export function inputsHash(dir: string, reads: Reads = { design: [], bom: [] }):
   if (d.keyMap) h.update(stable(d.keyMap));
   // The intent check holds design.json's assembly steps to keyMap (intent.ts).
   if (d.assembly) h.update(stable(d.assembly));
-  if (reads.design.length) h.update(stable(picked(d, reads.design)));
+  // As board() is handed it (io.ts designForCode), so "*" is every key but the words for people.
+  if (reads.design.length) h.update(stable(picked(designForCode(d), reads.design)));
   if (reads.bom.length) h.update(stable(picked(readJson(join(dir, "bom.json")), reads.bom)));
   return h.digest("hex").slice(0, 16);
 }

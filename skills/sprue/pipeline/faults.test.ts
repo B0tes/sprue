@@ -334,6 +334,21 @@ test("a copy holds design.json without its words for people and no design.md, as
   copyProduct(dir, linked);
   assert.equal(readFileSync(join(linked, "notes.md"), "utf8"), "# T, again\n");
   assert.ok(faultsInputs(dir)["design.md"]);
+  // design.json a link to another file of the product: that file is what goes without the words, in the copy and the
+  // inputs alike. design.md a link: kept, and the file it leads to an input.
+  const named = folder({ "spec/design.json": design, "docs/d.md": "# T\n" });
+  symlinkSync(join("spec", "design.json"), join(named, "design.json"));
+  symlinkSync(join("docs", "d.md"), join(named, "design.md"));
+  const through = join(tmp, `copy${n++}`);
+  copyProduct(named, through);
+  assert.deepEqual([json(through, "design.json"), readlinkSync(join(through, "design.json"))], [rest, "spec/design.json"]);
+  assert.equal(readFileSync(join(through, "design.md"), "utf8"), "# T\n");
+  const was = faultsInputs(named);
+  assert.deepEqual([was["design.json"], was["design.md"]], ["-> spec/design.json", "-> docs/d.md"]);
+  writeFileSync(join(named, "design.json"), JSON.stringify({ ...design, costNotes: ["Shipping"] }, null, 2));
+  assert.deepEqual(faultsInputs(named), was);
+  writeFileSync(join(named, "design.md"), "# T, again\n");
+  assert.notDeepEqual(faultsInputs(named), was);
 });
 
 test("a copy's links lead into the copy, however the product's are written", () => {

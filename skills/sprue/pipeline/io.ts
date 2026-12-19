@@ -36,6 +36,21 @@ export const vsOne = (both: number, one: number) => {
 /** Pieces of one line the batch needs: qtyPerBatch, or qtyPerUnit x units, plus spares. */
 export const batchNeed = (l: BomLine, units: number) => (l.qtyPerBatch ?? l.qtyPerUnit * units) + (l.spares ?? 0);
 
+/** design.json's words for people: the costs the quote leaves out (`costNotes`, under the build plan's total) and the
+ * numbers that are still estimates (`estimates`, shown before the design is accepted). The build plan and the page show
+ * them and no check reads them: product code is handed design.json without them (designForCode), and each copy sprue
+ * faults runs holds it without them while each is a list of text (score.ts withoutWords). */
+export const DESIGN_WORDS: readonly string[] = ["costNotes", "estimates"];
+
+/** design.json as product code (figure.mjs, cad/pcb.mjs) is handed it: without its words for people, so it draws the
+ * same with them or without, as in each copy sprue faults runs. Anything but a plain object as it is. */
+export function designForCode<T>(design: T): T {
+  if (!design || typeof design !== "object" || Array.isArray(design)) return design;
+  const out: Record<string, unknown> = { ...(design as Record<string, unknown>) };
+  for (const k of DESIGN_WORDS) delete out[k];
+  return out as T;
+}
+
 /** A path as the file system finds it, through every link on the way; the part that does not exist, as written. */
 export function realPath(path: string): string {
   try {

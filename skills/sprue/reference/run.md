@@ -328,8 +328,8 @@ once Inspect is accepted. Otherwise, once Inspect is accepted, the run is where 
    `firstArticleUnits` in `design.json` params, and the quote also prices order A (those units) and order B (the
    rest and the spares), and what two orders cost over one. Spares, `costNotes` and `firstArticleUnits` change
    the order, not the design, so they don't reopen gate 1 or 2. `costNotes` and `estimates` leave `faults.json`
-   current too (each copy `sprue faults` runs holds design.json without them), but a pick or spares do not, as the
-   quote reads them. Spares and `costNotes` leave `system.json` current,
+   current too (each copy `sprue faults` runs holds design.json without them, while each is a list of text), but a
+   pick or spares do not, as the quote reads them. Spares and `costNotes` leave `system.json` current,
    as a pick does (it records design.json's `params` and bom.json for one unit, without the batch's size and the
    lines' pins, spares, `qtyPerBatch`, part numbers, alternates and notes), but `firstArticleUnits` is a param, so it makes `system.json` stale, and
    the source gate refuses until the check has run again. So before gate 3 run `A status <slug>`: when it shows

@@ -182,6 +182,26 @@ test("a figure that asks for the kit's left-handed camera is a problem: it would
   assert.ok(dx > 0, `the part moved ${dx} px: leftHanded was not dropped`);
 });
 
+test("figure.mjs is handed design.json without its words for people, as each copy sprue faults runs holds it", () => {
+  // costNotes and estimates are for people (the build plan and the page show them): each faults copy holds design.json
+  // without them, so a drawing handed them could draw otherwise in the copies than in the product.
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "bom.json"), JSON.stringify(bom));
+  writeFileSync(join(dir, "design.json"), JSON.stringify({ slug: "box", summary: "A block.", architecture: [], params: {}, costNotes: ["Duty"], estimates: ["Mass"] }));
+  writeFileSync(join(dir, "figure.mjs"), `export default function draw({ fig, design }) {
+  fig.camera([[0, 0, 0], [10, 10, 10]]);
+  fig.part("blk", "<path d='M0 0L1 1'/>", { step: 1 });
+  return { title: [design.slug, Object.keys(design).join(" "), "costNotes" in design, String(design.estimates), JSON.stringify(structuredClone(design))].join("|") };
+}
+`);
+  rmSync(join(dir, "figure.json"), { force: true });
+  const r = spawnSync(SPRUE, ["figure", "box", "--draft"], { cwd, encoding: "utf8", timeout: 60_000 });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal((JSON.parse(readFileSync(join(dir, "figure.json"), "utf8")) as FigureJson).title,
+    'box|slug summary architecture params|false|undefined|{"slug":"box","summary":"A block.","architecture":[],"params":{}}');
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, "design.json"), "utf8")).costNotes, ["Duty"], "the file is as it was");
+});
+
 // ---- board(): the product's circuit board, for its silkscreen -------------------------------------------------
 
 /** Board code for the box: a 61 x 60 mm board with a Pico on top and a key socket under it, and a hole whose keepout
@@ -312,6 +332,38 @@ test("board() is the board's silkscreen as the fab prints it and its top pads, f
     assert.equal(r.status, 1, r.stdout + r.stderr);
     assert.match(r.stderr, /^✗ figure: figure\.mjs asks for the board, but products\/box has none: board\(\) draws the one cad\/pcb\.mjs draws$/m);
   } finally {
+    rmSync(join(dir, "cad"), { recursive: true, force: true });
+    rmSync(join(dir, "pcb"), { recursive: true, force: true });
+  }
+});
+
+test("cad/pcb.mjs is handed design.json without its words for people too, and its fingerprint leaves them out", async () => {
+  mkdirSync(join(dir, "cad"), { recursive: true });
+  writeFileSync(join(dir, "bom.json"), JSON.stringify(bom));
+  const design = { slug: "box", summary: "A block.", architecture: [], params: {}, costNotes: ["Duty"], estimates: ["Mass"] };
+  writeFileSync(join(dir, "design.json"), JSON.stringify(design));
+  const here = process.cwd();
+  process.chdir(cwd);
+  try {
+    const { buildPcb } = await import("./pcb.ts");
+    const { inputsHash } = await import("./pcb/fresh.ts");
+    writeFileSync(join(dir, "cad", "pcb.mjs"), `export default function board({ pcb, design }) {
+  pcb.outline(61, 60, 1);
+  pcb.place("rpi-pico-castellated", { ref: "U1", x: 0, y: 16, nets: { GND: "GND" } });
+  return { title: [design.slug, Object.keys(design).join(" "), "estimates" in design, String(design.costNotes)].join("|") };
+}
+`);
+    assert.equal((await buildPcb("box")).title, "box|slug summary architecture params|false|undefined");
+    // Board code that lists design's keys has read all of it ("*"), which is all but the words: a cost note or an
+    // estimate leaves the audit current, the summary does not.
+    const reads = { design: ["*"], bom: [] };
+    const was = inputsHash(dir, reads);
+    writeFileSync(join(dir, "design.json"), JSON.stringify({ ...design, costNotes: ["Duty", "Shipping"], estimates: [] }));
+    assert.equal(inputsHash(dir, reads), was);
+    writeFileSync(join(dir, "design.json"), JSON.stringify({ ...design, summary: "A bigger block." }));
+    assert.notEqual(inputsHash(dir, reads), was);
+  } finally {
+    process.chdir(here);
     rmSync(join(dir, "cad"), { recursive: true, force: true });
     rmSync(join(dir, "pcb"), { recursive: true, force: true });
   }

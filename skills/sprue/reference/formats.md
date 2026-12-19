@@ -12,9 +12,11 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   rest and the spares. `estimates` lists, one sentence each, every number that isn't from a datasheet, a page
   or the CAD yet and where it came from ("bootselFromUsbEndMm, ledFromUsbEndMm: read off the Pico's board photo,
   not in its datasheet"); `view.html` and gate 1 show them before the design is accepted. `costNotes` and
-  `estimates` are words for people, which the build plan and the page show and no check reads, so `sprue faults`
-  runs each copy without them: adding, changing or taking out one leaves `faults.json` current (and `system.json`,
-  which records only design.json's `params`). A number a check, the figure or the board needs goes in `params`.
+  `estimates` are words for people, each a list of text, which the build plan and the page show and no check reads:
+  `figure.mjs` and `cad/pcb.mjs` are handed `design` without them, and each copy `sprue faults` runs holds design.json
+  without them, so adding, changing or taking out one leaves `faults.json` current (and `system.json`, which records
+  only design.json's `params`). Product code that opens design.json itself (`cad/*.py`, `rules.ts`) must not read
+  them either; a number a check, the figure or the board needs goes in `params`.
 - `bom.json`: `{ slug, units, lines: [{ id, name, shortName?, role, process: "buy"|"pcb"|"print"|"cnc"|"sheet",
   qtyPerUnit, spares?, qtyPerBatch?, spec: {}, mpn?, alternates?, file?, notes?, pin?: { supplier, sku? } }] }`.
   The batch needs `qtyPerUnit x units + spares` pieces of a line. `qtyPerBatch` is for one thing the whole batch
@@ -247,7 +249,8 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
 - `cad/pcb.mjs`: the circuit board as code, read by `sprue pcb` (and by `sprue cad`, after the parts). It draws
   with the PCB kit (`pipeline/pcb/`) and reads every number from `design.json` params or the kit's footprint library
   (the audit in `pcb/drc.json` counts as out of date when the file, the params, the kit, or what the board code
-  reads of `design` and `bom` change). It may read nothing but what `board()` is handed and the ES modules and JSON
+  reads of `design` and `bom` change). `design` is design.json but its `costNotes` and `estimates`, words for people.
+  It may read nothing but what `board()` is handed and the ES modules and JSON
   it imports by a path relative to it (`import layout from "./layout.json" with { type: "json" }`, or
   `import(\`./${name}.mjs\`)`), and the builtins that read no file (`node:path`, `node:url`, `node:util`,
   `node:assert`). Node's module hooks note each module it loads, which the fingerprint then covers, and refuse the
@@ -316,6 +319,7 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
     and widens it only as far as it must, so a route costs about its own length and not the board's area. Route the
     hardest net first. A rule broken by hand-drawn copper is a DRC error, not an exception.
 - `figure.mjs`: the product drawn with the kit, read by `sprue figure`. `reference/figure.md` has the whole API.
+  `design` is design.json but its `costNotes` and `estimates`, words for people.
 
   ```js
   export default async function draw({ k, G, T, fig, params, bom, design, line, spec, board }) {
@@ -1177,10 +1181,12 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   `firmware/`, which `sprue pcb` makes), as `<folder>/`, since a copy makes it even so and `sprue cad` runs or not by
   whether `cad/` is there),
   and of the gates' code (`pipeline/`, `cad/`, `bin/` and `kit/`, the drawing kit the figure is checked with, but tests
-  and `pipeline/fx.json`) as `sprue:gates`. A copy holds `design.json` without its top-level `costNotes` and
-  `estimates` (each such member taken out, whatever its value and however often it is there, with the comma that
-  joined it; every other byte as it is, so a param written `2.0` for `2` is another design; a file that does not
-  parse as an object is copied as it is, words and all), and no `design.md`, unless a link in the product leads to
-  it, as no check reads them. So a cost note, an estimate or `design.md` leaves `faults.json` current, and a fault
-  can't edit them, while a param, `keyMap`, the slug, an assembly step, the summary, the architecture, a `sprue pick`
-  or any other edit of `bom.json` makes it stale.
+  and `pipeline/fx.json`) as `sprue:gates`. A copy holds `design.json` (or the file it is a link to) without its
+  top-level `costNotes` and `estimates` while each is a list of text (each such member taken out, however often it is
+  there, with the comma that joined it and the spaces around that comma; every other byte as it is, so a param
+  written `2.0` for `2` is another design), and no `design.md` when it is a file no other name leads to, as no check
+  reads them. A design.json that is not strict UTF-8 (Python's json stops on such a byte), does not parse as an
+  object, or has a word that is not a list of text (the build plan stops on such a `costNotes`) is copied as it is,
+  words and all, so the copies meet what the product meets. So a cost note, an estimate or `design.md` leaves
+  `faults.json` current, and a fault can't edit such a list, while a param, `keyMap`, the slug, an assembly step, the
+  summary, the architecture, a `sprue pick` or any other edit of `bom.json` makes it stale.

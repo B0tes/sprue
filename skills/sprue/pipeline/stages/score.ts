@@ -1,10 +1,11 @@
 // Scores a pipeline run against the reference product's answer key (docs/pipeline.md).
 
+import { isUtf8 } from "node:buffer";
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { batchNeed, errorText, inProduct, linkFrom, outsideProduct, realPath } from "../io.ts";
+import { batchNeed, DESIGN_WORDS, errorText, inProduct, linkFrom, outsideProduct, realPath } from "../io.ts";
 import { inputsHash, type Reads } from "../pcb/fresh.ts";
 import { ORDER_DIR, orderStaleness, specProblems, type BoardJson } from "../pcb/order.ts";
 import type { Bom, Checks, FaultsReport, Quotes, Reference, Score, SystemCheck } from "../types.ts";
@@ -669,16 +670,15 @@ export function gatesDigest(root = SKILL): string {
   return h.digest("hex");
 }
 
-/** design.json's words for people: the costs the quote leaves out (`costNotes`, under the plan's headline) and the
- * numbers that are still estimates (`estimates`, shown before the design is accepted). Only the build plan and the
- * explorer show them, so sprue faults measures the product without them (faultsProduct). */
-export const DESIGN_WORDS: readonly string[] = ["costNotes", "estimates"];
-
-/** design.json's bytes without its words for people (DESIGN_WORDS): every top-level member of either name taken out,
- * whatever its value and however often it is there, with the comma that joined it to the rest; every other byte as it
- * is, so a param written 2.0 for 2, which Python's json reads as a float, stays another design. What is left parses as
- * the same object less those members. Bytes that do not parse as an object come back as they are. */
+/** design.json's bytes without its words for people (io.ts DESIGN_WORDS) when each is a list of text, as the build plan
+ * and the page read them: every top-level member of either name taken out, however often it is there, with the comma
+ * that joined it to the rest and the spaces around that comma; every other byte as it is, so a param written 2.0 for 2,
+ * which Python's json reads as a float, stays another design. What is left parses as the same object less those
+ * members. A file that is not strict UTF-8 (Python's json reads the whole file and stops on such a byte), that does not
+ * parse as an object, or that has a word that is not a list of text (the build plan stops on a costNotes it can't map)
+ * comes back as it is, so the copies meet what the product meets. */
 export function withoutWords(raw: Buffer): Buffer {
+  if (!isUtf8(raw)) return raw;
   let json: unknown;
   try {
     json = JSON.parse(raw.toString("utf8"));
@@ -687,8 +687,9 @@ export function withoutWords(raw: Buffer): Buffer {
   }
   if (!json || typeof json !== "object" || Array.isArray(json)) return raw;
   const { members, end } = topMembers(raw);
-  const kept = members.filter((m) => !DESIGN_WORDS.includes(m.key));
-  if (kept.length === members.length) return raw;
+  const words = members.filter((m) => DESIGN_WORDS.includes(m.key));
+  if (!words.length || !words.every((m) => listOfText(raw.subarray(m.value, m.end)))) return raw;
+  const kept = members.filter((m) => !words.includes(m));
   // Up to the first member; each member kept with what followed it up to the next member there was (a comma and
   // spaces), but the last one kept; and from the last member's end.
   const parts = [raw.subarray(0, members[0]?.start ?? end)];
@@ -700,26 +701,33 @@ export function withoutWords(raw: Buffer): Buffer {
   return Buffer.concat(parts);
 }
 
+/** Whether JSON text is a list of strings. */
+function listOfText(value: Buffer): boolean {
+  const v: unknown = JSON.parse(value.toString("utf8"));
+  return Array.isArray(v) && v.every((x) => typeof x === "string");
+}
+
 /** The product as sprue faults copies it to each case (faults.ts copyProduct) and as faults.json's inputs hash it
- * (faultsInputs), from one walk so the two agree: walkProduct's, but design.md, which no gate reads, unless a name in
- * the product leads to it, and `bytes`, what each file is in the copy: design.json without its words for people
- * (withoutWords), which no check reads, any other file as it is. So a cost note, an estimate or design.md leaves
- * faults.json current, and still no case runs on bytes it does not hash. */
-export function faultsProduct(dir: string): ReturnType<typeof walkProduct> & { bytes: (f: string) => Buffer } {
+ * (faultsInputs), from one walk so the two agree: walkProduct's, but design.md, which no check reads, when it is a file
+ * no other name in the product leads to; and `bytes`, what each file is in the copy: the file design.json is (itself,
+ * or the one it is a link to) without its words for people (withoutWords), `stripped`, any other as it is. So a cost
+ * note, an estimate or design.md leaves faults.json current, and still no case runs on bytes it does not hash. */
+export function faultsProduct(dir: string): ReturnType<typeof walkProduct> & { stripped?: string; bytes: (f: string) => Buffer } {
   const walk = walkProduct(dir), named = new Set(walk.links.values());
   const files = walk.files.filter((f) => f !== "design.md" || named.has(f));
+  const at = walk.links.get("design.json") ?? "design.json", stripped = walk.files.includes(at) ? at : undefined;
   const bytes = (f: string) => {
     const raw = readFileSync(walk.real.get(f) as string);
-    return f === "design.json" ? withoutWords(raw) : raw;
+    return f === stripped ? withoutWords(raw) : raw;
   };
-  return { ...walk, files, bytes };
+  return { ...walk, files, stripped, bytes };
 }
 
 /** The top-level members of JSON text that parses as an object, by their bytes: each one's name as JSON.parse reads it
- * (escapes and all), [start, end) from its name's opening quote to its value's end, and whether that value is a list;
- * and where the object's closing brace is. */
-function topMembers(raw: Buffer): { members: { key: string; start: number; end: number; list: boolean }[]; end: number } {
-  const members: { key: string; start: number; end: number; list: boolean }[] = [];
+ * (escapes and all), [start, end) from its name's opening quote to its value's end, and where its value starts; and
+ * where the object's closing brace is. */
+function topMembers(raw: Buffer): { members: { key: string; start: number; value: number; end: number }[]; end: number } {
+  const members: { key: string; start: number; value: number; end: number }[] = [];
   let i = 0;
   const ws = () => {
     while (raw[i] === 0x20 || raw[i] === 0x09 || raw[i] === 0x0a || raw[i] === 0x0d) i++;
@@ -753,9 +761,9 @@ function topMembers(raw: Buffer): { members: { key: string; start: number; end: 
     ws();
     i++; // :
     ws();
-    const list = raw[i] === 0x5b;
+    const at = i;
     value();
-    members.push({ key, start, end: i, list });
+    members.push({ key, start, value: at, end: i });
     ws();
     if (raw[i] !== 0x2c) break;
     i++;

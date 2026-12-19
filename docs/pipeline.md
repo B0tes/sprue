@@ -72,8 +72,8 @@ one a gate wrote to its file, a command's error line, what validate lists, a BOM
 what the figure prints in its part of `sprue all`, which it writes to no file. The share caught, and the false alarms
 on the clean design (its problems that the list's `known`, each with why, does not explain), go in `faults.json` and
 the score's `faults` line. Since 2026-10-18 (Tobias's call) a product that lists seeded faults passes only with every
-one caught and no false alarm, measured on its files (but design.json's `costNotes` and `estimates` and design.md,
-which no check reads) and the gates' code as they are now; a product with no list
+one caught and no false alarm, measured on its files (but design.json's lists of `costNotes` and `estimates` and
+design.md, which no check reads) and the gates' code as they are now; a product with no list
 (Ponder, until seeded faults v1) is not held to it.
 
 A product "graduates" when it passes all of these in two runs in a row. Then we move up the ladder.

@@ -297,20 +297,19 @@ test("faults.json hashes design.json without its words for people and leaves des
   const root = join(dir, "faults-inputs"), design = join(root, "design.json"), pretty = (o: unknown) => JSON.stringify(o, null, 2) + "\n";
   const base = { slug: "t", summary: "a box", architecture: ["USB 5V -> Pico VSYS"], params: { wallMm: 2 }, keyMap: { K1: "GP2" }, assembly: ["Wire K1 GP2"] };
   const sha = (b: string | Buffer) => createHash("sha256").update(b).digest("hex");
+  // base with more members written in before its closing brace, as bytes.
+  const end = pretty(base).lastIndexOf("\n}");
+  const at = (text: string | Buffer) => Buffer.concat([Buffer.from(pretty(base).slice(0, end)), Buffer.from(",\n  "), Buffer.from(text), Buffer.from(pretty(base).slice(end))]);
   mkdirSync(root, { recursive: true });
   try {
     writeFileSync(design, pretty(base));
     const first = faultsInputs(root), key = () => faultsInputs(root)["design.json"];
     assert.equal(first["design.json"], sha(pretty(base)), "with no words for people, the file as it is");
     // A cost note added where there was none, more of them and an estimate, both emptied and moved, as sprue and Claude
-    // write the file; a word that is not a list, named with an escape or twice, or holding bytes no reader decodes.
-    const words = [{ ...base, costNotes: ["Duty: about $4"] }, { ...base, costNotes: ["Duty", "Shipping"], estimates: ["Lid mass 8 g"] },
-      { costNotes: [], ...base, estimates: [] }, { ...base, costNotes: "Duty" }, { ...base, estimates: { lid: "8 g" } }].map(pretty);
-    const end = pretty(base).lastIndexOf("\n}");
-    const at = (text: string | Buffer) => Buffer.concat([Buffer.from(pretty(base).slice(0, end)), Buffer.from(",\n  "), Buffer.from(text), Buffer.from(pretty(base).slice(end))]);
-    for (const text of [...words, at('"estim\\u0061tes": ["y", {"]\\"[": 1}]'), at('"costNotes": "s", "costNotes": ["x"]'),
-      at(Buffer.concat([Buffer.from('"costNotes": ["'), Buffer.from([0xff, 0xfe]), Buffer.from('"]')])), at(`"estimates": ${"[".repeat(5000)}${"]".repeat(5000)}`),
-      at(`"estimates": [${"9".repeat(5000)}]`)]) {
+    // write the file; a word named with an escape, named twice, or holding escaped quotes and backslashes.
+    for (const text of [pretty({ ...base, costNotes: ["Duty: about $4"] }), pretty({ ...base, costNotes: ["Duty", "Shipping"], estimates: ["Lid mass 8 g"] }),
+      pretty({ costNotes: [], ...base, estimates: [] }), at('"estim\\u0061tes": ["y", "]\\"["]'), at('"costNotes": ["s"], "costNotes": ["x"]'),
+      at('"costNotes": ["C:\\\\", "\\\\"], "estimates": ["20 \u00b0C"]')]) {
       writeFileSync(design, text);
       assert.deepEqual(faultsInputs(root), first, text.toString().slice(0, 200));
     }
@@ -321,39 +320,55 @@ test("faults.json hashes design.json without its words for people and leaves des
     }
     // Any other edit is of another design: a param (2.0 for 2 too, a float to Python's json), an assembly step (the
     // board's audit reads its key-to-GPIO map), keyMap, the slug (the board's silkscreen), the summary and the
-    // architecture (limits.ts), a field Sprue does not know, a word for people inside params, and a file that does not
-    // parse as an object, which is hashed as it is, words and all.
+    // architecture (limits.ts), a field Sprue does not know, and a word for people inside params.
     const seen = new Set([first["design.json"]]);
     for (const text of [pretty({ ...base, params: { wallMm: 2.4 } }), pretty(base).replace('"wallMm": 2', '"wallMm": 2.0'),
       pretty({ ...base, assembly: ["Wire K1 GP3"] }), pretty({ ...base, keyMap: { K1: "GP3" } }), pretty({ ...base, slug: "u" }),
       pretty({ ...base, summary: "a bigger box" }), pretty({ ...base, architecture: [] }), pretty({ ...base, notes: ["a field Sprue does not know"] }),
-      pretty({ ...base, params: { wallMm: 2, costNotes: ["x"] } }), "{ not json", '{"costNotes":["x"]', '{"costNotes":["y"]', "[1]", "[]", "null"]) {
+      pretty({ ...base, params: { wallMm: 2, costNotes: ["x"] } })]) {
       writeFileSync(design, text);
       assert.ok(!seen.has(key()), text);
       seen.add(key());
-      if (!text.startsWith("{\n")) assert.equal(key(), sha(text));
+    }
+    // A word that is not a list of text (the build plan maps costNotes), bytes Python's json stops on (one not UTF-8, a
+    // number past its 4300 digits, nesting past its depth), and a file that does not parse as an object: hashed as they
+    // are, words and all, so the copies meet what the product meets and any edit of them is another design.
+    for (const text of [pretty({ ...base, costNotes: "Duty" }), pretty({ ...base, costNotes: "Shipping" }), pretty({ ...base, estimates: { lid: "8 g" } }),
+      at('"costNotes": [1]'), at('"costNotes": [null]'), at('"estimates": [["x"]]'), at('"costNotes": "s", "costNotes": ["x"]'), at('"costNotes": ["x"], "costNotes": "s"'),
+      at(Buffer.concat([Buffer.from('"costNotes": ["'), Buffer.from([0xff, 0xfe]), Buffer.from('"]')])), at(Buffer.concat([Buffer.from('"estimates": ["20 '), Buffer.from([0xb0]), Buffer.from('C"]')])),
+      at(`"estimates": [${"9".repeat(5000)}]`), at(`"estimates": ${"[".repeat(30000)}${"]".repeat(30000)}`),
+      "{ not json", '{"costNotes":["x"]', '{"costNotes":["y"]', "[1]", "[]", "null"]) {
+      writeFileSync(design, text);
+      assert.ok(!seen.has(key()), text.toString().slice(0, 200));
+      assert.equal(key(), sha(text), text.toString().slice(0, 200));
+      seen.add(key());
     }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
 
-test("withoutWords takes every top-level costNotes and estimates out of design.json's bytes and leaves every other byte; bytes that do not parse as an object come back as they are", () => {
+test("withoutWords takes every top-level costNotes and estimates out of design.json's bytes while each is a list of text, and leaves every other byte; anything else comes back as it is", () => {
   const w = (t: string | Buffer) => withoutWords(Buffer.isBuffer(t) ? t : Buffer.from(t));
   const cases: [string, string][] = [
     ['{"a":1,"costNotes":["x"],"b":2}', '{"a":1,"b":2}'],
     ['{"costNotes":["x"],"a":1,"b":2}', '{"a":1,"b":2}'],
     ['{"a":1,"b":2,"costNotes":["x"]}', '{"a":1,"b":2}'],
     ['{"costNotes":["x"]}', "{}"],
-    [' { "costNotes" : [ "x" ] , "estimates":"y" } \n', " {  } \n"],
+    [' { "costNotes" : [ "x" ] , "estimates":["y"] } \n', " {  } \n"],
     ['{\n  "a": 1,\n  "costNotes": [\n    "x"\n  ],\n  "b": 2.0\n}\n', '{\n  "a": 1,\n  "b": 2.0\n}\n'],
+    // The comma that joined a word goes with the spaces around it.
+    ['{"a":1 , "costNotes":[] , "b":2}', '{"a":1 , "b":2}'],
     // Named twice, both go; named with an escape, it is the same name; inside another member, or a longer name, it stays.
-    ['{"costNotes":"s","a":1,"costNotes":["x"]}', '{"a":1}'],
-    ['{"cost\\u004eotes":[1],"a":1}', '{"a":1}'],
+    ['{"costNotes":["s"],"a":1,"costNotes":["x"]}', '{"a":1}'],
+    ['{"cost\\u004eotes":["1"],"a":1}', '{"a":1}'],
     ['{"params":{"costNotes":[1]},"estimatesMm":2}', '{"params":{"costNotes":[1]},"estimatesMm":2}'],
-    // Strings that look like JSON, numbers, true, false and null.
+    // Strings that look like JSON, or end in an escaped backslash, in a value, a word or a name.
     ['{"a":"},\\"costNotes\\":[","costNotes":["]}"],"b":[{"c":"]"}]}', '{"a":"},\\"costNotes\\":[","b":[{"c":"]"}]}'],
-    ['{"costNotes":null,"a":-1.5e3,"estimates":true,"b":false}', '{"a":-1.5e3,"b":false}'],
+    ['{"a":"x\\\\","costNotes":["\\\\"],"b":"\\\\"}', '{"a":"x\\\\","b":"\\\\"}'],
+    ['{"a\\\\":1,"costNotes":["y\\\\"]}', '{"a\\\\":1}'],
+    // Numbers, true, false and null beside a word.
+    ['{"costNotes":[],"a":-1.5e3,"estimates":[],"b":false,"c":null,"d":true,"e":-0,"f":1E+5}', '{"a":-1.5e3,"b":false,"c":null,"d":true,"e":-0,"f":1E+5}'],
   ];
   for (const [from, to] of cases) {
     assert.equal(w(from).toString("utf8"), to, from);
@@ -361,13 +376,15 @@ test("withoutWords takes every top-level costNotes and estimates out of design.j
     assert.deepEqual(JSON.parse(to), rest, `what is left parses as the object less its words: ${from}`);
     assert.ok(costNotes !== undefined || estimates !== undefined || from === to);
   }
-  // Bytes no reader decodes go with a word, and stay anywhere else.
-  assert.equal(w(Buffer.concat([Buffer.from('{"costNotes":["'), Buffer.from([0xff, 0xfe]), Buffer.from('"],"a":1}')])).toString("utf8"), '{"a":1}');
-  const kept = Buffer.concat([Buffer.from('{"a":"'), Buffer.from([0xff]), Buffer.from('","costNotes":[]}')]);
-  assert.deepEqual(w(kept), Buffer.concat([Buffer.from('{"a":"'), Buffer.from([0xff]), Buffer.from('"}')]));
-  // Not an object, or not JSON: as it is, words and all.
-  for (const t of ['["costNotes",["x"]]', "[]", '{"costNotes":["x"]', "{", '{"a":1,"costNotes":["x"]', "null", '"costNotes"', "\ufeff{\"costNotes\":[]}", ""])
-    assert.equal(w(t).toString("utf8"), t);
+  // A word that is not a list of text, a file not strict UTF-8 (in a word or not), not an object, or not JSON: as it is.
+  const kept = [Buffer.concat([Buffer.from('{"costNotes":["'), Buffer.from([0xff, 0xfe]), Buffer.from('"],"a":1}')]),
+    Buffer.concat([Buffer.from('{"a":"'), Buffer.from([0xff]), Buffer.from('","costNotes":[]}')])];
+  for (const t of [...kept, '{"costNotes":"s","a":1}', '{"estimates":{"lid":"8 g"}}', '{"costNotes":[1]}', '{"costNotes":[null]}', '{"estimates":[["x"]]}',
+    '{"costNotes":["x"],"costNotes":"s"}', '{"costNotes":"s","costNotes":["x"]}', '["costNotes",["x"]]', "[]", '{"costNotes":["x"]', "{", '{"a":1,"costNotes":["x"]',
+    "null", '"costNotes"', "\ufeff{\"costNotes\":[]}", ""]) {
+    const b = Buffer.isBuffer(t) ? t : Buffer.from(t);
+    assert.equal(w(b), b, b.toString());
+  }
   const none = Buffer.from('{"a":1}');
   assert.equal(w(none), none, "with no words for people, the very bytes");
 });

@@ -15,8 +15,8 @@ This is the prompt a scheduled routine runs once per day (or per the tier in `PL
    board, run `skills/sprue/bin/sprue verify <slug>` before the score: it takes the board only with its self-tests. For a
    product with made parts, `skills/sprue/bin/sprue system <slug>` must have run on the files as they are, or the score fails (`sprue inspect <slug>` and `sprue all` run it when it is stale).
    For a product with `reference/faults.json`, run `skills/sprue/bin/sprue faults <slug>` before the score (a few
-   minutes) whenever `sprue status <slug>` shows `faults.json (stale)`, after a change to the product or to the
-   gates' code (a cost note, an estimate or `design.md` leaves it current), and record the share caught and the false
+   minutes) unless `sprue status <slug>` shows `faults.json` with its counts (it shows `(stale)` after a change to the
+   product or to the gates' code; a cost note, an estimate or `design.md` leaves it current), and record the share caught and the false
    alarms with the score: the score passes only with every seeded fault caught and no false alarm.
 7. Tick finished backlog items in `PLAN.md` and add any new ones you discovered.
 8. Prepend a `LOG.md` entry using the template in that file.
