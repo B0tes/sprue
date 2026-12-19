@@ -29,6 +29,11 @@ broad). All fixed.
 passes, seeded faults 13 of 13 caught with 0 false alarms, the board VERIFIED. Ponder not yet, unchanged ($5,371.43).
 Suite 769 tests: 764 pass here. The other 5 are the browser's quiet-console checks, which this container's Chromium
 fails with a GPU-stall warning (CI passed them on #81); CI's browser job runs them.
+**CI:** the pipeline job first failed on #82 for a reason outside it. build123d 0.15, released after #81's green run,
+swaps the `OCP` module that `cad/system.py` meshes with for nanocct, so 5 whole-product tests crashed. `cad/requirements.txt`
+now holds build123d below 0.15, and the install lines in the README, `SKILL.md` and the site name 0.14.0. Under 0.15
+the system tests fail the same 5 here; under the pin all 22 pass. #77 to #81 would meet the same failure if their CI
+ran again; #82 brings the pin.
 
 ## 2026-12-18 (seeded faults the figure catches)
 **Shipped:** PLAN's item on what `sprue faults` reads of the figure.
