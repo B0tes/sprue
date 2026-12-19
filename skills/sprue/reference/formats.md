@@ -11,12 +11,13 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   `units`) splits the order in two: order A buys parts for that many units to build and check first, order B the
   rest and the spares. `estimates` lists, one sentence each, every number that isn't from a datasheet, a page
   or the CAD yet and where it came from ("bootselFromUsbEndMm, ledFromUsbEndMm: read off the Pico's board photo,
-  not in its datasheet"); `view.html` and gate 1 show them before the design is accepted. `costNotes` and
-  `estimates` are words for people, each a list of text, which the build plan and the page show and no check reads:
-  `figure.mjs` and `cad/pcb.mjs` are handed `design` without them, and each copy `sprue faults` runs holds design.json
-  without them, so adding, changing or taking out one leaves `faults.json` current (and `system.json`, which records
-  only design.json's `params`). Product code that opens design.json itself (`cad/*.py`, `rules.ts`) must not read
-  them either; a number a check, the figure or the board needs goes in `params`.
+  not in its datasheet"); `view.html` and gate 1 show them before the design is accepted. `costNotes` and `estimates`
+  are words for people, each a list of text, which the build plan and the page show and no check reads: `figure.mjs`
+  and `cad/pcb.mjs` are handed `design` without them, and each copy `sprue faults` runs holds design.json without
+  them, so adding, changing or taking out one leaves `faults.json` current (and `system.json`, which records only
+  design.json's `params`). Product code that opens design.json itself (`cad/*.py`, `rules.ts`, a `cad/pcb.mjs` that
+  imports `../design.json`) must not read them either; a number a check, the figure or the board needs goes in
+  `params`.
 - `bom.json`: `{ slug, units, lines: [{ id, name, shortName?, role, process: "buy"|"pcb"|"print"|"cnc"|"sheet",
   qtyPerUnit, spares?, qtyPerBatch?, spec: {}, mpn?, alternates?, file?, notes?, pin?: { supplier, sku? } }] }`.
   The batch needs `qtyPerUnit x units + spares` pieces of a line. `qtyPerBatch` is for one thing the whole batch
@@ -1183,10 +1184,12 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   and of the gates' code (`pipeline/`, `cad/`, `bin/` and `kit/`, the drawing kit the figure is checked with, but tests
   and `pipeline/fx.json`) as `sprue:gates`. A copy holds `design.json` (or the file it is a link to) without its
   top-level `costNotes` and `estimates` while each is a list of text (each such member taken out, however often it is
-  there, with the comma that joined it and the spaces around that comma; every other byte as it is, so a param
-  written `2.0` for `2` is another design), and no `design.md` when it is a file no other name leads to, as no check
-  reads them. A design.json that is not strict UTF-8 (Python's json stops on such a byte), does not parse as an
-  object, or has a word that is not a list of text (the build plan stops on such a `costNotes`) is copied as it is,
-  words and all, so the copies meet what the product meets. So a cost note, an estimate or `design.md` leaves
-  `faults.json` current, and a fault can't edit such a list, while a param, `keyMap`, the slug, an assembly step, the
-  summary, the architecture, a `sprue pick` or any other edit of `bom.json` makes it stale.
+  there, with the comma that joined it and the spaces around that comma; every other byte as it is, so a param written
+  `2.0` for `2` is another design), and `design.md` empty when it is a file no other name leads to, as no check reads
+  them (it is read all the same, so one that can't be read stops `sprue faults` and the score's check of
+  `faults.json`, as it would stop the explorer). A design.json that is not strict UTF-8 (Python's json stops on such a
+  byte), does not parse as an object, or has a word that is not a list of text (the build plan stops on such a
+  `costNotes`) is copied as it is, words and all, so the copies meet what the product meets. So a cost note, an
+  estimate or an edit of `design.md` leaves `faults.json` current, and a fault can't edit such a list, while a param,
+  `keyMap`, the slug, an assembly step, the summary, the architecture, a `sprue pick` or any other edit of `bom.json`
+  makes it stale.

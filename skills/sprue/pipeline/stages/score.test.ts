@@ -6,7 +6,8 @@
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -293,7 +294,7 @@ test("a product that lists seeded faults passes only with each caught and no fal
   }
 });
 
-test("faults.json hashes design.json without its words for people and leaves design.md out: a cost note, an estimate or design.md leaves it current, any other edit makes it stale", () => {
+test("faults.json hashes design.json without its words for people and design.md empty: a cost note, an estimate or design.md's text leaves it current, any other edit makes it stale", () => {
   const root = join(dir, "faults-inputs"), design = join(root, "design.json"), pretty = (o: unknown) => JSON.stringify(o, null, 2) + "\n";
   const base = { slug: "t", summary: "a box", architecture: ["USB 5V -> Pico VSYS"], params: { wallMm: 2 }, keyMap: { K1: "GP2" }, assembly: ["Wire K1 GP2"] };
   const sha = (b: string | Buffer) => createHash("sha256").update(b).digest("hex");
@@ -313,11 +314,14 @@ test("faults.json hashes design.json without its words for people and leaves des
       writeFileSync(design, text);
       assert.deepEqual(faultsInputs(root), first, text.toString().slice(0, 200));
     }
+    // design.md is there empty in each copy, as it is there in the product: its text is no input, being there is.
     writeFileSync(design, pretty(base));
-    for (const text of ["# Box\n", "# Box, again\n"]) {
+    for (const text of ["# Box\n", "# Box, again\n", ""]) {
       writeFileSync(join(root, "design.md"), text);
-      assert.deepEqual(faultsInputs(root), first);
+      assert.deepEqual({ ...faultsInputs(root) }, { ...first, "design.md": sha("") });
     }
+    rmSync(join(root, "design.md"));
+    assert.deepEqual(faultsInputs(root), first);
     // Any other edit is of another design: a param (2.0 for 2 too, a float to Python's json), an assembly step (the
     // board's audit reads its key-to-GPIO map), keyMap, the slug (the board's silkscreen), the summary and the
     // architecture (limits.ts), a field Sprue does not know, and a word for people inside params.
@@ -344,6 +348,24 @@ test("faults.json hashes design.json without its words for people and leaves des
       seen.add(key());
     }
   } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("design.md's text is no input of faults.json, but it is read all the same: one that can't be read stops faultsInputs, as it would stop the explorer", () => {
+  const root = join(dir, "faults-md");
+  mkdirSync(root, { recursive: true });
+  try {
+    writeFileSync(join(root, "design.json"), "{}");
+    writeFileSync(join(root, "design.md"), "# Box\n");
+    chmodSync(join(root, "design.md"), 0o000);
+    // As root a file's mode stops no read, so the child drops the capabilities that let it past.
+    const drop = process.getuid?.() === 0 ? ["setpriv", "--bounding-set=-dac_override,-dac_read_search"] : [];
+    const code = `import(${JSON.stringify(join(import.meta.dirname, "score.ts"))}).then((m) => { try { m.faultsInputs(${JSON.stringify(root)}); console.log("read"); } catch (e) { console.log(e.code); } })`;
+    const r = spawnSync(drop[0] ?? process.execPath, [...drop.slice(1), ...(drop.length ? [process.execPath] : []), "--experimental-strip-types", "--disable-warning=ExperimentalWarning", "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "-e", code], { encoding: "utf8" });
+    assert.equal(r.stdout.trim(), "EACCES", r.stderr);
+  } finally {
+    chmodSync(join(root, "design.md"), 0o644);
     rmSync(root, { recursive: true, force: true });
   }
 });

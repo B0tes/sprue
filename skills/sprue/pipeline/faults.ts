@@ -127,7 +127,7 @@ function editProblem(e: unknown): string | undefined {
 
 /** Copies a product's own files (score.ts walkProduct: not what a run writes, which a copy must make afresh), each read
  * from where it really is, to `to`, as faults.json's inputs hash them (score.ts faultsProduct: design.json without its
- * words for people, design.md left out), and each name in it for another of them as a link, made again from where it leads
+ * words for people, design.md empty), and each name in it for another of them as a link, made again from where it leads
  * in the product:
  * board/ to pcb/ is a link to the copy's own pcb/ even when the product's is an absolute link, or one through the
  * product's real folder, either of which would lead the copy's edits and reads back into the product; and a second
@@ -135,11 +135,11 @@ function editProblem(e: unknown): string | undefined {
  * Its folders are made first, so one that holds nothing is there for a link to lead to. One walk gives all three, so
  * they agree. */
 export function copyProduct(from: string, to: string) {
-  const { files, folders, links, real, broken, stripped, bytes } = faultsProduct(from);
+  const { files, folders, links, real, broken, stripped, emptied, bytes } = faultsProduct(from);
   for (const f of folders) mkdirSync(join(to, f), { recursive: true });
   for (const f of files) {
     mkdirSync(dirname(join(to, f)), { recursive: true });
-    if (f === stripped) writeFileSync(join(to, f), bytes(f));
+    if (f === stripped || f === emptied) writeFileSync(join(to, f), bytes(f));
     else copyFileSync(real.get(f) as string, join(to, f));
   }
   for (const [f, leads] of links) {

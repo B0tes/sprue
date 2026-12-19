@@ -708,19 +708,25 @@ function listOfText(value: Buffer): boolean {
 }
 
 /** The product as sprue faults copies it to each case (faults.ts copyProduct) and as faults.json's inputs hash it
- * (faultsInputs), from one walk so the two agree: walkProduct's, but design.md, which no check reads, when it is a file
- * no other name in the product leads to; and `bytes`, what each file is in the copy: the file design.json is (itself,
- * or the one it is a link to) without its words for people (withoutWords), `stripped`, any other as it is. So a cost
- * note, an estimate or design.md leaves faults.json current, and still no case runs on bytes it does not hash. */
-export function faultsProduct(dir: string): ReturnType<typeof walkProduct> & { stripped?: string; bytes: (f: string) => Buffer } {
+ * (faultsInputs), from one walk so the two agree: walkProduct's, with `bytes`, what each file is in the copy: the file
+ * design.json is (itself, or the one it is a link to) without its words for people (withoutWords), `stripped`; design.md,
+ * which no check reads, empty, `emptied`, when it is a file no other name in the product leads to (it is still read, so
+ * one that can't be read fails here as the explorer would, and the copy has one as the product does); any other file
+ * as it is. So a cost note, an estimate or design.md's text leaves faults.json current, and still no case runs on bytes
+ * it does not hash. */
+export function faultsProduct(dir: string): ReturnType<typeof walkProduct> & { stripped?: string; emptied?: string; bytes: (f: string) => Buffer } {
   const walk = walkProduct(dir), named = new Set(walk.links.values());
-  const files = walk.files.filter((f) => f !== "design.md" || named.has(f));
   const at = walk.links.get("design.json") ?? "design.json", stripped = walk.files.includes(at) ? at : undefined;
+  const emptied = walk.files.includes("design.md") && !named.has("design.md") ? "design.md" : undefined;
   const bytes = (f: string) => {
-    const raw = readFileSync(walk.real.get(f) as string);
-    return f === stripped ? withoutWords(raw) : raw;
+    const real = walk.real.get(f) as string;
+    if (f === emptied) {
+      readFileSync(real, "utf8");
+      return Buffer.alloc(0);
+    }
+    return f === stripped ? withoutWords(readFileSync(real)) : readFileSync(real);
   };
-  return { ...walk, files, stripped, bytes };
+  return { ...walk, stripped, emptied, bytes };
 }
 
 /** The top-level members of JSON text that parses as an object, by their bytes: each one's name as JSON.parse reads it
@@ -776,7 +782,7 @@ function topMembers(raw: Buffer): { members: { key: string; start: number; value
 const OWN_FIRMWARE = /`(sprue|distinta) pcb [\w-]+` wrote it/;
 
 /** The files faults.json's result depends on, by their sha256: every file of the product as sprue faults copies it
- * (faultsProduct: design.json without its words for people, no design.md), which is what each copy starts from,
+ * (faultsProduct: design.json without its words for people, design.md empty), which is what each copy starts from,
  * reference/faults.json among them, but the firmware `sprue pcb` wrote (a user's own code.py counts); each name for
  * another of them (productLinks), by where it leads; and the code of the gates as sprue:gates. */
 export function faultsInputs(dir: string): Record<string, string> {
