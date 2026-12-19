@@ -19,7 +19,7 @@ import { pathToFileURL } from "node:url";
 import * as k from "../kit/iso-kit.mjs";
 import * as G from "../kit/lathe.mjs";
 import * as T from "../kit/tube.mjs";
-import { designForCode, errorText, exists, productDir, readJson, writeJson, writeText } from "./io.ts";
+import { errorText, exists, productDir, readJson, writeJson, writeText } from "./io.ts";
 import { inputsHash, type Reads } from "./pcb/fresh.ts";
 import { autoPropose } from "./state.ts";
 import { limitLines, limitsIn } from "./limits.ts";
@@ -242,7 +242,7 @@ export async function buildFigure(slug: string): Promise<FigureBuild> {
   const mod = await import(`${pathToFileURL(file).href}?v=${Date.now()}`);
   if (typeof mod.default !== "function")
     throw new Error(`products/${slug}/figure.mjs must \`export default function draw({ k, G, T, fig, params, bom, design, line, spec, board })\``);
-  const out = ((await mod.default({ k, G, T, fig, params: design.params ?? {}, bom, design: designForCode(design), ...lines(bom), board })) ?? {}) as { title?: string; hint?: string; caption?: string };
+  const out = ((await mod.default({ k, G, T, fig, params: design.params ?? {}, bom, design, ...lines(bom), board })) ?? {}) as { title?: string; hint?: string; caption?: string };
   const r = result();
   // One wrong id in a loop makes the same problem many times: say it once, with how many calls made it.
   const counts = new Map<string, number>();

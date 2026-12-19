@@ -12,7 +12,7 @@ import { basename, dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { applyEdits, collect, copyProduct, falseAlarms, faults, judge, names, readFaultList, shape, steps, type Said } from "./faults.ts";
 import { errorText, linkInProduct, outsideProduct } from "./io.ts";
-import { DESIGN_FOR_GATES, exportRecord, faultsAudit, faultsInputs, productFiles, productFolders, productLinks, systemInputs } from "./stages/score.ts";
+import { exportRecord, faultsAudit, faultsInputs, productFiles, productFolders, productLinks, systemInputs } from "./stages/score.ts";
 import type { FaultList, FaultsReport, Problem } from "./types.ts";
 
 const tmp = mkdtempSync(join(tmpdir(), "sprue-faults-test-"));
@@ -301,6 +301,41 @@ test("a copy holds the product's own files, not what a run wrote", () => {
   assert.ok(faultsInputs(dir)["firmware/code.py"]);
 });
 
+test("a copy holds design.json without its words for people and no design.md, as faults.json's inputs hash them", () => {
+  const design = {
+    slug: "t", params: { wallMm: 2 }, costNotes: ["Duty: about $4", "K1 GP10 at JLC"], keyMap: { K1: "GP10" },
+    assembly: ["Wire K1 GP10"], estimates: ["K1 GP10 is a guess"],
+  };
+  const dir = folder({ "design.json": design, "design.md": "# T\n", "cad/top.py": "a = 1\n" });
+  const to = join(tmp, `copy${n++}`);
+  copyProduct(dir, to);
+  const { costNotes, estimates, ...rest } = design;
+  assert.ok(costNotes.length && estimates.length);
+  assert.deepEqual(json(to, "design.json"), rest);
+  assert.ok(!existsSync(join(to, "design.md")));
+  assert.equal(readFileSync(join(to, "cad/top.py"), "utf8"), "a = 1\n");
+  // The copy is what the inputs hash, so a copy of it hashes the same; a cost note, an estimate or design.md written in
+  // the product leaves them as they were.
+  const again = join(tmp, `copy${n++}`);
+  copyProduct(to, again);
+  assert.deepEqual([faultsInputs(to), faultsInputs(again)], [faultsInputs(dir), faultsInputs(dir)]);
+  assert.equal(faultsInputs(dir)["design.md"], undefined);
+  // A fault's edit meets only what the gates read: "K1 GP10" is once in the copy, though three times in the product.
+  assert.throws(() => applyEdits(dir, [{ file: "design.json", replace: [{ from: "K1 GP10", to: "K1 GP11" }] }]), /is there 3 times, not once/);
+  applyEdits(again, [{ file: "design.json", replace: [{ from: "K1 GP10", to: "K1 GP11" }] }]);
+  assert.deepEqual(json(again, "design.json").assembly, ["Wire K1 GP11"]);
+  const before = faultsInputs(dir);
+  writeFileSync(join(dir, "design.json"), JSON.stringify({ ...design, costNotes: ["Shipping"], estimates: [] }, null, 2));
+  writeFileSync(join(dir, "design.md"), "# T, again\n");
+  assert.deepEqual(faultsInputs(dir), before);
+  // design.md that a name in the product leads to is copied and hashed, so the copy's link leads to what it did.
+  symlinkSync("design.md", join(dir, "notes.md"));
+  const linked = join(tmp, `copy${n++}`);
+  copyProduct(dir, linked);
+  assert.equal(readFileSync(join(linked, "notes.md"), "utf8"), "# T, again\n");
+  assert.ok(faultsInputs(dir)["design.md"]);
+});
+
 test("a copy's links lead into the copy, however the product's are written", () => {
   const real = folder({ "design.json": '{ "a": 1 }', "cad/top.py": "" });
   // The product as products/<slug> reaches it, through a link; an absolute link through that one to what a run has not
@@ -372,8 +407,7 @@ test("a link to a folder the product is in is not walked, and a later name for a
   const inputs = faultsInputs(dir);
   // exports/ (outside/empty) holds nothing counted, so it is an input itself; the others are there by their files.
   assert.deepEqual(productFolders(dir), ["cad", "exports", "ext", "lib"]);
-  // design.json goes by the digest of what the gates read of it (score.ts designForGates).
-  assert.deepEqual(Object.keys(inputs).sort(), [...files.filter((f) => f !== "design.json"), DESIGN_FOR_GATES, ...Object.keys(links), "exports/", "sprue:gates"].sort());
+  assert.deepEqual(Object.keys(inputs).sort(), [...files, ...Object.keys(links), "exports/", "sprue:gates"].sort());
   assert.deepEqual([inputs["cad/logo.svg"], inputs["cad/moved.svg"], inputs.through, inputs["ext/knot"]],
     ["-> cad/logo.svg (ENOENT, no folder)", "-> cad/moved.svg (ENOENT)", "-> through (ENOTDIR)", "-> ext/knot (ELOOP)"]);
   const to = join(tmp, `copy${n++}`), again = join(tmp, `copy${n++}`);
@@ -615,7 +649,7 @@ test("the score reads faults.json only while it is of the product and the gates 
   assert.equal(faultsAudit(dir)!.ok, false);
   report({ ok: true, caught: 2, pct: 100, missed: [] });
   writeFileSync(join(dir, "design.json"), '{"params":{}}');
-  assert.match(faultsAudit(dir)!.detail, /^faults.json is of an earlier design \(design\.json but costNotes and estimates changed; it caught 2 of 2 then\)/);
+  assert.match(faultsAudit(dir)!.detail, /^faults.json is of an earlier design \(design.json changed; it caught 2 of 2 then\)/);
   // A folder that appears holding nothing changes what a copy runs, so it is an input too; one holding a file is there
   // by the file, and firmware/, which sprue pcb makes, holding only what sprue pcb wrote, is no change at all.
   report({ ok: true, caught: 2, pct: 100, missed: [] });

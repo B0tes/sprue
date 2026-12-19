@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
 import type { Bom, Checks, Design, FaultsReport, Quotes, Reference, SystemCheck } from "../types.ts";
 import { runChecks } from "./check.ts";
-import { BOM_FOR_ONE_UNIT, bomForOneUnit, DESIGN_FOR_GATES, DESIGN_PARAMS, UNREAD_LINE_FIELDS, buildRecord, designForGates, designParams, exportRecord, exportStale, faultsInputs, gateCode, gatesDigest, meshAudit, score, systemAudit, systemInputs, volumeMismatch, withSystem } from "./score.ts";
+import { BOM_FOR_ONE_UNIT, bomForOneUnit, DESIGN_PARAMS, UNREAD_LINE_FIELDS, buildRecord, designParams, exportRecord, exportStale, faultsInputs, gateCode, gatesDigest, meshAudit, score, systemAudit, systemInputs, volumeMismatch, withoutWords, withSystem } from "./score.ts";
 
 type V = [number, number, number];
 type Tri = [V, V, V];
@@ -293,62 +293,83 @@ test("a product that lists seeded faults passes only with each caught and no fal
   }
 });
 
-test("faults.json has design.json without its words for people and leaves design.md out: a cost note, an estimate or design.md leaves it current, any other edit makes it stale", () => {
+test("faults.json hashes design.json without its words for people and leaves design.md out: a cost note, an estimate or design.md leaves it current, any other edit makes it stale", () => {
   const root = join(dir, "faults-inputs"), design = join(root, "design.json"), pretty = (o: unknown) => JSON.stringify(o, null, 2) + "\n";
   const base = { slug: "t", summary: "a box", architecture: ["USB 5V -> Pico VSYS"], params: { wallMm: 2 }, keyMap: { K1: "GP2" }, assembly: ["Wire K1 GP2"] };
+  const sha = (b: string | Buffer) => createHash("sha256").update(b).digest("hex");
   mkdirSync(root, { recursive: true });
   try {
     writeFileSync(design, pretty(base));
-    const first = faultsInputs(root), key = () => faultsInputs(root)[DESIGN_FOR_GATES];
-    assert.deepEqual([first["design.json"], first[DESIGN_FOR_GATES]], [undefined, designForGates(design)]);
-    // A cost note added where there was none, more of them and an estimate, both lists emptied and moved, as sprue and
-    // Claude write the file; design.md written and changed.
-    for (const d of [{ ...base, costNotes: ["Duty: about $4"] }, { ...base, costNotes: ["Duty", "Shipping"], estimates: ["Lid mass 8 g"] },
-      { costNotes: [], ...base, estimates: [] }]) {
-      writeFileSync(design, pretty(d));
-      assert.deepEqual(faultsInputs(root), first, JSON.stringify(d));
+    const first = faultsInputs(root), key = () => faultsInputs(root)["design.json"];
+    assert.equal(first["design.json"], sha(pretty(base)), "with no words for people, the file as it is");
+    // A cost note added where there was none, more of them and an estimate, both emptied and moved, as sprue and Claude
+    // write the file; a word that is not a list, named with an escape or twice, or holding bytes no reader decodes.
+    const words = [{ ...base, costNotes: ["Duty: about $4"] }, { ...base, costNotes: ["Duty", "Shipping"], estimates: ["Lid mass 8 g"] },
+      { costNotes: [], ...base, estimates: [] }, { ...base, costNotes: "Duty" }, { ...base, estimates: { lid: "8 g" } }].map(pretty);
+    const end = pretty(base).lastIndexOf("\n}");
+    const at = (text: string | Buffer) => Buffer.concat([Buffer.from(pretty(base).slice(0, end)), Buffer.from(",\n  "), Buffer.from(text), Buffer.from(pretty(base).slice(end))]);
+    for (const text of [...words, at('"estim\\u0061tes": ["y", {"]\\"[": 1}]'), at('"costNotes": "s", "costNotes": ["x"]'),
+      at(Buffer.concat([Buffer.from('"costNotes": ["'), Buffer.from([0xff, 0xfe]), Buffer.from('"]')])), at(`"estimates": ${"[".repeat(5000)}${"]".repeat(5000)}`),
+      at(`"estimates": [${"9".repeat(5000)}]`)]) {
+      writeFileSync(design, text);
+      assert.deepEqual(faultsInputs(root), first, text.toString().slice(0, 200));
     }
-    writeFileSync(design, JSON.stringify({ ...base, estimates: ["x"] }).replace('"estimates"', '"estim\\u0061tes"'));
-    assert.equal(key(), designForGates(join(root, "design.json")));
-    writeFileSync(design, JSON.stringify({ ...base, estimates: ["y", { "]\"[": 1 }] }).replace('"estimates"', '"estim\\u0061tes"'));
-    const escaped = key();
-    writeFileSync(design, JSON.stringify(base));
-    assert.equal(escaped, key(), "a name written with an escape is the same name");
     writeFileSync(design, pretty(base));
     for (const text of ["# Box\n", "# Box, again\n"]) {
       writeFileSync(join(root, "design.md"), text);
       assert.deepEqual(faultsInputs(root), first);
     }
-    // Any other edit is of another design: a param, an assembly step (the board's audit reads its key-to-GPIO map),
-    // keyMap, the slug (the board's silkscreen), the summary and the architecture (limits.ts), and a word for people
-    // that is not a list, which the plan can stop on.
-    const seen = new Set([first[DESIGN_FOR_GATES]]);
-    for (const d of [{ ...base, params: { wallMm: 2.4 } }, { ...base, assembly: ["Wire K1 GP3"] }, { ...base, keyMap: { K1: "GP3" } },
-      { ...base, slug: "u" }, { ...base, summary: "a bigger box" }, { ...base, architecture: [] }, { ...base, costNotes: "Duty" },
-      { ...base, costNotes: "Shipping" }, { ...base, estimates: { lid: "8 g" } }, { ...base, notes: ["a field Sprue does not know"] }]) {
-      writeFileSync(design, pretty(d));
-      assert.ok(!seen.has(key()), JSON.stringify(d));
-      seen.add(key());
-    }
-    // Bytes, not values: 2.0 for 2 (a float to Python's json). A word named twice is hashed as it is, as JSON.parse keeps
-    // the last. A file that does not parse, or not as an object, is hashed as it is.
-    for (const text of [pretty(base).replace('"wallMm": 2', '"wallMm": 2.0'), '{"costNotes":"s","costNotes":["x"]}', '{"costNotes":"s"}',
-      '{"costNotes":"s","costNotes":["y"]}', "{ not json", "{ not json, again", "[1]", "[2]", "null",
-      // What is left of an object parses as one, so it can't meet a file that does not, members run together included.
-      '{"a":1,"b":2}', '{"a":1"b":2}']) {
+    // Any other edit is of another design: a param (2.0 for 2 too, a float to Python's json), an assembly step (the
+    // board's audit reads its key-to-GPIO map), keyMap, the slug (the board's silkscreen), the summary and the
+    // architecture (limits.ts), a field Sprue does not know, a word for people inside params, and a file that does not
+    // parse as an object, which is hashed as it is, words and all.
+    const seen = new Set([first["design.json"]]);
+    for (const text of [pretty({ ...base, params: { wallMm: 2.4 } }), pretty(base).replace('"wallMm": 2', '"wallMm": 2.0'),
+      pretty({ ...base, assembly: ["Wire K1 GP3"] }), pretty({ ...base, keyMap: { K1: "GP3" } }), pretty({ ...base, slug: "u" }),
+      pretty({ ...base, summary: "a bigger box" }), pretty({ ...base, architecture: [] }), pretty({ ...base, notes: ["a field Sprue does not know"] }),
+      pretty({ ...base, params: { wallMm: 2, costNotes: ["x"] } }), "{ not json", '{"costNotes":["x"]', '{"costNotes":["y"]', "[1]", "[]", "null"]) {
       writeFileSync(design, text);
       assert.ok(!seen.has(key()), text);
       seen.add(key());
-    }
-    for (const text of ['{"a":1,"costNotes":["x"],"b":2}', '{"costNotes":["x"],"a":1,"b":2}', '{"a":1,"b":2,"costNotes":["x"]}']) {
-      writeFileSync(design, text);
-      const k = key();
-      writeFileSync(design, '{"a":1,"b":2}');
-      assert.equal(k, key(), text);
+      if (!text.startsWith("{\n")) assert.equal(key(), sha(text));
     }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("withoutWords takes every top-level costNotes and estimates out of design.json's bytes and leaves every other byte; bytes that do not parse as an object come back as they are", () => {
+  const w = (t: string | Buffer) => withoutWords(Buffer.isBuffer(t) ? t : Buffer.from(t));
+  const cases: [string, string][] = [
+    ['{"a":1,"costNotes":["x"],"b":2}', '{"a":1,"b":2}'],
+    ['{"costNotes":["x"],"a":1,"b":2}', '{"a":1,"b":2}'],
+    ['{"a":1,"b":2,"costNotes":["x"]}', '{"a":1,"b":2}'],
+    ['{"costNotes":["x"]}', "{}"],
+    [' { "costNotes" : [ "x" ] , "estimates":"y" } \n', " {  } \n"],
+    ['{\n  "a": 1,\n  "costNotes": [\n    "x"\n  ],\n  "b": 2.0\n}\n', '{\n  "a": 1,\n  "b": 2.0\n}\n'],
+    // Named twice, both go; named with an escape, it is the same name; inside another member, or a longer name, it stays.
+    ['{"costNotes":"s","a":1,"costNotes":["x"]}', '{"a":1}'],
+    ['{"cost\\u004eotes":[1],"a":1}', '{"a":1}'],
+    ['{"params":{"costNotes":[1]},"estimatesMm":2}', '{"params":{"costNotes":[1]},"estimatesMm":2}'],
+    // Strings that look like JSON, numbers, true, false and null.
+    ['{"a":"},\\"costNotes\\":[","costNotes":["]}"],"b":[{"c":"]"}]}', '{"a":"},\\"costNotes\\":[","b":[{"c":"]"}]}'],
+    ['{"costNotes":null,"a":-1.5e3,"estimates":true,"b":false}', '{"a":-1.5e3,"b":false}'],
+  ];
+  for (const [from, to] of cases) {
+    assert.equal(w(from).toString("utf8"), to, from);
+    const { costNotes, estimates, ...rest } = JSON.parse(from) as Record<string, unknown>;
+    assert.deepEqual(JSON.parse(to), rest, `what is left parses as the object less its words: ${from}`);
+    assert.ok(costNotes !== undefined || estimates !== undefined || from === to);
+  }
+  // Bytes no reader decodes go with a word, and stay anywhere else.
+  assert.equal(w(Buffer.concat([Buffer.from('{"costNotes":["'), Buffer.from([0xff, 0xfe]), Buffer.from('"],"a":1}')])).toString("utf8"), '{"a":1}');
+  const kept = Buffer.concat([Buffer.from('{"a":"'), Buffer.from([0xff]), Buffer.from('","costNotes":[]}')]);
+  assert.deepEqual(w(kept), Buffer.concat([Buffer.from('{"a":"'), Buffer.from([0xff]), Buffer.from('"}')]));
+  // Not an object, or not JSON: as it is, words and all.
+  for (const t of ['["costNotes",["x"]]', "[]", '{"costNotes":["x"]', "{", '{"a":1,"costNotes":["x"]', "null", '"costNotes"', "\ufeff{\"costNotes\":[]}", ""])
+    assert.equal(w(t).toString("utf8"), t);
+  const none = Buffer.from('{"a":1}');
+  assert.equal(w(none), none, "with no words for people, the very bytes");
 });
 
 test("the score's files fail on a part with a sealed void", () => {

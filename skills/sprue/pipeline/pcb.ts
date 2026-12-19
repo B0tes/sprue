@@ -31,7 +31,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync,
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import { designForCode, errorText, exists, productDir, readJson, writeJson, writeText } from "./io.ts";
+import { errorText, exists, productDir, readJson, writeJson, writeText } from "./io.ts";
 import { codePy, firmwareKeys, readme, type FirmwareKey } from "./firmware/code.ts";
 import { createBoard } from "./pcb/board.ts";
 import { audit, ruleTable, type Audit } from "./pcb/drc.ts";
@@ -70,7 +70,7 @@ export async function buildPcb(slug: string): Promise<PcbBuild> {
     const mod = await import(url);
     if (typeof mod.default !== "function")
       throw new Error(`products/${slug}/cad/pcb.mjs must \`export default function board({ pcb, params, bom, design })\``);
-    return ((await mod.default({ pcb: api, params: design.params ?? {}, bom: watch(bom, seen.bom), design: watch(designForCode(design), seen.design) })) ?? {}) as { title?: string; pinMap?: unknown };
+    return ((await mod.default({ pcb: api, params: design.params ?? {}, bom: watch(bom, seen.bom), design: watch(design, seen.design) })) ?? {}) as { title?: string; pinMap?: unknown };
   });
   const reads: Reads = { design: [...seen.design].sort(), bom: [...seen.bom].sort(), modules };
   const fab = buildFab(data, RULES);

@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { batchNeed, DESIGN_WORDS, errorText, inProduct, linkFrom, outsideProduct, realPath } from "../io.ts";
+import { batchNeed, errorText, inProduct, linkFrom, outsideProduct, realPath } from "../io.ts";
 import { inputsHash, type Reads } from "../pcb/fresh.ts";
 import { ORDER_DIR, orderStaleness, specProblems, type BoardJson } from "../pcb/order.ts";
 import type { Bom, Checks, FaultsReport, Quotes, Reference, Score, SystemCheck } from "../types.ts";
@@ -669,38 +669,50 @@ export function gatesDigest(root = SKILL): string {
   return h.digest("hex");
 }
 
-/** The key design.json goes by in faults.json's inputs: its digest with its words for people left out (designForGates). */
-export const DESIGN_FOR_GATES = "design.json but costNotes and estimates";
+/** design.json's words for people: the costs the quote leaves out (`costNotes`, under the plan's headline) and the
+ * numbers that are still estimates (`estimates`, shown before the design is accepted). Only the build plan and the
+ * explorer show them, so sprue faults measures the product without them (faultsProduct). */
+export const DESIGN_WORDS: readonly string[] = ["costNotes", "estimates"];
 
-/** The sha256 of the design.json at `path` as the gates read it: its bytes as they are but the members that are its
- * words for people (io.ts DESIGN_WORDS) with a list for their value, which count as nothing whatever they say, however
- * long and whether there or not, as only the plan and the explorer read them and product code is not handed them
- * (designForCode). One that is not a list is hashed as it is, since the plan can stop on it (a string has a length and
- * no map), as is one named twice (JSON.parse keeps the last) and a file that does not parse as an object. Bytes, not
- * JSON.parse's values, so a param written 2.0 for 2, which Python's json reads as a float, is another design; a param,
- * keyMap, the slug the board's silkscreen prints, an assembly step (the board's audit reads the key-to-GPIO map in
- * them), the summary and the architecture (limits.ts reads them) still make faults.json stale. */
-export function designForGates(path: string): string {
-  const raw = readFileSync(path);
+/** design.json's bytes without its words for people (DESIGN_WORDS): every top-level member of either name taken out,
+ * whatever its value and however often it is there, with the comma that joined it to the rest; every other byte as it
+ * is, so a param written 2.0 for 2, which Python's json reads as a float, stays another design. What is left parses as
+ * the same object less those members. Bytes that do not parse as an object come back as they are. */
+export function withoutWords(raw: Buffer): Buffer {
   let json: unknown;
   try {
     json = JSON.parse(raw.toString("utf8"));
   } catch {
-    json = undefined;
+    return raw;
   }
-  if (!json || typeof json !== "object" || Array.isArray(json)) return createHash("sha256").update(raw).digest("hex");
+  if (!json || typeof json !== "object" || Array.isArray(json)) return raw;
   const { members, end } = topMembers(raw);
-  const named = (k: string) => members.filter((m) => m.key === k).length;
-  const kept = members.filter((m) => !(m.list && (DESIGN_WORDS as readonly string[]).includes(m.key) && named(m.key) === 1));
-  // The object without those members, as JSON text: up to its first member, each member kept with what followed it up
-  // to the next member there was (a comma and spaces), and from the last member's end. That parses as an object, which
-  // a file hashed as it is above does not, so the two can't meet.
-  const h = createHash("sha256").update(raw.subarray(0, members[0]?.start ?? end));
+  const kept = members.filter((m) => !DESIGN_WORDS.includes(m.key));
+  if (kept.length === members.length) return raw;
+  // Up to the first member; each member kept with what followed it up to the next member there was (a comma and
+  // spaces), but the last one kept; and from the last member's end.
+  const parts = [raw.subarray(0, members[0]?.start ?? end)];
   kept.forEach((m, j) => {
-    h.update(raw.subarray(m.start, m.end));
-    if (j < kept.length - 1) h.update(raw.subarray(m.end, members[members.indexOf(m) + 1].start));
+    parts.push(raw.subarray(m.start, m.end));
+    if (j < kept.length - 1) parts.push(raw.subarray(m.end, members[members.indexOf(m) + 1].start));
   });
-  return h.update(raw.subarray(members.at(-1)?.end ?? end)).digest("hex");
+  parts.push(raw.subarray(members.at(-1)?.end ?? end));
+  return Buffer.concat(parts);
+}
+
+/** The product as sprue faults copies it to each case (faults.ts copyProduct) and as faults.json's inputs hash it
+ * (faultsInputs), from one walk so the two agree: walkProduct's, but design.md, which no gate reads, unless a name in
+ * the product leads to it, and `bytes`, what each file is in the copy: design.json without its words for people
+ * (withoutWords), which no check reads, any other file as it is. So a cost note, an estimate or design.md leaves
+ * faults.json current, and still no case runs on bytes it does not hash. */
+export function faultsProduct(dir: string): ReturnType<typeof walkProduct> & { bytes: (f: string) => Buffer } {
+  const walk = walkProduct(dir), named = new Set(walk.links.values());
+  const files = walk.files.filter((f) => f !== "design.md" || named.has(f));
+  const bytes = (f: string) => {
+    const raw = readFileSync(walk.real.get(f) as string);
+    return f === "design.json" ? withoutWords(raw) : raw;
+  };
+  return { ...walk, files, bytes };
 }
 
 /** The top-level members of JSON text that parses as an object, by their bytes: each one's name as JSON.parse reads it
@@ -755,21 +767,18 @@ function topMembers(raw: Buffer): { members: { key: string; start: number; end: 
 /** The firmware `sprue pcb` wrote (it says so), which each copy's run writes again from its board. */
 const OWN_FIRMWARE = /`(sprue|distinta) pcb [\w-]+` wrote it/;
 
-/** The files faults.json's result depends on, by their sha256: every file of the product's own (productFiles), which
- * is what each copy starts from, reference/faults.json among them, but the firmware `sprue pcb` wrote (a user's own
- * code.py counts) and design.md, which only the explorer reads; design.json as DESIGN_FOR_GATES (designForGates), so a
- * cost note or an estimate leaves it current; each name for another of them (productLinks), by where it leads; and the
- * code of the gates as sprue:gates. */
+/** The files faults.json's result depends on, by their sha256: every file of the product as sprue faults copies it
+ * (faultsProduct: design.json without its words for people, no design.md), which is what each copy starts from,
+ * reference/faults.json among them, but the firmware `sprue pcb` wrote (a user's own code.py counts); each name for
+ * another of them (productLinks), by where it leads; and the code of the gates as sprue:gates. */
 export function faultsInputs(dir: string): Record<string, string> {
   // No prototype, so a file or link named __proto__ is a key like any other.
   const out: Record<string, string> = Object.create(null);
-  const { files, folders, links, real, broken } = walkProduct(dir);
+  const { files, folders, links, broken, bytes } = faultsProduct(dir);
   for (const f of files) {
-    const at = real.get(f) as string;
-    if ((f === "firmware/code.py" || f === "firmware/README.md") && OWN_FIRMWARE.test(readFileSync(at, "utf8"))) continue;
-    if (f === "design.md") continue;
-    if (f === "design.json") out[DESIGN_FOR_GATES] = designForGates(at);
-    else out[f] = sha256(at);
+    const b = bytes(f);
+    if ((f === "firmware/code.py" || f === "firmware/README.md") && OWN_FIRMWARE.test(b.toString("utf8"))) continue;
+    out[f] = createHash("sha256").update(b).digest("hex");
   }
   for (const [name, to] of links) out[name] = broken.has(name) ? `-> ${to} (${broken.get(name)})` : `-> ${to}`;
   // A folder that holds nothing counted too, since a copy makes it even so and a gate can run or not by whether it is
