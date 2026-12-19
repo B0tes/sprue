@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { batchNeed, errorText, inProduct, linkFrom, outsideProduct, realPath } from "../io.ts";
+import { batchNeed, DESIGN_WORDS, errorText, inProduct, linkFrom, outsideProduct, realPath } from "../io.ts";
 import { inputsHash, type Reads } from "../pcb/fresh.ts";
 import { ORDER_DIR, orderStaleness, specProblems, type BoardJson } from "../pcb/order.ts";
 import type { Bom, Checks, FaultsReport, Quotes, Reference, Score, SystemCheck } from "../types.ts";
@@ -669,13 +669,97 @@ export function gatesDigest(root = SKILL): string {
   return h.digest("hex");
 }
 
+/** The key design.json goes by in faults.json's inputs: its digest with its words for people left out (designForGates). */
+export const DESIGN_FOR_GATES = "design.json but costNotes and estimates";
+
+/** The sha256 of the design.json at `path` as the gates read it: its bytes as they are but the members that are its
+ * words for people (io.ts DESIGN_WORDS) with a list for their value, which count as nothing whatever they say, however
+ * long and whether there or not, as only the plan and the explorer read them and product code is not handed them
+ * (designForCode). One that is not a list is hashed as it is, since the plan can stop on it (a string has a length and
+ * no map), as is one named twice (JSON.parse keeps the last) and a file that does not parse as an object. Bytes, not
+ * JSON.parse's values, so a param written 2.0 for 2, which Python's json reads as a float, is another design; a param,
+ * keyMap, the slug the board's silkscreen prints, an assembly step (the board's audit reads the key-to-GPIO map in
+ * them), the summary and the architecture (limits.ts reads them) still make faults.json stale. */
+export function designForGates(path: string): string {
+  const raw = readFileSync(path);
+  let json: unknown;
+  try {
+    json = JSON.parse(raw.toString("utf8"));
+  } catch {
+    json = undefined;
+  }
+  if (!json || typeof json !== "object" || Array.isArray(json)) return createHash("sha256").update(raw).digest("hex");
+  const { members, end } = topMembers(raw);
+  const named = (k: string) => members.filter((m) => m.key === k).length;
+  const kept = members.filter((m) => !(m.list && (DESIGN_WORDS as readonly string[]).includes(m.key) && named(m.key) === 1));
+  // The object without those members, as JSON text: up to its first member, each member kept with what followed it up
+  // to the next member there was (a comma and spaces), and from the last member's end. That parses as an object, which
+  // a file hashed as it is above does not, so the two can't meet.
+  const h = createHash("sha256").update(raw.subarray(0, members[0]?.start ?? end));
+  kept.forEach((m, j) => {
+    h.update(raw.subarray(m.start, m.end));
+    if (j < kept.length - 1) h.update(raw.subarray(m.end, members[members.indexOf(m) + 1].start));
+  });
+  return h.update(raw.subarray(members.at(-1)?.end ?? end)).digest("hex");
+}
+
+/** The top-level members of JSON text that parses as an object, by their bytes: each one's name as JSON.parse reads it
+ * (escapes and all), [start, end) from its name's opening quote to its value's end, and whether that value is a list;
+ * and where the object's closing brace is. */
+function topMembers(raw: Buffer): { members: { key: string; start: number; end: number; list: boolean }[]; end: number } {
+  const members: { key: string; start: number; end: number; list: boolean }[] = [];
+  let i = 0;
+  const ws = () => {
+    while (raw[i] === 0x20 || raw[i] === 0x09 || raw[i] === 0x0a || raw[i] === 0x0d) i++;
+  };
+  // A string from its opening quote, as JSON text; the bytes it skips can be anything but a quote or a backslash.
+  const str = () => {
+    const a = i++;
+    while (raw[i] !== 0x22) i += raw[i] === 0x5c ? 2 : 1;
+    return raw.subarray(a, ++i).toString("utf8");
+  };
+  const value = () => {
+    if (raw[i] === 0x22) return void str();
+    if (raw[i] === 0x7b || raw[i] === 0x5b) {
+      let depth = 0;
+      do {
+        if (raw[i] === 0x22) { str(); continue; }
+        if (raw[i] === 0x7b || raw[i] === 0x5b) depth++;
+        else if (raw[i] === 0x7d || raw[i] === 0x5d) depth--;
+        i++;
+      } while (depth > 0);
+      return;
+    }
+    // A number, true, false or null runs to the next comma, brace, bracket or space.
+    while (i < raw.length && ![0x2c, 0x7d, 0x5d, 0x20, 0x09, 0x0a, 0x0d].includes(raw[i])) i++;
+  };
+  ws();
+  i++; // {
+  ws();
+  while (raw[i] === 0x22) {
+    const start = i, key = JSON.parse(str()) as string;
+    ws();
+    i++; // :
+    ws();
+    const list = raw[i] === 0x5b;
+    value();
+    members.push({ key, start, end: i, list });
+    ws();
+    if (raw[i] !== 0x2c) break;
+    i++;
+    ws();
+  }
+  return { members, end: i };
+}
+
 /** The firmware `sprue pcb` wrote (it says so), which each copy's run writes again from its board. */
 const OWN_FIRMWARE = /`(sprue|distinta) pcb [\w-]+` wrote it/;
 
 /** The files faults.json's result depends on, by their sha256: every file of the product's own (productFiles), which
  * is what each copy starts from, reference/faults.json among them, but the firmware `sprue pcb` wrote (a user's own
- * code.py counts); each name for another of them (productLinks), by where it leads; and the code of the gates as
- * sprue:gates. */
+ * code.py counts) and design.md, which only the explorer reads; design.json as DESIGN_FOR_GATES (designForGates), so a
+ * cost note or an estimate leaves it current; each name for another of them (productLinks), by where it leads; and the
+ * code of the gates as sprue:gates. */
 export function faultsInputs(dir: string): Record<string, string> {
   // No prototype, so a file or link named __proto__ is a key like any other.
   const out: Record<string, string> = Object.create(null);
@@ -683,7 +767,9 @@ export function faultsInputs(dir: string): Record<string, string> {
   for (const f of files) {
     const at = real.get(f) as string;
     if ((f === "firmware/code.py" || f === "firmware/README.md") && OWN_FIRMWARE.test(readFileSync(at, "utf8"))) continue;
-    out[f] = sha256(at);
+    if (f === "design.md") continue;
+    if (f === "design.json") out[DESIGN_FOR_GATES] = designForGates(at);
+    else out[f] = sha256(at);
   }
   for (const [name, to] of links) out[name] = broken.has(name) ? `-> ${to} (${broken.get(name)})` : `-> ${to}`;
   // A folder that holds nothing counted too, since a copy makes it even so and a gate can run or not by whether it is

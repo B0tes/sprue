@@ -182,6 +182,33 @@ test("a figure that asks for the kit's left-handed camera is a problem: it would
   assert.ok(dx > 0, `the part moved ${dx} px: leftHanded was not dropped`);
 });
 
+test("figure.mjs is handed design.json without its words for people, and a read of one is refused, naming it", () => {
+  // costNotes and estimates are for people (the plan and the page show them): faults.json leaves their words out, so a
+  // drawing that turned on them would turn on text no gate is held to.
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "bom.json"), JSON.stringify(bom));
+  writeFileSync(join(dir, "design.json"), JSON.stringify({ slug: "box", summary: "A block.", architecture: [], params: {}, costNotes: ["Duty"], estimates: ["Mass"] }));
+  const run = (title: string) => {
+    writeFileSync(join(dir, "figure.mjs"), `export default function draw({ fig, design }) {
+  fig.camera([[0, 0, 0], [10, 10, 10]]);
+  fig.part("blk", "<path d='M0 0L1 1'/>", { step: 1 });
+  return { title: ${title} };
+}
+`);
+    rmSync(join(dir, "figure.json"), { force: true });
+    const r = spawnSync(SPRUE, ["figure", "box", "--draft"], { cwd, encoding: "utf8", timeout: 60_000 });
+    return { r, title: existsSync(join(dir, "figure.json")) ? (JSON.parse(readFileSync(join(dir, "figure.json"), "utf8")) as FigureJson).title : undefined };
+  };
+  const seen = run(`[design.slug, Object.keys(design).join(" "), "costNotes" in design, "estimates" in design, JSON.stringify({ ...design })].join("|")`);
+  assert.equal(seen.r.status, 0, seen.r.stdout + seen.r.stderr);
+  assert.equal(seen.title, 'box|slug summary architecture params|false|false|{"slug":"box","summary":"A block.","architecture":[],"params":{}}');
+  for (const k of ["costNotes", "estimates"]) {
+    const { r } = run(`String(design.${k})`);
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stderr, new RegExp(`^✗ figure: design\\.json's ${k} are words for people, which the plan and the page show, not for product code: give a number the drawing or the board needs as a param`, "m"));
+  }
+});
+
 // ---- board(): the product's circuit board, for its silkscreen -------------------------------------------------
 
 /** Board code for the box: a 61 x 60 mm board with a Pico on top and a key socket under it, and a hole whose keepout
@@ -312,6 +339,33 @@ test("board() is the board's silkscreen as the fab prints it and its top pads, f
     assert.equal(r.status, 1, r.stdout + r.stderr);
     assert.match(r.stderr, /^✗ figure: figure\.mjs asks for the board, but products\/box has none: board\(\) draws the one cad\/pcb\.mjs draws$/m);
   } finally {
+    rmSync(join(dir, "cad"), { recursive: true, force: true });
+    rmSync(join(dir, "pcb"), { recursive: true, force: true });
+  }
+});
+
+test("cad/pcb.mjs is handed design.json without its words for people too, and a read of one is refused, naming it", async () => {
+  mkdirSync(join(dir, "cad"), { recursive: true });
+  writeFileSync(join(dir, "bom.json"), JSON.stringify(bom));
+  writeFileSync(join(dir, "design.json"), JSON.stringify({ slug: "box", summary: "A block.", architecture: [], params: {}, costNotes: ["Duty"], estimates: ["Mass"] }));
+  const here = process.cwd();
+  process.chdir(cwd);
+  try {
+    const { buildPcb } = await import("./pcb.ts");
+    const code = (title: string) => writeFileSync(join(dir, "cad", "pcb.mjs"), `export default function board({ pcb, design }) {
+  pcb.outline(61, 60, 1);
+  pcb.place("rpi-pico-castellated", { ref: "U1", x: 0, y: 16, nets: { GND: "GND" } });
+  return { title: ${title} };
+}
+`);
+    code(`[design.slug, Object.keys(design).join(" "), "estimates" in design].join("|")`);
+    assert.equal((await buildPcb("box")).title, "box|slug summary architecture params|false");
+    for (const k of ["costNotes", "estimates"]) {
+      code(`String(design.${k})`);
+      await assert.rejects(buildPcb("box"), new RegExp(`design\\.json's ${k} are words for people, which the plan and the page show, not for product code`));
+    }
+  } finally {
+    process.chdir(here);
     rmSync(join(dir, "cad"), { recursive: true, force: true });
     rmSync(join(dir, "pcb"), { recursive: true, force: true });
   }

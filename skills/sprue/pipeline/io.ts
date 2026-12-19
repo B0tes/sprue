@@ -33,6 +33,29 @@ export const vsOne = (both: number, one: number) => {
   return d === 0 ? "the same as one" : `${usd(Math.abs(d) / 100)} ${d < 0 ? "less" : "more"} than one`;
 };
 
+/** design.json's words for people: the costs the quote leaves out (`costNotes`, under the plan's headline) and the
+ * numbers that are still estimates (`estimates`, shown before the design is accepted). Only the plan and the explorer
+ * read them, and product code (figure.mjs, cad/pcb.mjs) is not handed them (designForCode), so no gate turns on what
+ * they say: faults.json leaves their words out of its inputs (score.ts designForGates). */
+export const DESIGN_WORDS = ["costNotes", "estimates"] as const;
+
+/** design.json as product code is handed it: without its words for people (DESIGN_WORDS), and a read of one is refused,
+ * naming it, as a drawing or a board that turned on them would turn on text no gate is held to. A design.json that is
+ * not an object is handed as it is. */
+export function designForCode<T>(design: T): T {
+  if (!design || typeof design !== "object" || Array.isArray(design)) return design;
+  const kept: Record<string | symbol, unknown> = { ...(design as Record<string | symbol, unknown>) };
+  for (const k of DESIGN_WORDS) delete kept[k];
+  return new Proxy(kept, {
+    get(o, k, r) {
+      if ((DESIGN_WORDS as readonly (string | symbol)[]).includes(k)) {
+        throw new Error(`design.json's ${String(k)} are words for people, which the plan and the page show, not for product code: give a number the drawing or the board needs as a param`);
+      }
+      return Reflect.get(o, k, r);
+    },
+  }) as T;
+}
+
 /** Pieces of one line the batch needs: qtyPerBatch, or qtyPerUnit x units, plus spares. */
 export const batchNeed = (l: BomLine, units: number) => (l.qtyPerBatch ?? l.qtyPerUnit * units) + (l.spares ?? 0);
 

@@ -12,7 +12,7 @@ import { basename, dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { applyEdits, collect, copyProduct, falseAlarms, faults, judge, names, readFaultList, shape, steps, type Said } from "./faults.ts";
 import { errorText, linkInProduct, outsideProduct } from "./io.ts";
-import { exportRecord, faultsAudit, faultsInputs, productFiles, productFolders, productLinks, systemInputs } from "./stages/score.ts";
+import { DESIGN_FOR_GATES, exportRecord, faultsAudit, faultsInputs, productFiles, productFolders, productLinks, systemInputs } from "./stages/score.ts";
 import type { FaultList, FaultsReport, Problem } from "./types.ts";
 
 const tmp = mkdtempSync(join(tmpdir(), "sprue-faults-test-"));
@@ -372,7 +372,8 @@ test("a link to a folder the product is in is not walked, and a later name for a
   const inputs = faultsInputs(dir);
   // exports/ (outside/empty) holds nothing counted, so it is an input itself; the others are there by their files.
   assert.deepEqual(productFolders(dir), ["cad", "exports", "ext", "lib"]);
-  assert.deepEqual(Object.keys(inputs).sort(), [...files, ...Object.keys(links), "exports/", "sprue:gates"].sort());
+  // design.json goes by the digest of what the gates read of it (score.ts designForGates).
+  assert.deepEqual(Object.keys(inputs).sort(), [...files.filter((f) => f !== "design.json"), DESIGN_FOR_GATES, ...Object.keys(links), "exports/", "sprue:gates"].sort());
   assert.deepEqual([inputs["cad/logo.svg"], inputs["cad/moved.svg"], inputs.through, inputs["ext/knot"]],
     ["-> cad/logo.svg (ENOENT, no folder)", "-> cad/moved.svg (ENOENT)", "-> through (ENOTDIR)", "-> ext/knot (ELOOP)"]);
   const to = join(tmp, `copy${n++}`), again = join(tmp, `copy${n++}`);
@@ -614,7 +615,7 @@ test("the score reads faults.json only while it is of the product and the gates 
   assert.equal(faultsAudit(dir)!.ok, false);
   report({ ok: true, caught: 2, pct: 100, missed: [] });
   writeFileSync(join(dir, "design.json"), '{"params":{}}');
-  assert.match(faultsAudit(dir)!.detail, /^faults.json is of an earlier design \(design.json changed; it caught 2 of 2 then\)/);
+  assert.match(faultsAudit(dir)!.detail, /^faults.json is of an earlier design \(design\.json but costNotes and estimates changed; it caught 2 of 2 then\)/);
   // A folder that appears holding nothing changes what a copy runs, so it is an input too; one holding a file is there
   // by the file, and firmware/, which sprue pcb makes, holding only what sprue pcb wrote, is no change at all.
   report({ ok: true, caught: 2, pct: 100, missed: [] });

@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
 import type { Bom, Checks, Design, FaultsReport, Quotes, Reference, SystemCheck } from "../types.ts";
 import { runChecks } from "./check.ts";
-import { BOM_FOR_ONE_UNIT, bomForOneUnit, DESIGN_PARAMS, UNREAD_LINE_FIELDS, buildRecord, designParams, exportRecord, exportStale, faultsInputs, gateCode, gatesDigest, meshAudit, score, systemAudit, systemInputs, volumeMismatch, withSystem } from "./score.ts";
+import { BOM_FOR_ONE_UNIT, bomForOneUnit, DESIGN_FOR_GATES, DESIGN_PARAMS, UNREAD_LINE_FIELDS, buildRecord, designForGates, designParams, exportRecord, exportStale, faultsInputs, gateCode, gatesDigest, meshAudit, score, systemAudit, systemInputs, volumeMismatch, withSystem } from "./score.ts";
 
 type V = [number, number, number];
 type Tri = [V, V, V];
@@ -290,6 +290,64 @@ test("a product that lists seeded faults passes only with each caught and no fal
     for (const s of both()) assert.match(`${s.pass} ${s.faults?.detail}`, /^false faults\.json is of an earlier design \(notes\.md changed/);
   } finally {
     for (const f of ["reference", "faults.json", "notes.md"]) rmSync(join(dir, f), { recursive: true, force: true });
+  }
+});
+
+test("faults.json has design.json without its words for people and leaves design.md out: a cost note, an estimate or design.md leaves it current, any other edit makes it stale", () => {
+  const root = join(dir, "faults-inputs"), design = join(root, "design.json"), pretty = (o: unknown) => JSON.stringify(o, null, 2) + "\n";
+  const base = { slug: "t", summary: "a box", architecture: ["USB 5V -> Pico VSYS"], params: { wallMm: 2 }, keyMap: { K1: "GP2" }, assembly: ["Wire K1 GP2"] };
+  mkdirSync(root, { recursive: true });
+  try {
+    writeFileSync(design, pretty(base));
+    const first = faultsInputs(root), key = () => faultsInputs(root)[DESIGN_FOR_GATES];
+    assert.deepEqual([first["design.json"], first[DESIGN_FOR_GATES]], [undefined, designForGates(design)]);
+    // A cost note added where there was none, more of them and an estimate, both lists emptied and moved, as sprue and
+    // Claude write the file; design.md written and changed.
+    for (const d of [{ ...base, costNotes: ["Duty: about $4"] }, { ...base, costNotes: ["Duty", "Shipping"], estimates: ["Lid mass 8 g"] },
+      { costNotes: [], ...base, estimates: [] }]) {
+      writeFileSync(design, pretty(d));
+      assert.deepEqual(faultsInputs(root), first, JSON.stringify(d));
+    }
+    writeFileSync(design, JSON.stringify({ ...base, estimates: ["x"] }).replace('"estimates"', '"estim\\u0061tes"'));
+    assert.equal(key(), designForGates(join(root, "design.json")));
+    writeFileSync(design, JSON.stringify({ ...base, estimates: ["y", { "]\"[": 1 }] }).replace('"estimates"', '"estim\\u0061tes"'));
+    const escaped = key();
+    writeFileSync(design, JSON.stringify(base));
+    assert.equal(escaped, key(), "a name written with an escape is the same name");
+    writeFileSync(design, pretty(base));
+    for (const text of ["# Box\n", "# Box, again\n"]) {
+      writeFileSync(join(root, "design.md"), text);
+      assert.deepEqual(faultsInputs(root), first);
+    }
+    // Any other edit is of another design: a param, an assembly step (the board's audit reads its key-to-GPIO map),
+    // keyMap, the slug (the board's silkscreen), the summary and the architecture (limits.ts), and a word for people
+    // that is not a list, which the plan can stop on.
+    const seen = new Set([first[DESIGN_FOR_GATES]]);
+    for (const d of [{ ...base, params: { wallMm: 2.4 } }, { ...base, assembly: ["Wire K1 GP3"] }, { ...base, keyMap: { K1: "GP3" } },
+      { ...base, slug: "u" }, { ...base, summary: "a bigger box" }, { ...base, architecture: [] }, { ...base, costNotes: "Duty" },
+      { ...base, costNotes: "Shipping" }, { ...base, estimates: { lid: "8 g" } }, { ...base, notes: ["a field Sprue does not know"] }]) {
+      writeFileSync(design, pretty(d));
+      assert.ok(!seen.has(key()), JSON.stringify(d));
+      seen.add(key());
+    }
+    // Bytes, not values: 2.0 for 2 (a float to Python's json). A word named twice is hashed as it is, as JSON.parse keeps
+    // the last. A file that does not parse, or not as an object, is hashed as it is.
+    for (const text of [pretty(base).replace('"wallMm": 2', '"wallMm": 2.0'), '{"costNotes":"s","costNotes":["x"]}', '{"costNotes":"s"}',
+      '{"costNotes":"s","costNotes":["y"]}', "{ not json", "{ not json, again", "[1]", "[2]", "null",
+      // What is left of an object parses as one, so it can't meet a file that does not, members run together included.
+      '{"a":1,"b":2}', '{"a":1"b":2}']) {
+      writeFileSync(design, text);
+      assert.ok(!seen.has(key()), text);
+      seen.add(key());
+    }
+    for (const text of ['{"a":1,"costNotes":["x"],"b":2}', '{"costNotes":["x"],"a":1,"b":2}', '{"a":1,"b":2,"costNotes":["x"]}']) {
+      writeFileSync(design, text);
+      const k = key();
+      writeFileSync(design, '{"a":1,"b":2}');
+      assert.equal(k, key(), text);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });
 

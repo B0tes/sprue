@@ -11,7 +11,10 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   `units`) splits the order in two: order A buys parts for that many units to build and check first, order B the
   rest and the spares. `estimates` lists, one sentence each, every number that isn't from a datasheet, a page
   or the CAD yet and where it came from ("bootselFromUsbEndMm, ledFromUsbEndMm: read off the Pico's board photo,
-  not in its datasheet"); `view.html` and gate 1 show them before the design is accepted.
+  not in its datasheet"); `view.html` and gate 1 show them before the design is accepted. `costNotes` and
+  `estimates` are words for people: no gate reads them, and product code (`figure.mjs`, `cad/pcb.mjs`) is not handed
+  them (a read of one stops it, naming it), so while each is a list, adding, changing or taking out one leaves
+  `system.json` and `faults.json` current. A number a drawing or the board needs goes in `params`.
 - `bom.json`: `{ slug, units, lines: [{ id, name, shortName?, role, process: "buy"|"pcb"|"print"|"cnc"|"sheet",
   qtyPerUnit, spares?, qtyPerBatch?, spec: {}, mpn?, alternates?, file?, notes?, pin?: { supplier, sku? } }] }`.
   The batch needs `qtyPerUnit x units + spares` pieces of a line. `qtyPerBatch` is for one thing the whole batch
@@ -244,7 +247,8 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
 - `cad/pcb.mjs`: the circuit board as code, read by `sprue pcb` (and by `sprue cad`, after the parts). It draws
   with the PCB kit (`pipeline/pcb/`) and reads every number from `design.json` params or the kit's footprint library
   (the audit in `pcb/drc.json` counts as out of date when the file, the params, the kit, or what the board code
-  reads of `design` and `bom` change). It may read nothing but what `board()` is handed and the ES modules and JSON
+  reads of `design` and `bom` change). `design` is design.json but its `costNotes` and `estimates`, words for people,
+  which a read of stops the board, naming it. It may read nothing but what `board()` is handed and the ES modules and JSON
   it imports by a path relative to it (`import layout from "./layout.json" with { type: "json" }`, or
   `import(\`./${name}.mjs\`)`), and the builtins that read no file (`node:path`, `node:url`, `node:util`,
   `node:assert`). Node's module hooks note each module it loads, which the fingerprint then covers, and refuse the
@@ -313,6 +317,8 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
     and widens it only as far as it must, so a route costs about its own length and not the board's area. Route the
     hardest net first. A rule broken by hand-drawn copper is a DRC error, not an exception.
 - `figure.mjs`: the product drawn with the kit, read by `sprue figure`. `reference/figure.md` has the whole API.
+  `design` is design.json but its `costNotes` and `estimates`, words for people, which a read of stops the figure,
+  naming it.
 
   ```js
   export default async function draw({ k, G, T, fig, params, bom, design, line, spec, board }) {
@@ -1162,7 +1168,14 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   run (`ran: false`, `error`). `control.falseAlarms` is the control's problems that match no `known` one,
   numbers aside, and a known one the control no longer has is `seen: false`. `ok` needs every fault run and caught,
   no false alarm and no stage skipped on the control. `inputs` is the sha256 of every file of the product's own (but
-  the firmware `sprue pcb` wrote, which each copy writes again; a link within the product is copied as a link, made
+  the firmware `sprue pcb` wrote, which each copy writes again, and `design.md`, which only the explorer reads;
+  design.json goes in as `"design.json but costNotes and estimates"`, the sha256 of its bytes without the top-level
+  `costNotes` and `estimates` members whose value is a list, each from its name to its value's end with one comma
+  and the spaces by it, as only the plan and the explorer read them and product code is not handed them; one that
+  is not a list, or is named twice, stays, and a file that does not parse as an object is hashed as it is. Bytes, not
+  values, so a param written `2.0` for `2` is another design. So a cost note or an estimate added, changed or taken
+  out leaves `faults.json` current, while a param, `keyMap`, the slug, an assembly step, the summary, the
+  architecture, a `sprue pick` or any other edit of `bom.json` makes it stale; a link within the product is copied as a link, made
   again from where it lands in the product, so an absolute one points into the copy; one out of it counts as the
   files and folders it reaches by their shortest name, and every other name for one already counted is a link to
   it, so each folder is walked once and a folder holding nothing is made in the copy too; a link to a folder the
