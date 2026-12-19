@@ -314,6 +314,14 @@ test("faults.json hashes design.json without its words for people and design.md 
       writeFileSync(design, text);
       assert.deepEqual(faultsInputs(root), first, text.toString().slice(0, 200));
     }
+    // The same with CRLF line ends.
+    const crlf = (o: unknown) => pretty(o).replace(/\n/g, "\r\n");
+    writeFileSync(design, crlf(base));
+    const windows = key();
+    for (const o of [{ ...base, costNotes: ["Duty: about $4"] }, { estimates: ["Lid mass 8 g"], ...base, costNotes: [] }]) {
+      writeFileSync(design, crlf(o));
+      assert.equal(key(), windows, JSON.stringify(o));
+    }
     // design.md is there empty in each copy, as it is there in the product: its text is no input, being there is.
     writeFileSync(design, pretty(base));
     for (const text of ["# Box\n", "# Box, again\n", ""]) {
@@ -379,6 +387,12 @@ test("withoutWords takes every top-level costNotes and estimates out of design.j
     ['{"costNotes":["x"]}', "{}"],
     [' { "costNotes" : [ "x" ] , "estimates":["y"] } \n', " {  } \n"],
     ['{\n  "a": 1,\n  "costNotes": [\n    "x"\n  ],\n  "b": 2.0\n}\n', '{\n  "a": 1,\n  "b": 2.0\n}\n'],
+    // CRLF line ends and tabs, as an editor on Windows writes them.
+    ['{\r\n\t"a": 1,\r\n\t"costNotes": [\r\n\t\t"x"\r\n\t],\r\n\t"b": 2\r\n}\r\n', '{\r\n\t"a": 1,\r\n\t"b": 2\r\n}\r\n'],
+    ['{\r\n\t"costNotes": [],\r\n\t"a": 1\t\r\n}\r\n', '{\r\n\t"a": 1\t\r\n}\r\n'],
+    ['{"a":1\t,\r"estimates":["y"]\r,\t"b":true\r}', '{"a":1\t,\r"b":true\r}'],
+    ['{"a":1\t,\r\n"costNotes":[]}', '{"a":1}'],
+    ['{"b":true\r,"estimates":[]}', '{"b":true}'],
     // The comma that joined a word goes with the spaces around it.
     ['{"a":1 , "costNotes":[] , "b":2}', '{"a":1 , "b":2}'],
     // Named twice, both go; named with an escape, it is the same name; inside another member, or a longer name, it stays.

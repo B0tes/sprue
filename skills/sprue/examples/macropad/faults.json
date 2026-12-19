@@ -1,7 +1,7 @@
 {
   "slug": "macropad",
   "ok": true,
-  "generatedAt": "2026-12-18T08:26:59Z",
+  "generatedAt": "2026-12-19T09:19:36Z",
   "ran": 13,
   "caught": 13,
   "pct": 100,
@@ -362,13 +362,13 @@
     "cad/pcb.mjs": "8883e03553939047f16036b91a6b37fb7cbef3fa0c95b3216e031d0fa2a682d0",
     "cad/top.py": "5f7ac555c2a920b5d884dab529bbfc80ecab024117b176d5410603ac3e9ae710",
     "catalog.json": "b4cac6fb138900f1070000d139fc7d4cecfaf97b1c33c925727b45f487e3e520",
-    "design.json": "21d444ab80bd605edaceafad18f9df2edd21346f26eccd4ddd917311dbe86882",
-    "design.md": "9193270a7c8470c18229eb80d89851ef6871999531f32c2c96f702e3fec7ef2d",
+    "design.json": "6b665a334ead1b2447b9bd13e3779e63d4b07eea6bebcfc9b3b297a3f53af839",
+    "design.md": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "figure.mjs": "76879ecbefba8c21042e8aa65e490658d87e5746655eac76ae20d153666eb10f",
     "reference/faults.json": "21875289f247cedf3c428fb0e2f75546f7d92284df1f0144a2f1795e5a47d2e1",
     "reference/reference.json": "68d5e87b29745fb215e66556f075c52d2361d455a299278cd10dcbb7a001c1c5",
     "request.json": "6b8e430c526298374e74c9c278eaaf7a75281cc28d78f616c1b08393ffabbf32",
-    "sprue:gates": "4a5a74bda597df5ce9e7c125e694bc43980d78ced24edeb814b5e9cac78153c0"
+    "sprue:gates": "bebf8acaab937a28c30c5953be9bc07098a98911183a39b45a641c18f7bb8c5b"
   },
-  "seconds": 303.4
+  "seconds": 285.7
 }

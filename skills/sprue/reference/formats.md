@@ -1188,8 +1188,8 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   `2.0` for `2` is another design), and `design.md` empty when it is a file no other name leads to, as no check reads
   them (it is read all the same, so one that can't be read stops `sprue faults` and the score's check of
   `faults.json`, as it would stop the explorer). A design.json that is not strict UTF-8 (Python's json stops on such a
-  byte), does not parse as an object, or has a word that is not a list of text (the build plan stops on such a
-  `costNotes`) is copied as it is, words and all, so the copies meet what the product meets. So a cost note, an
-  estimate or an edit of `design.md` leaves `faults.json` current, and a fault can't edit such a list, while a param,
-  `keyMap`, the slug, an assembly step, the summary, the architecture, a `sprue pick` or any other edit of `bom.json`
-  makes it stale.
+  byte), does not parse as an object, or has a word that is not a list of text (the build plan stops on a `costNotes`
+  written as text; any other shape is kept rather than judged) is copied as it is, words and all, so the copies meet
+  what the product meets. So a cost note, an estimate or an edit of `design.md` leaves `faults.json` current, and a
+  fault can't edit such a list, while a param, `keyMap`, the slug, an assembly step, the summary, the architecture, a
+  `sprue pick` or any other edit of `bom.json` makes it stale.

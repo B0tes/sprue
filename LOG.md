@@ -2,6 +2,34 @@
 
 Newest entry first. Each run adds one entry; Tobias can reply inline.
 
+## 2026-12-19 (a cost note leaves seeded faults current)
+**Shipped:** PLAN's item on what `faults.json` is held to.
+- Each copy `sprue faults` runs now holds `design.json` without its `costNotes` and `estimates`, and `design.md`
+  empty, and `faults.json` records exactly those bytes. So a cost note, an estimate or an edit of `design.md` no longer
+  makes the keypad's score read "not yet" until a rerun of several minutes. A pick, spares, an assembly step, `keyMap`,
+  the slug, the summary and the architecture still do, because a gate reads each.
+- The words come out only while each is a list of text in a file Python can read. A `costNotes` the build plan can't
+  map, or a byte Python's json stops on, stays in the copies, so they meet the same crash the product does.
+- `figure.mjs` and `cad/pcb.mjs` are now handed `design` without the words, so they draw the same in the copies as in
+  the product. The board's fingerprint leaves them out too.
+- `formats.md`, `figure.md`, `run.md`, `docs/daily-loop.md` and `docs/pipeline.md` say what the copies hold. The daily
+  loop and `run.md` run `sprue faults` unless `sprue status` shows its counts.
+
+**Checked:** new tests for the bytes taken out (escapes, duplicates, spaces, every kind of value, files that are not
+UTF-8 or not objects), links to `design.json` and `design.md`, an unreadable `design.md`, and the figure and board
+being handed `design` without the words, CRLF and tab-indented files. Planted faults: 34 in the new code, all caught.
+**Review:** four rounds, each finding checked by a second reader. Round one found that the first design (a hash that
+skipped the words while the copies still held them) could be read around by product code, so the copies themselves
+now leave the words out. Round two found 7 (malformed words, links, docs, a test gap), round three 2 (an unreadable
+`design.md`, a step in `run.md`), round four 2 small ones (no test with CRLF or tabs, a reason in `formats.md` too
+broad). All fixed.
+**Preview:** PREVIEW
+**PR:** #82, stacked on #81
+**Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product
+passes, seeded faults 13 of 13 caught with 0 false alarms, the board VERIFIED. Ponder not yet, unchanged ($5,371.43).
+Suite 769 tests: 764 pass here. The other 5 are the browser's quiet-console checks, which this container's Chromium
+fails with a GPU-stall warning (CI passed them on #81); CI's browser job runs them.
+
 ## 2026-12-18 (seeded faults the figure catches)
 **Shipped:** PLAN's item on what `sprue faults` reads of the figure.
 - `sprue faults` now reads the problems the figure prints in its part of `sprue all` (a BOM line neither drawn nor
