@@ -473,7 +473,7 @@ print(json.dumps({"own": own, "vertices": len(v), "triangles": len(f), "size": s
   assert.deepEqual([out.vertices, out.triangles, out.size], [24, 12, [10, 20, 30]], `meshed through ${out.own}: six faces of two triangles, each face with its own four vertices`);
 });
 
-test("a preview is drawn through build123d's drawing_view where it has one (0.15), so sprue cad and the check warn of no deprecated project_to_viewport", { skip }, () => {
+test("a preview is drawn through build123d's drawing_view where it has one (0.14 on), so sprue cad and the check warn of no deprecated project_to_viewport", { skip }, () => {
   const svg = join(cwd, "preview-box.svg");
   const code = `
 import sys, warnings

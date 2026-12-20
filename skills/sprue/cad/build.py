@@ -22,7 +22,8 @@ VIEW_FROM = (1, -1, 0.8)
 
 
 def preview(part, svg_path: pathlib.Path) -> None:
-    # build123d 0.15 names it drawing_view, and warns of project_to_viewport, which it keeps as a name for it.
+    # build123d 0.14 and later name it drawing_view and warn of project_to_viewport, which they keep as a name for it;
+    # 0.13 has only project_to_viewport.
     view = getattr(part, "drawing_view", None) or part.project_to_viewport
     visible, hidden = view(VIEW_FROM)
     size = max(*part.bounding_box().size)

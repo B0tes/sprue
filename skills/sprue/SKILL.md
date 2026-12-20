@@ -75,7 +75,7 @@ same inputs always give the same price.
 **The command.** Every step runs `${CLAUDE_SKILL_DIR}/bin/sprue <command> ...` from the user's current folder.
 Products live in `products/<slug>/` there. In the reference files, `A` means this command and "the skill folder"
 means `${CLAUDE_SKILL_DIR}`. (If `${CLAUDE_SKILL_DIR}` appears literally, it means the folder that holds this
-SKILL.md.) It needs Node 22.15+; the CAD needs Python 3 with build123d (`python3 -m pip install build123d==0.15.0`), and
+SKILL.md.) It needs Node 22.15+; the CAD needs Python 3 with build123d (`python3 -m pip install build123d==0.14.0`), and
 the whole-product check (`A system`, which `A cad` runs too, and `A inspect` when its files changed) trimesh,
 scipy, rtree and shapely as well (`python3 -m pip install -r ${CLAUDE_SKILL_DIR}/cad/requirements.txt`), and
 gerbonara for a board, without its dependencies (`python3 -m pip install --no-deps gerbonara==1.6.3`; `A system`
