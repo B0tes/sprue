@@ -22,6 +22,7 @@ caught on one of the two bindings. Without the exit hook or the `drawing_view` c
 **Review:** three reviewers, each finding checked by a second. All three found the same two. The install lines first
 named 0.15.0, which does not install on Python 3.11; they went back to 0.14.0. A comment said `drawing_view` came in
 0.15; it came in 0.14. Both fixed.
+**Preview:** https://anatomy-2-git-claude-2026-12-20-build123d-015-b0tes-projects.vercel.app
 **PR:** #83, stacked on #82
 **Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product
 passes, seeded faults 13 of 13 caught with 0 false alarms, the board VERIFIED. Ponder not yet, unchanged ($5,371.43).
