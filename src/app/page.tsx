@@ -1120,7 +1120,7 @@ export default async function Home() {
                 Needs <a href="https://claude.com/claude-code">Claude Code</a> and Node 22.15 or newer.
               </li>
               <li>
-                The CAD needs <a href={BUILD123D}>build123d</a> in Python 3: <Cmd>python3 -m pip install build123d==0.14.0</Cmd>. On
+                The CAD needs <a href={BUILD123D}>build123d</a> in Python 3: <Cmd>python3 -m pip install build123d==0.15.0</Cmd>. On
                 Homebrew Python, install it in a venv and start Claude Code from there.
               </li>
               <li>

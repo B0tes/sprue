@@ -1709,12 +1709,17 @@ def inputs_digest(inputs):
 def _tessellate(shape, tolerance):
     """A shape's triangles in the frame, meshed afresh (a copy, so the mesh the gates made of it doesn't stand in):
     vertices (n x 3) and faces (m x 3), each face of the shape with vertices of its own, one at each point."""
-    from OCP.BRep import BRep_Tool
-    from OCP.BRepMesh import BRepMesh_IncrementalMesh
-    from OCP.BRepTools import BRepTools
-    from OCP.TopAbs import TopAbs_Orientation
-    from OCP.TopLoc import TopLoc_Location
     from scipy.spatial import cKDTree
+
+    # OpenCascade as the shape is bound to it: build123d's own binding, cadquery-ocp's OCP up to build123d 0.14 and
+    # nanocct from 0.15, which name its classes and methods alike. The shape's own, as one of the other binding's
+    # functions would refuse it where both are installed.
+    occ = type(shape.wrapped).__module__.partition(".")[0]
+    BRep_Tool = importlib.import_module(f"{occ}.BRep").BRep_Tool
+    BRepMesh_IncrementalMesh = importlib.import_module(f"{occ}.BRepMesh").BRepMesh_IncrementalMesh
+    BRepTools = importlib.import_module(f"{occ}.BRepTools").BRepTools
+    TopAbs_Orientation = importlib.import_module(f"{occ}.TopAbs").TopAbs_Orientation
+    TopLoc_Location = importlib.import_module(f"{occ}.TopLoc").TopLoc_Location
 
     s = copy.deepcopy(shape)
     BRepTools.Clean_s(s.wrapped)
