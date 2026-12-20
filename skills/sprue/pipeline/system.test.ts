@@ -438,6 +438,73 @@ print(json.dumps(out))
     "a gate that couldn't run (or didn't) leaves its relations' pairs null; the clearance gate didn't run here");
 });
 
+test("the model is meshed through the OpenCascade binding its shapes are made in (OCP to build123d 0.14, nanocct from 0.15), never another one installed beside it", { skip }, () => {
+  // The other binding is planted as if installed: its modules load, and its classes refuse the shape, as a binding's
+  // functions refuse one made in another. A mesher that tried a fixed binding first would use it on one of the two.
+  const code = `
+import json, sys, types
+sys.path.insert(0, ${JSON.stringify(join(import.meta.dirname, "..", "cad"))})
+from build123d import Box
+from system import MODEL_MESH, _tessellate
+box = Box(10, 20, 30)
+own = type(box.wrapped).__module__.partition(".")[0]
+other = "nanocct" if own == "OCP" else "OCP"
+class Foreign(type):
+    def __getattr__(cls, name):
+        def refuse(*a, **k):
+            raise TypeError(f"{other}.{cls.__name__}.{name} refuses a shape made in {own}")
+        return refuse
+    def __call__(cls, *a, **k):
+        raise TypeError(f"{other}.{cls.__name__} refuses a shape made in {own}")
+sys.modules[other] = types.ModuleType(other)
+for sub, name in (("BRep", "BRep_Tool"), ("BRepMesh", "BRepMesh_IncrementalMesh"), ("BRepTools", "BRepTools"),
+                  ("TopAbs", "TopAbs_Orientation"), ("TopLoc", "TopLoc_Location")):
+    m = types.ModuleType(f"{other}.{sub}")
+    setattr(m, name, Foreign(name, (), {}))
+    sys.modules[f"{other}.{sub}"] = m
+v, f = _tessellate(box, MODEL_MESH)
+size = (v.max(axis=0) - v.min(axis=0)).round(6).tolist()
+print(json.dumps({"own": own, "vertices": len(v), "triangles": len(f), "size": size}))
+`;
+  const r = spawnSync("python3", ["-c", code], { encoding: "utf8", timeout: 120_000 });
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(r.stdout);
+  assert.ok(["OCP", "nanocct"].includes(out.own), `build123d's shapes are made in OCP or nanocct, not ${out.own}`);
+  assert.deepEqual([out.vertices, out.triangles, out.size], [24, 12, [10, 20, 30]], `meshed through ${out.own}: six faces of two triangles, each face with its own four vertices`);
+});
+
+test("a preview is drawn through build123d's drawing_view where it has one (0.15), so sprue cad and the check warn of no deprecated project_to_viewport", { skip }, () => {
+  const svg = join(cwd, "preview-box.svg");
+  const code = `
+import sys, warnings
+warnings.simplefilter("error")
+sys.path.insert(0, ${JSON.stringify(join(import.meta.dirname, "..", "cad"))})
+from build123d import Box
+from build import preview
+preview(Box(10, 20, 30), ${JSON.stringify(svg)})
+`;
+  const r = spawnSync("python3", ["-c", code], { encoding: "utf8", timeout: 120_000 });
+  assert.equal(r.status, 0, r.stderr);
+  const drawn = readFileSync(svg, "utf8");
+  assert.match(drawn, /id="visible"/);
+  assert.match(drawn, /<(line|path) /, "the box's edges are drawn");
+});
+
+test("the boards the check read are let go of at exit, as build123d 0.15's binding (nanobind) calls each of its objects still held then a leak", { skip }, () => {
+  // On the keypad, its board's solid held to the end made nanobind print 23 lines of leaks after the check's verdict.
+  const code = `
+import atexit, sys
+sys.path.insert(0, ${JSON.stringify(join(import.meta.dirname, "..", "cad"))})
+import system
+system.BOARDS.append(("a board's solid", "its zip", "its points"))
+atexit._run_exitfuncs()
+print(len(system.BOARDS))
+`;
+  const r = spawnSync("python3", ["-c", code], { encoding: "utf8", timeout: 120_000 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout.trim(), "0");
+});
+
 test("the model's parts are meshed in mm whatever their size, a round face in one piece, and a frame with nothing to draw has no model", { skip }, () => {
   // Spheres of 5 to 100 mm radius: meshed to a share of each edge's length, one of 50 mm would be 3 mm off its
   // surface. A sphere and a torus are each one face whose seam and poles OpenCascade meshes as nodes of their own: one

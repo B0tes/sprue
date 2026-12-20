@@ -22,7 +22,9 @@ VIEW_FROM = (1, -1, 0.8)
 
 
 def preview(part, svg_path: pathlib.Path) -> None:
-    visible, hidden = part.project_to_viewport(VIEW_FROM)
+    # build123d 0.15 names it drawing_view, and warns of project_to_viewport, which it keeps as a name for it.
+    view = getattr(part, "drawing_view", None) or part.project_to_viewport
+    visible, hidden = view(VIEW_FROM)
     size = max(*part.bounding_box().size)
     svg = ExportSVG(unit=Unit.MM, scale=100 / size, line_weight=0.5)
     svg.add_layer("visible")

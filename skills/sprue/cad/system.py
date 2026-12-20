@@ -41,6 +41,7 @@ checks as a shape.
 
 from __future__ import annotations
 
+import atexit
 import copy
 import fnmatch
 import hashlib
@@ -1699,6 +1700,9 @@ BOARD_LAYERS = {".gtl": ("top", "copper"), ".gbl": ("bottom", "copper"), ".gts":
 # glTF is in metres with y up, the frame in mm with z up: the root node turns one into the other (column-major).
 TO_GLTF = [0.001, 0, 0, 0, 0, 0, -0.001, 0, 0, 0.001, 0, 0, 0, 0, 0, 1]
 BOARDS = []  # (solid, zip, vertices) of each board board_from_gerbers read, as it read it, to know an item as one
+# Let go of them at exit, before Python's last teardown, where nanobind (build123d 0.15's binding) says each object
+# of its still held is a leak.
+atexit.register(BOARDS.clear)
 
 
 def inputs_digest(inputs):
