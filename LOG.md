@@ -2,6 +2,32 @@
 
 Newest entry first. Each run adds one entry; Tobias can reply inline.
 
+## 2026-12-20 (the whole-product check on build123d 0.15)
+**Shipped:** PLAN's item on build123d 0.15, which lifts yesterday's pin.
+- The whole-product check meshes each part through the OpenCascade binding build123d made it in: cadquery-ocp's `OCP`
+  up to 0.14, nanocct from 0.15. The two name OpenCascade's classes and methods alike, so the code is the same; it
+  takes the shape's own binding, so another one installed beside it is never used. `cad/requirements.txt` now allows
+  build123d 0.13 to 0.15. The install lines stay on 0.14.0, because 0.15 needs Python 3.12 and they say Python 3.
+- On 0.15 the check lets go of the boards it read before Python exits. It used to hold them to the end, and nanobind,
+  0.15's binding, then printed 23 lines of "leaked" after the keypad's verdict.
+- Previews are drawn with `drawing_view` where build123d has it. 0.14 and later warn that `project_to_viewport` is
+  deprecated, and `sprue cad` printed that warning.
+
+**Checked:** the system tests pass on build123d 0.13, 0.14 and 0.15: 25 tests, 3 of them new. The new ones are the
+mesher with the other binding planted beside the shape's own, the boards let go of at exit, and a preview drawn with
+warnings as errors. On 0.15 both examples' `system.json` match those made on 0.13, gate for gate. The only difference
+is Ponder's model, which has 14 more triangles of 50,646. The keypad's seeded faults are 13 of 13 on 0.15 too, with 0
+false alarms. Planted faults: 4 mutants of the binding choice (fixed to either binding, or trying either first), each
+caught on one of the two bindings. Without the exit hook or the `drawing_view` call, their tests fail too.
+**Review:** three reviewers, each finding checked by a second. All three found the same two. The install lines first
+named 0.15.0, which does not install on Python 3.11; they went back to 0.14.0. A comment said `drawing_view` came in
+0.15; it came in 0.14. Both fixed.
+**PR:** #83, stacked on #82
+**Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product
+passes, seeded faults 13 of 13 caught with 0 false alarms, the board VERIFIED. Ponder not yet, unchanged ($5,371.43).
+Suite 772 tests: 767 pass here. The other 5 are the browser's quiet-console checks, which this container's Chromium
+fails with a GPU-stall warning (CI passed them on #82); CI's browser job runs them.
+
 ## 2026-12-19 (a cost note leaves seeded faults current)
 **Shipped:** PLAN's item on what `faults.json` is held to.
 - Each copy `sprue faults` runs now holds `design.json` without its `costNotes` and `estimates`, and `design.md`
