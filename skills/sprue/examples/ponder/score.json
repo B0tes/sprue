@@ -44,8 +44,8 @@
   },
   "checks": {
     "failed": 0,
-    "flagged": 9,
-    "ran": 26,
+    "flagged": 10,
+    "ran": 27,
     "skipped": [
       "bom-roles",
       "key-count",
@@ -61,7 +61,6 @@
       "insert-depth",
       "holes-clear-keys",
       "feet-clear-heads",
-      "print-walls",
       "print-skins"
     ]
   },
