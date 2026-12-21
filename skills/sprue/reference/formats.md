@@ -205,12 +205,14 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   ];
   ```
   `bom.lines` is the BOM's lines, so a rule can count parts by `role`. A rule also gets the wall checks' own
-  helpers: `walls([{ name, mm, from, parts, fastener?, optional?, many? }], { skins?, of? })` holds printed walls as
-  `print-walls` does (`from` the params a wall is worked out from, `parts` the lines it is in, `of` the printed lines
-  the rule answers for, every one unless it says, each one no wall is in named for a person), `printed(...roles)` is
-  the printed lines with those roles, and `PRINT_WALLS`, `FASTENER_WALL_MM` and `printProcess(line)` are the tables
-  and the read of a line's process they use; a rule with the id `print-walls` that holds the product's walls this
-  way replaces the built-in. `scope` says which gate holds the rule:
+  helpers: `walls([{ name, mm, from, parts, fastener?, optional?, many? }], { skins?, of?, none? })` holds printed
+  walls as `print-walls` does (`from` the params a wall is worked out from, `parts` the lines it is in, `of` the
+  printed lines the rule answers for, every one unless it says, each one no wall is in named for a person, `none`
+  what it says when none of them is printed), `printed(...roles)` is the printed lines with those roles, and
+  `PRINT_WALLS`, `FASTENER_WALL_MM` and `printProcess(line)` are the tables and the read of a line's process they
+  use. A rule with the id `print-walls` that holds the product's walls this way replaces the built-in, and with it
+  the keypad's walls, so a keypad's rule names those too; one under another id leaves the built-in's flag for the
+  parts it doesn't hold. `scope` says which gate holds the rule:
   `"part"` for one part on its own (a wall, a pin count, a lens, a standard), which the design gate holds, and
   `"assembly"` for the parts together (a stack-up, a fit, a gap, the current one part draws from another, the product
   tipping), which the inspect gate holds; every gate from Inspect's on holds both. A rule with no `scope` is read as
@@ -238,19 +240,24 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   wall on a part longer than JLC3DP's table goes (200 mm), and a printed line no wall here is in: `print-walls`
   names every such line of the product (a printed knob beside the keypad's case, every printed part of a product
   that isn't a keypad), `print-skins` the lid and tray (a printed tray with no `trayFloorMm` under a machined lid,
-  say), so a person checks them or the product's `rules.ts` holds them with `walls()`. The
-  numbers, each with its page, are `PRINT_WALLS` in `pipeline/stages/check.ts`, and each process's names and
-  materials `PROCESSES`; a process with no figure there (so far SLA, which has its `PROCESSES` row and needs a
-  `PRINT_WALLS` one, and metal, which needs both), a param that isn't a number, a wall with some of its params but
-  not all, and a part a wall is in with no `spec.bboxMm`, or one that isn't three sides in mm, each fail. A rule whose params the design has none of is skipped and listed in `checks.json`'s `skipped`
-  (`[{ id, title, missing }]`); one with some of its params but not all fails, saying which are missing, since that
-  is most often a param left out. A rule here with a built-in's `id` replaces it, scope and all (so give it the
-  scope again); `{ id: "keys-on-pcb", off: true }` drops one that doesn't fit this product (say why in
-  `design.md`). Two rules here with the same id fail as `rules:<id>`.
+  say), so a person checks them or a rule with the check's id in the product's `rules.ts` holds them with `walls()`.
+  A wall with some of its params but not all fails only where it holds a part, so a product that names one param as
+  the keypad does (`insertOuterMm`, say) isn't pulled into the keypad's walls. The numbers, each with its page, are
+  `PRINT_WALLS` in `pipeline/stages/check.ts`, and each process's names and materials `PROCESSES`; a process with no
+  figure there (so far SLA, which has its `PROCESSES` row and needs a `PRINT_WALLS` one, and metal, which needs
+  both), a param that isn't a number, a wall with some of its params but not all, and a part a wall is in with no
+  `spec.bboxMm`, or one that isn't three sides in mm, each fail. A rule whose params the design has none of is
+  skipped and listed in `checks.json`'s `skipped` (`[{ id, title, missing }]`); one with some of its params but not
+  all fails, saying which are missing, since that is most often a param left out. A rule here with a built-in's `id`
+  replaces it, scope and all (so give it the scope again); `{ id: "keys-on-pcb", off: true }` drops one that doesn't
+  fit this product (say why in `design.md`). Two rules here with the same id fail as `rules:<id>`.
 - `checks.json`: the engineer checks as they last ran, written by `sprue check`, `sprue inspect`, `sprue all` and
   each gate (`sprue accept`, `sprue package`), which run them again on the files as they are. `{ slug, checks: [{
   id, title, status: "pass" | "fail" | "flag", detail, scope: "part" | "assembly" }], failed, flagged, skipped?:
-  [{ id, title, missing }], unscoped?: [id] }`. Every check carries its `scope`: the rule's, else `"part"`, and the
+  [{ id, title, missing }], unscoped?: [id] }`. A check may also carry `lines`, the BOM lines its problem is about
+  (the hand-off lists its flag in those parts' `ORDER.md` only; a print check with none, in every print's), and a
+  wall check `held`, the printed lines one of its walls is in (only those parts' `ORDER.md` says the wall checks used
+  their process's limits). Every check carries its `scope`: the rule's, else `"part"`, and the
   `rules:<id>` rows of a rules.ts mistake are part. `unscoped` lists the rules.ts rules that give no scope, read as
   part; it is left out when there are none. The design gate is refused while a check of scope part fails; from the
   inspect gate on, while any check fails.

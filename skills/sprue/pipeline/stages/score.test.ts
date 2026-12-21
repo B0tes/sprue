@@ -465,7 +465,7 @@ test("the score's files fail on a print whose mesh is not the size its line give
   const s = score(dir, sizedBom("10.0 x 10.0 x 10.0"), clean, priced(["ctrl", "plate", "lid"], 100), ref);
   assert.equal(s.pass, false);
   assert.equal(s.files[0].ok, false);
-  assert.equal(s.files[0].detail, "the mesh is 20.0 x 10.0 x 5.0 mm but bom.json gives 10 x 10 x 10 mm (spec.bboxMm): copy the size sprue cad prints for it (or the mesh's, for a part not built from cad/) into lid's spec.bboxMm, which the wall checks read the print shop's figures by, then run sprue all");
+  assert.equal(s.files[0].detail, "the mesh is 20.0 x 10.0 x 5.0 mm but bom.json gives 10 x 10 x 10 mm (spec.bboxMm): copy the size sprue cad prints for it (or the mesh's, for a part not built from cad/) into lid's spec.bboxMm, then run sprue all, as the print shop's figures for its walls go by it");
   // As sprue cad prints it, it is the same part; with none, the wall checks say so.
   assert.equal(score(dir, sizedBom("20.0 x 10.0 x 5.0"), clean, priced(["ctrl", "plate", "lid"], 100), ref).files[0].ok, true);
   assert.equal(score(dir, bom, clean, priced(["ctrl", "plate", "lid"], 100), ref).files[0].ok, true);

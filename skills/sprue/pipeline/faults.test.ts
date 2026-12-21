@@ -624,14 +624,17 @@ test("a fault is caught only by a new problem that names what it broke", () => {
   // A clean copy that already has the problem: the fault cannot be caught by it.
   assert.equal(judge(fault, [{ gate: "x", text: "top and ins1 share 9 mm3" }], { problems: [{ gate: "x", text: "top and ins1 share 3.2 mm3" }], stale: [], kicad: "not run" }).caught, false);
   assert.equal(judge({ ...fault, area: "pcb" }, clean, { problems: [], stale: [], kicad: "missed" }).kicad, "missed");
-  // A crash that names the part, the score's volume note on it and the file a score line starts with catch nothing.
-  const lid = { ...fault, expect: ["boss", "top", "pcb"] };
+  // A crash that names the part, the volume and size notes on it (a fault that moves a wall moves the part's size, and
+  // the size note names the part and its walls) and the file a score line starts with catch nothing.
+  const lid = { ...fault, expect: ["boss", "top", "pcb", "wall"] };
   const none = judge(lid, clean, { problems: [
     { gate: "cad:crash", text: "TypeError: Cannot read properties of undefined (reading 'boss')" },
     { gate: "score", text: "fab/top.stl: the mesh holds 7.74 cm3 but bom.json prices 11.05 cm3 (spec.volumeCm3): copy the volume into top's spec.volumeCm3" },
+    { gate: "score", text: "fab/top.stl: the mesh is 66.8 x 99.8 x 6.6 mm but bom.json gives 67.6 x 100.6 x 6.6 mm (spec.bboxMm): copy the size sprue cad prints for it (or the mesh's, for a part not built from cad/) into top's spec.bboxMm, then run sprue all, as the print shop's figures for its walls go by it" },
+    { gate: "cad", text: "top: fab/top.stl: the mesh is 66.8 x 99.8 x 6.6 mm but bom.json gives 67.6 x 100.6 x 6.6 mm (spec.bboxMm): copy the size sprue cad prints for it into top's spec.bboxMm, then run sprue check, as the print shop's figures for its walls go by it" },
     { gate: "score", text: "pcb/x-gerbers.zip: our DRC found 1 error: silkscreen line at (1, 2) is 0.1 mm wide" },
   ], stale: [], kicad: "not run" });
-  assert.deepEqual([none.caught, none.broke, none.new.length], [false, "cad:crash: TypeError: Cannot read properties of undefined (reading 'boss')", 3]);
+  assert.deepEqual([none.caught, none.broke, none.new.length], [false, "cad:crash: TypeError: Cannot read properties of undefined (reading 'boss')", 5]);
   // A part file changed since sprue cad wrote it: the score's line names the part's cad/ file after its own, so it
   // catches, and it is a problem, not a stage the run skipped.
   const swapped = "fab/top.stl: changed since sprue cad exported it from cad/top.py (its sha256 is not the one fab/build.json records): run sprue cad";

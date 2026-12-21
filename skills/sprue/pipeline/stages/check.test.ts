@@ -33,6 +33,7 @@ function walls(params: Record<string, number | string | undefined> = {}, line: (
   const get = (id: string) => all.checks.find((c) => c.id === id)!;
   return { walls: get("print-walls"), skins: get("print-skins") };
 }
+const walls_ = (...a: Parameters<typeof walls>) => walls(...a);
 /** The case lines this size (spec.bboxMm), and the rest of `also` on them. */
 const sized = (box: string, also: (l: Line) => Partial<Line> = () => ({})) => (l: Line) => ({ ...also(l), spec: { ...l.spec, ...also(l).spec, bboxMm: box } });
 
@@ -253,7 +254,7 @@ test("a print the checks can't place, or whose process has no shop's least wall 
   // A printed part of it that isn't the lid or the tray, beside a machined lid and tray, is named for a person: no
   // wall here is its, which is not the same as thick enough.
   const gasket = walls({}, () => ({ process: "cnc" as const }), (ls) => [...ls, { ...ls[0], id: "gasket", role: "case-gasket", process: "print" }]);
-  assert.deepEqual([gasket.walls.status, gasket.walls.detail], ["flag", "Gasket (role case-gasket) is printed, but no wall of it is held here: a person checks its walls, or the product's rules.ts holds them with walls()"]);
+  assert.deepEqual([gasket.walls.status, gasket.walls.detail], ["flag", "Gasket (role case-gasket) is printed, but no wall of it is held here: a person checks its walls, or a rule with the id print-walls in the product's rules.ts holds them with walls()"]);
   assert.equal(gasket.skins.status, "pass");
 });
 
@@ -296,7 +297,7 @@ test("a printed part under other roles is named for a person rather than passing
   // One printed shell, called case, with a 0.5 mm wall: caseWallMm, a keypad name, holds only the keypad's lid and
   // tray, so it pulls in no failure here, and the shell is still named.
   const one = walls({ caseWallMm: 0.5 }, () => ({}), (ls) => [{ ...ls[0], role: "case" }]);
-  assert.deepEqual([one.walls.status, one.walls.detail], ["flag", "Top (role case) is printed, but no wall of it is held here: a person checks its walls, or the product's rules.ts holds them with walls()"]);
+  assert.deepEqual([one.walls.status, one.walls.detail], ["flag", "Top (role case) is printed, but no wall of it is held here: a person checks its walls, or a rule with the id print-walls in the product's rules.ts holds them with walls()"]);
   // Whatever the roles are called.
   const lidTray = walls({ caseWallMm: 0.5 }, () => ({}), (ls) => [{ ...ls[0], role: "lid" }, { ...ls[1], role: "tray" }]);
   assert.match(`${lidTray.walls.status} ${lidTray.walls.detail}`, /^flag Top \(role lid\) and bot \(role tray\) are printed, but no wall of them is held here: a person checks their walls/);
@@ -305,14 +306,14 @@ test("a printed part under other roles is named for a person rather than passing
   // Beside walls it holds, a printed line none of them is in is named after them, and makes a pass a flag.
   const knob = walls({ caseWallMm: 2, standoffOuterMm: 7.4 }, () => ({}), (ls) => [...ls, { ...ls[0], id: "knob", role: "knob" }]).walls;
   assert.equal(knob.status, "flag");
-  assert.match(knob.detail, /are thick enough \(printed FDM; top and bot are 99\.8 mm long\)\. Knob \(role knob\) is printed, but no wall of it is held here: a person checks its walls, or the product's rules\.ts holds them with walls\(\)$/);
+  assert.match(knob.detail, /are thick enough \(printed FDM; top and bot are 99\.8 mm long\)\. Knob \(role knob\) is printed, but no wall of it is held here: a person checks its walls, or a rule with the id print-walls in the product's rules\.ts holds them with walls\(\)$/);
   const failing = walls({ caseWallMm: 0.8 }, () => ({}), (ls) => [...ls, { ...ls[0], id: "knob", role: "knob" }]).walls;
   assert.match(`${failing.status} ${failing.detail}`, /^fail Case walls 0\.8 mm .*: ask the print shop about standoff walls before ordering\. Knob \(role knob\) is printed/);
 });
 
 test("a printed tray with none of the params of its skins is a person's call, not a case that isn't printed", () => {
   const s = walls({ trayFloorMm: undefined }, (l) => (l.role === "case-top" ? { process: "cnc" as const } : {})).skins;
-  assert.deepEqual([s.status, s.detail], ["flag", "Bot (role case-bottom) is printed, but design.json has no trayFloorMm, so no skin of it is held here: a person checks its skins, or the product's rules.ts holds them with walls()"]);
+  assert.deepEqual([s.status, s.detail], ["flag", "Bot (role case-bottom) is printed, but design.json has no trayFloorMm, so no skin of it is held here: a person checks its skins, or a rule with the id print-skins in the product's rules.ts holds them with walls()"]);
   // With its param, the floor is held.
   assert.match(walls({}, (l) => (l.role === "case-top" ? { process: "cnc" as const } : {})).skins.detail, /^The tray floor 2 mm \(trayFloorMm\) is thick enough/);
 });
@@ -353,10 +354,46 @@ test("a product with none of the keypad's case params skips its skins, and its p
   const ponder = runChecks(read<Design>("ponder", "design.json"), read<Bom>("ponder", "bom.json"));
   assert.deepEqual((ponder.skipped ?? []).filter((s) => s.id.startsWith("print-")).map((s) => s.id), ["print-skins"]);
   const w = ponder.checks.find((c) => c.id === "print-walls")!;
-  assert.deepEqual([w.status, w.detail], ["flag", "Basetop (role case-base-top), basebot (role case-base-bottom), headtop (role case-head-top), headbot (role case-head-bottom), shutter (role lens-shutter) and diffuser (role light-diffuser) are printed, but no wall of them is held here: a person checks their walls, or the product's rules.ts holds them with walls()"]);
+  assert.deepEqual([w.status, w.detail], ["flag", "Basetop (role case-base-top), basebot (role case-base-bottom), headtop (role case-head-top), headbot (role case-head-bottom), shutter (role lens-shutter) and diffuser (role light-diffuser) are printed, but no wall of them is held here: a person checks their walls, or a rule with the id print-walls in the product's rules.ts holds them with walls()"]);
   // A keypad's lid with none of the params of its walls is named with them; its tray is still held by its standoffs.
   const lid = walls({ caseWallMm: undefined, bossOuterMm: undefined, insertOuterMm: undefined }).walls;
-  assert.deepEqual([lid.status, lid.detail], ["flag", "Standoff walls 1.8 mm (standoffOuterMm, screwClearanceMm) are under the 2 mm JLC3DP asks of FDM up to 100 mm long (printed FDM; bot is 99.8 mm long): ask the print shop before ordering. Top (role case-top) is printed, but design.json has no caseWallMm, bossOuterMm or insertOuterMm, so no wall of it is held here: a person checks its walls, or the product's rules.ts holds them with walls()"]);
+  assert.deepEqual([lid.status, lid.detail], ["flag", "Standoff walls 1.8 mm (standoffOuterMm, screwClearanceMm) are under the 2 mm JLC3DP asks of FDM up to 100 mm long (printed FDM; bot is 99.8 mm long): ask the print shop before ordering. Top (role case-top) is printed, but design.json has no caseWallMm, bossOuterMm or insertOuterMm, so no wall of it is held here: a person checks its walls, or a rule with the id print-walls in the product's rules.ts holds them with walls()"]);
+});
+
+test("a param named as the keypad names it pulls in no keypad wall where that wall holds no part", () => {
+  const ponder = read<Design>("ponder", "design.json"), bom = read<Bom>("ponder", "bom.json");
+  const walls = (params: Design["params"], b = bom) => runChecks({ ...ponder, params: { ...ponder.params, ...params } }, b).checks.find((c) => c.id === "print-walls")!;
+  // A heat-set insert's outer size, or a screw's clearance hole, without the rest of the keypad's boss or standoff.
+  for (const extra of [{ insertOuterMm: 4.6 }, { screwClearanceMm: 3.4 }, { standoffOuterMm: 7, bossOuterMm: 8 }, { caseWallMm: 0.5 }])
+    assert.equal(walls(extra).detail, walls({}).detail, JSON.stringify(extra));
+  const machined = { ...bom, lines: bom.lines.map((l) => (l.process === "print" ? { ...l, process: "cnc" as const } : l)) };
+  assert.deepEqual([walls({ insertOuterMm: 4.6 }, machined).status, walls({ insertOuterMm: 4.6 }, machined).detail], ["pass", "No line is printed"]);
+  // On the keypad, where the boss walls hold the lid, the pair left out still fails.
+  assert.match(walls_({ insertOuterMm: undefined }).walls.detail, /^Can't hold boss walls: design\.json has bossOuterMm but not insertOuterMm$/);
+});
+
+test("each printed part no wall holds is named with the params that would hold it, if any would", () => {
+  const knobbed = (ls: Line[]) => [...ls, { ...ls[0], id: "knob", role: "knob" }];
+  const w = walls_({ caseWallMm: undefined, bossOuterMm: undefined, insertOuterMm: undefined }, () => ({}), knobbed).walls;
+  assert.match(w.detail, /\. Top \(role case-top\) is printed, but design\.json has no caseWallMm, bossOuterMm or insertOuterMm, so no wall of it is held here; knob \(role knob\) is printed, but no wall of it is held here: a person checks their walls, or a rule with the id print-walls in the product's rules\.ts holds them with walls\(\)$/);
+});
+
+test("a wall check says which parts its problems are about and which parts it held, for each part's order", () => {
+  const k = runChecks(keypad, keypadBom).checks, get = (id: string) => k.find((c) => c.id === id)!;
+  // The standoffs are the tray's; the plate and the skins over the controller and the inserts are the lid's.
+  assert.deepEqual([get("print-walls").lines, get("print-walls").held], [["bot"], ["top", "bot"]]);
+  assert.deepEqual([get("print-skins").lines, get("print-skins").held], [["top"], ["top", "bot"]]);
+  // Thick enough everywhere: nothing to be about, both still held.
+  const thick = walls_({ standoffOuterMm: 7.4 }).walls;
+  assert.deepEqual([thick.status, thick.lines, thick.held], ["pass", undefined, ["top", "bot"]]);
+  // A part no wall holds is what the flag is about, and is not held.
+  const knob = walls_({ standoffOuterMm: 7.4 }, () => ({}), (ls) => [...ls, { ...ls[0], id: "knob", role: "knob" }]).walls;
+  assert.deepEqual([knob.lines, knob.held], [["knob"], ["top", "bot"]]);
+  const ponder = runChecks(read<Design>("ponder", "design.json"), read<Bom>("ponder", "bom.json")).checks.find((c) => c.id === "print-walls")!;
+  assert.deepEqual([ponder.lines, ponder.held], [["basetop", "basebot", "headtop", "headbot", "shutter", "diffuser"], undefined]);
+  // A failure is about the parts its wall is in.
+  assert.deepEqual(walls_({ bossOuterMm: 5.8, standoffOuterMm: 7.4 }).walls.lines, ["top"]);
+  assert.deepEqual(walls_({ insertOuterMm: undefined }).walls.lines, ["top"]);
 });
 
 test("a rule of a product's rules.ts holds its printed walls with the helpers the built-ins use", () => {
@@ -371,12 +408,18 @@ test("a rule of a product's rules.ts holds its printed walls with the helpers th
   };
   const w = runChecks(ponder, bom, [rule]).checks.find((c) => c.id === "print-walls")!;
   assert.equal(w.status, "flag");
-  assert.equal(w.detail, "The USB cradle's walls 1.4 mm (usbCradleWallMm) are under the 2 mm JLC3DP asks of MJF/SLS up to 200 mm long; base walls 2.5 mm (baseWallMm) and head walls 2 mm (headWallMm) are thick enough (printed MJF/SLS; basetop and basebot are 150 mm long, headtop and headbot are 116 mm long): ask the print shop before ordering. Shutter (role lens-shutter) and diffuser (role light-diffuser) are printed, but no wall of them is held here: a person checks their walls, or the product's rules.ts holds them with walls()");
+  assert.equal(w.detail, "The USB cradle's walls 1.4 mm (usbCradleWallMm) are under the 2 mm JLC3DP asks of MJF/SLS up to 200 mm long; base walls 2.5 mm (baseWallMm) and head walls 2 mm (headWallMm) are thick enough (printed MJF/SLS; basetop and basebot are 150 mm long, headtop and headbot are 116 mm long): ask the print shop before ordering. Shutter (role lens-shutter) and diffuser (role light-diffuser) are printed, but no wall of them is held here: a person checks their walls, or this rule holds them too");
   // Its tables too, and a wall it works out to no number fails rather than passing every limit.
   const tables: LocalRule = { id: "tables", title: "t", needs: [], run: ({ PRINT_WALLS: t, FASTENER_WALL_MM: f, printProcess: how, bom: b }) => ({ status: "pass", detail: `${t.FDM.min} ${f} ${how(b.lines.find((l) => l.id === "diffuser")!)}` }) };
   assert.equal(runChecks(ponder, bom, [tables]).checks.find((c) => c.id === "tables")!.detail, "1 1.5 FDM");
   const nan: LocalRule = { ...rule, run: ({ walls: hold, printed }) => hold([{ name: "base walls", from: ["baseWallMm"], mm: NaN, parts: printed("case-base-top"), many: true }]) };
   assert.match(runChecks(ponder, bom, [nan]).checks.find((c) => c.id === "print-walls")!.detail, /^Base walls work out to NaN mm from baseWallMm, not a number/);
+  // Lines it answers for that aren't printed are named as such, not as no printed line at all.
+  const of = (lines: (b: Bom) => Bom["lines"]): LocalRule => ({ id: "knob-walls", title: "k", needs: [], run: ({ walls: hold, bom: b }) => hold([], { of: lines(b) }) });
+  const at = (r: LocalRule) => runChecks(keypad, keypadBom, [r]).checks.find((c) => c.id === r.id)!;
+  assert.deepEqual([at(of((b) => b.lines.filter((l) => l.id === "ctrl"))).status, at(of((b) => b.lines.filter((l) => l.id === "ctrl"))).detail], ["pass", "ctrl isn't printed"]);
+  assert.equal(at(of(() => [])).detail, "No line is given to hold");
+  assert.match(at(of((b) => b.lines)).detail, /^Top \(role case-top\) and bot \(role case-bottom\) are printed, but no wall of them is held here: a person checks their walls, or this rule holds them too$/);
 });
 
 test("each built-in check holds a part on its own or the parts together, and says which in checks.json", () => {

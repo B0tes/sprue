@@ -878,7 +878,7 @@ export function score(dir: string, bom: Bom, checks: Checks, quotes: Quotes, ref
         const priced = volumeMismatch(m.volumeCm3, l.spec.volumeCm3);
         if (m.ok && priced) return { name: l.file!, ok: false, detail: `${priced}: copy the volume sprue cad prints for it (or the mesh's, for a part not built from cad/) into ${l.id}'s spec.volumeCm3, then run sprue all so the quote prices it` };
         const sized = sizeMismatch(m.bboxMm, l.spec.bboxMm);
-        if (m.ok && sized) return { name: l.file!, ok: false, detail: `${sized}: copy the size sprue cad prints for it (or the mesh's, for a part not built from cad/) into ${l.id}'s spec.bboxMm, which the wall checks read the print shop's figures by, then run sprue all` };
+        if (m.ok && sized) return { name: l.file!, ok: false, detail: `${sized}: copy the size sprue cad prints for it (or the mesh's, for a part not built from cad/) into ${l.id}'s spec.bboxMm, then run sprue all, as the print shop's figures for its walls go by it` };
         return { name: l.file!, ok: m.ok, detail: m.detail };
       }
       return { name: l.file!, ok: true, detail: "present" };

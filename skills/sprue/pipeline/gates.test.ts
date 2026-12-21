@@ -574,6 +574,28 @@ test("a mesh that is not one closed body, or holds another volume than bom.json 
   assert.equal(meshProblem(p.dir, { ...lid, file: undefined }), undefined);
 });
 
+test("a print whose mesh is another size than its line's spec.bboxMm is a problem, as the wall checks go by that size", (t) => {
+  const p = product(t);
+  const bom = JSON.parse(readFileSync(join(p.dir, "bom.json"), "utf8")) as Bom;
+  const sized = (bboxMm: unknown): BomLine => ({ ...bom.lines[0], spec: { ...bom.lines[0].spec, bboxMm } });
+  // The fixture's lid is a 10 mm cube: as sprue cad prints it, as numbers, or 0.1 mm off along each side, it holds.
+  for (const b of ["10 x 10 x 10", "10.0 x 10.0 x 10.0 mm", [10, 10, 10], [10.1, 9.9, 10.05]]) assert.equal(meshProblem(p.dir, sized(b)), undefined, String(b));
+  const advice = ": copy the size sprue cad prints for it into lid's spec.bboxMm, then run sprue check, as the print shop's figures for its walls go by it";
+  assert.equal(meshProblem(p.dir, sized("10 x 12 x 10")), "lid: fab/lid.stl: the mesh is 10.0 x 10.0 x 10.0 mm but bom.json gives 10 x 12 x 10 mm (spec.bboxMm)" + advice);
+  // 0.2 mm off along one side is past the 0.1 mm it holds to.
+  assert.match(meshProblem(p.dir, sized([10, 10, 10.2]))!, /the mesh is 10\.0 x 10\.0 x 10\.0 mm but bom\.json gives 10 x 10 x 10\.2 mm/);
+  assert.equal(meshProblem(p.dir, sized("big")), 'lid: fab/lid.stl: spec.bboxMm ("big") is not a size in mm (as in "66.8 x 99.8 x 6.6")' + advice);
+  // A volume off is said first, since the quote prices it.
+  p.put("fab/lid.stl", box([0, 0, 0], [10, 10, 12]));
+  p.put("fab/build.json", buildRecord(p.dir));
+  assert.match(meshProblem(p.dir, sized("10 x 10 x 10"))!, /the mesh holds 1\.20 cm3 but bom\.json prices 1\.00 cm3/);
+  // Each gate that holds the part files refuses it.
+  p.put("bom.json", { ...bom, lines: [{ ...sized("10 x 10 x 10"), spec: { volumeCm3: 1.2, material: "PETG", bboxMm: "10 x 10 x 10" } }] });
+  const r = p.run("accept", "lid");
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /✗ lid: fab\/lid\.stl: the mesh is 10\.0 x 10\.0 x 12\.0 mm but bom\.json gives 10 x 10 x 10 mm \(spec\.bboxMm\)/);
+});
+
 test("validate names a catalog field the quote can't read, and a print volume that is not a number, each on its own", (t) => {
   const p = product(t);
   const clean = p.run("validate", "lid");

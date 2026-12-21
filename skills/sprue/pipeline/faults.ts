@@ -42,6 +42,8 @@ const CRASH = new RegExp([
 /** The score's note that a printed part's mesh is not the volume its BOM line is priced at: bookkeeping that follows
  * any change of shape, whose fix is to copy the volume in, so it catches no fault. */
 const VOLUME = /: the mesh holds [\d.]+ cm3 but bom\.json prices/;
+/** The same of its size (`spec.bboxMm`), which the gates and the score say alike. */
+const SIZE = /: the mesh is [\d.]+ x [\d.]+ x [\d.]+ mm but bom\.json gives /;
 // A number as system.py's self-test reads it (NUMBER there): 4.79, -0.05, 28 (in 28%); not the 9 of sw9 or the 14 of U1.14.
 const NUMBER = /(?<![\w.-])-?\d+(?:\.\d+)?(?!\w)/g;
 
@@ -417,7 +419,7 @@ export function judge(f: FaultList["faults"][number], clean: Problem[], got: { p
   const before = new Set(clean.map((p) => shape(p.text)));
   const fresh = got.problems.filter((p) => !before.has(shape(p.text)));
   // Not a crash, nor the volume note, and named in the problem itself, not in the file a score line starts with.
-  const hits = fresh.filter((p) => !p.gate.endsWith(":crash") && !VOLUME.test(p.text) &&
+  const hits = fresh.filter((p) => !p.gate.endsWith(":crash") && !VOLUME.test(p.text) && !SIZE.test(p.text) &&
     f.expect.some((w) => names(p.gate === "score" ? p.text.replace(FILE, "") : p.text, w)));
   const broke = fresh.find((p) => p.gate.endsWith(":crash"));
   return {

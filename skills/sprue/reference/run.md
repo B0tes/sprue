@@ -73,7 +73,7 @@ adapted from Anatomy by Ryan (https://github.com/wheresryan22/anatomy, MIT). Run
 4. **Parts list.** Write `bom.json`: one line per part, with a stable `id`, `name`, functional `role`, `process`
    (buy, pcb, print, cnc, sheet), `qtyPerUnit`, `spec` with its real dimensions, and `mpn` where there is one. No
    offers yet. Made parts need `file`, relative to the product folder (`fab/case.stl`); prints need
-   `spec.material` and `spec.volumeCm3` (from the CAD output); PCBs need `spec.widthMm`, `heightMm` and `layers`,
+   `spec.material`, `spec.volumeCm3` and `spec.bboxMm` (from the CAD output); PCBs need `spec.widthMm`, `heightMm` and `layers`,
    and `file: pcb/<slug>-gerbers.zip` when you draw the board (move 6).
    Include fasteners, cables and feet: the small parts are where real builds fail. Run `A validate <slug>` until it
    passes. Before the CAD has built a print it lists that print's `volumeCm3` as pending rather than failing:
@@ -149,8 +149,9 @@ Don't loosen a rule to make it pass unless the rule was wrong, and say so if it 
 any) and `A package` refuse, until it passes. A check that doesn't fit this product is replaced (a rule with its id)
 or dropped (`{ id, off: true }`) in `rules.ts`, and a risk the user accepts is a rule that returns `flag` with the
 reason.
-`A cad` exits 1 as well when a printed part is not built, or its mesh is not one closed body or holds another volume
-than its line's `spec.volumeCm3` (copy the volume it prints into the line).
+`A cad` exits 1 as well when a printed part is not built, or its mesh is not one closed body, holds another volume
+than its line's `spec.volumeCm3` or is another size than its `spec.bboxMm` (copy the volume and size it prints into
+the line); every gate holds the part files to the same.
 
 **Gate 1.** When the figure, the checks and the shots are done, run `A figure <slug>` without `--draft`: it
 marks the design proposed (if the design was declined or edited after a proposal, run `A propose <slug> design`
