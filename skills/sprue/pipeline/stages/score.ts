@@ -9,6 +9,7 @@ import { batchNeed, DESIGN_WORDS, errorText, inProduct, linkFrom, outsideProduct
 import { inputsHash, type Reads } from "../pcb/fresh.ts";
 import { ORDER_DIR, orderStaleness, specProblems, type BoardJson } from "../pcb/order.ts";
 import type { Bom, Checks, FaultsReport, Quotes, Reference, Score, SystemCheck } from "../types.ts";
+import { readBox } from "./check.ts";
 
 /** A printed part's mesh (a binary STL), read the way trimesh's `split(only_watertight=False, repair=False)` and its
  * signed volume see it: every edge is shared by exactly two faces that run it in opposite directions (the surface is
@@ -128,6 +129,17 @@ export function volumeMismatch(meshCm3: number | undefined, specCm3: unknown): s
   if (Math.abs(meshCm3 - spec) <= Math.max(0.05, Math.abs(spec) * 0.01)) return undefined;
   const cm3 = (v: number) => `${v.toFixed(2)} cm3`;
   return `the mesh holds ${cm3(meshCm3)} but bom.json prices ${cm3(spec)} (spec.volumeCm3)`;
+}
+
+/** Why a print's mesh and the size its BOM line gives (`spec.bboxMm`, copied from the same `sprue cad` run, which the
+ * wall checks read JLC3DP's figures by) are not one part's, or nothing if each side agrees within 0.1 mm (`sprue cad`
+ * prints them to 0.1 mm). A line with no size is the wall checks' to report. */
+export function sizeMismatch(meshMm: [number, number, number] | undefined, specMm: unknown): string | undefined {
+  if (meshMm === undefined || specMm === undefined || specMm === "") return undefined;
+  const box = readBox(specMm);
+  if (!box) return `spec.bboxMm (${JSON.stringify(specMm)}) is not a size in mm (as in "66.8 x 99.8 x 6.6")`;
+  if (box.every((x, i) => Math.abs(x - meshMm[i]) <= 0.1 + 1e-9)) return undefined;
+  return `the mesh is ${meshMm.map((x) => x.toFixed(1)).join(" x ")} mm but bom.json gives ${box.join(" x ")} mm (spec.bboxMm)`;
 }
 
 /** The board's own audit (pcb/drc.json, written with the zip) is ok if it found no errors, every net is joined, and it
@@ -865,6 +877,8 @@ export function score(dir: string, bom: Bom, checks: Checks, quotes: Quotes, ref
         const m = meshAudit(p);
         const priced = volumeMismatch(m.volumeCm3, l.spec.volumeCm3);
         if (m.ok && priced) return { name: l.file!, ok: false, detail: `${priced}: copy the volume sprue cad prints for it (or the mesh's, for a part not built from cad/) into ${l.id}'s spec.volumeCm3, then run sprue all so the quote prices it` };
+        const sized = sizeMismatch(m.bboxMm, l.spec.bboxMm);
+        if (m.ok && sized) return { name: l.file!, ok: false, detail: `${sized}: copy the size sprue cad prints for it (or the mesh's, for a part not built from cad/) into ${l.id}'s spec.bboxMm, then run sprue all, as the print shop's figures for its walls go by it` };
         return { name: l.file!, ok: m.ok, detail: m.detail };
       }
       return { name: l.file!, ok: true, detail: "present" };

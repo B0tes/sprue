@@ -73,7 +73,7 @@ adapted from Anatomy by Ryan (https://github.com/wheresryan22/anatomy, MIT). Run
 4. **Parts list.** Write `bom.json`: one line per part, with a stable `id`, `name`, functional `role`, `process`
    (buy, pcb, print, cnc, sheet), `qtyPerUnit`, `spec` with its real dimensions, and `mpn` where there is one. No
    offers yet. Made parts need `file`, relative to the product folder (`fab/case.stl`); prints need
-   `spec.material` and `spec.volumeCm3` (from the CAD output); PCBs need `spec.widthMm`, `heightMm` and `layers`,
+   `spec.material`, `spec.volumeCm3` and `spec.bboxMm` (from the CAD output); PCBs need `spec.widthMm`, `heightMm` and `layers`,
    and `file: pcb/<slug>-gerbers.zip` when you draw the board (move 6).
    Include fasteners, cables and feet: the small parts are where real builds fail. Run `A validate <slug>` until it
    passes. Before the CAD has built a print it lists that print's `volumeCm3` as pending rather than failing:
@@ -133,10 +133,12 @@ If neither works (a remote or headless shell), say so and give the full path and
 printed for the user to open in a browser. Print them either way, so the user sees the product while you deepen
 the detail; they reload the page after each `A figure`.
 
-**Engineer checks.** `A check <slug>` runs the built-in rules (they cover the keypad). For anything else, write the
+**Engineer checks.** `A check <slug>` runs the built-in rules (they cover the keypad; `print-walls` names every printed
+part of any product that none of its walls holds). For anything else, write the
 rules this product needs in `products/<slug>/rules.ts` as `export const rules = [{ id, title, needs, run }]`, where
 `needs` lists the design params a rule reads and `run({ p, bom })` returns `{ status: "pass" | "fail" | "flag",
-detail }` (see `formats.md`). Cover the power budget, voltages, pin counts, mechanical fits and clearances, and the
+detail }` (see `formats.md`; `run` also gets `walls()` and `printed()`, so a rule with the id `print-walls` holds
+the product's printed walls as the built-in holds the keypad's). Cover the power budget, voltages, pin counts, mechanical fits and clearances, and the
 standards it falls under. Read numbers from `design.json` and `bom.json`, never hard-code them. Give each rule a
 `scope`: `"part"` when it holds one part on its own (a wall, a pin count, a lens, a standard), `"assembly"` when it
 holds parts together (a stack-up, a fit, a gap, the current one part draws from another, the product tipping). A
@@ -147,8 +149,9 @@ Don't loosen a rule to make it pass unless the rule was wrong, and say so if it 
 any) and `A package` refuse, until it passes. A check that doesn't fit this product is replaced (a rule with its id)
 or dropped (`{ id, off: true }`) in `rules.ts`, and a risk the user accepts is a rule that returns `flag` with the
 reason.
-`A cad` exits 1 as well when a printed part is not built, or its mesh is not one closed body or holds another volume
-than its line's `spec.volumeCm3` (copy the volume it prints into the line).
+`A cad` exits 1 as well when a printed part is not built, or its mesh is not one closed body, holds another volume
+than its line's `spec.volumeCm3` or is another size than its `spec.bboxMm` (copy the volume and size it prints into
+the line); every gate holds the part files to the same.
 
 **Gate 1.** When the figure, the checks and the shots are done, run `A figure <slug>` without `--draft`: it
 marks the design proposed (if the design was declined or edited after a proposal, run `A propose <slug> design`

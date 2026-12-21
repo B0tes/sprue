@@ -745,6 +745,8 @@ export function orderMd(input: HandoffInput, o: Order, bytes: Buffer, hasPreview
   const { slug, bom, checks } = input, l = o.part.line, p = o.part;
   const stlPath = join(input.dir, "fab", `${o.stem}.stl`), m = meshAudit(stlPath);
   const flags = flagsOf(checks, l), metal = limitsOf({ bom: { lines: [l] } }).some((x) => x.kind === "metal");
+  // Only a part a wall check held was held to its process's limits: the rest are flagged as no wall of theirs held.
+  const walled = checks.checks.some((c) => c.held?.includes(l.id));
   // With the quote split in two, an order can buy at a shop the one order does not use (a shop's quote picked with
   // order A's shippingFirstArticle): then the orders' lines say where it is bought, order A's shop first.
   // A part the quote does not price as one order is not priced, whatever its orders A and B are priced at.
@@ -809,8 +811,8 @@ export function orderMd(input: HandoffInput, o: Order, bytes: Buffer, hasPreview
   const said = (k: string) => (s[k] !== undefined && String(s[k]).trim() ? md(s[k]) : undefined);
   const dflt = "The shop's default. bom.json sets none.";
   if (p.kind === "plastic" || p.kind === "metal") {
-    rows.push(["Process", said("process") ? `${said("process")} (bom.json spec.process).${p.process ? ` The wall checks used ${p.process}'s limits.` : ""}`
-      : p.process ? `${p.process}. bom.json names no process, so Sprue read it from ${p.material}. The wall checks used ${p.process}'s limits. Another process was not checked.`
+    rows.push(["Process", said("process") ? `${said("process")} (bom.json spec.process).${p.process && walled ? ` The wall checks used ${p.process}'s limits.` : ""}`
+      : p.process ? `${p.process}. bom.json names no process, so Sprue read it from ${p.material}.${walled ? ` The wall checks used ${p.process}'s limits. Another process was not checked.` : ""}`
       : "bom.json names none, and Sprue can't tell it from the material. Ask the shop."]);
   } else rows.push(["Process", p.kind === "cnc" ? "CNC machining. The shop picks milling or turning." : "Sheet metal: laser cut, and bent where the STEP is bent."]);
   rows.push(["Material", `${p.material} (bom.json spec.material). Not a blend or a filled grade, unless it names one.`]);

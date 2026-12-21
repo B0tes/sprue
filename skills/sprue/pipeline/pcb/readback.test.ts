@@ -59,16 +59,22 @@ async function quietly<T>(dir: string, fn: () => Promise<T>): Promise<{ value: T
   }
 }
 
-/** The case's exports in a copy of the macropad: each printed line's STL as a closed cube of the volume bom.json prices
- * it at, and fab/build.json of the cad/ there, so a test of the board's gates gets past the case's without build123d. */
+/** The case's exports in a copy of the macropad: each printed line's STL as one closed body of the size and volume
+ * bom.json gives it (an L-shaped bar, `spec.bboxMm` along x, y and z, its section the volume over y), and fab/build.json
+ * of the cad/ there, so a test of the board's gates gets past the case's without build123d. */
 function caseExports(dir: string) {
   const bom = JSON.parse(readFileSync(join(dir, "bom.json"), "utf8")) as Bom;
   rmSync(join(dir, "fab"), { recursive: true, force: true });
   mkdirSync(join(dir, "fab"));
   for (const l of bom.lines.filter((x) => x.process === "print" && x.file)) {
-    const a = Math.cbrt(Number(l.spec.volumeCm3) * 1000);
-    const p = (i: number) => [i & 1 ? a : 0, i & 2 ? a : 0, i & 4 ? a : 0];
-    const tris = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]].flatMap(([q, r, t, u]) => [[p(q), p(r), p(t)], [p(q), p(t), p(u)]]);
+    const [X, Y, Z] = String(l.spec.bboxMm).split(" x ").map(Number), area = Number(l.spec.volumeCm3) * 1000 / Y;
+    assert.ok(X > 0 && Y > 0 && Z > 0 && area < X * Z, `${l.id}: ${l.spec.bboxMm}, ${l.spec.volumeCm3} cm3`);
+    // The section in x and z: a floor t thick and a wall t wide at x = 0, with t picked so it holds `area`.
+    const t = (X + Z - Math.sqrt((X + Z) ** 2 - 4 * area)) / 2;
+    const L = [[0, 0], [X, 0], [X, t], [t, t], [t, Z], [0, Z]], at = ([x, z]: number[], y: number) => [x, y, z];
+    // The section is counter-clockwise in x and z, so it faces -y: the y = 0 end as it is, the far end turned over.
+    const tris = [1, 2, 3, 4].flatMap((i) => [[at(L[0], 0), at(L[i], 0), at(L[i + 1], 0)], [at(L[0], Y), at(L[i + 1], Y), at(L[i], Y)]])
+      .concat(L.flatMap((q, i) => { const r = L[(i + 1) % L.length]; return [[at(q, 0), at(q, Y), at(r, Y)], [at(q, 0), at(r, Y), at(r, 0)]]; }));
     const buf = Buffer.alloc(84 + tris.length * 50);
     buf.writeUInt32LE(tris.length, 80);
     tris.forEach((tri, i) => tri.forEach((v, j) => v.forEach((x, k) => buf.writeFloatLE(x, 84 + i * 50 + 12 + j * 12 + k * 4))));

@@ -102,8 +102,13 @@ test("the keypad's top: its size, read as inches and centimetres, its volume, it
     assert.ok(md.includes(s), s);
   assert.deepEqual(shopNames(md), ["Craftcloud"]);
   assert.match(md, /Not listed for PETG:\n- Weerg \(Italy\)\. It lists PETG ESD, not plain PETG\.\n- JLC3DP \(China\)\. Its FDM list has no PETG\./);
-  assert.match(md, /print-walls: /);
-  assert.match(md, /print-skins: /);
+  // Each flag goes to the parts it is about: the thin plate is the top's, the thin standoffs the tray's.
+  const bot = text(files, "bot/ORDER.md");
+  assert.match(md, /print-skins: The plate 1\.5 mm/);
+  assert.doesNotMatch(md, /print-walls: /);
+  assert.match(bot, /print-walls: Standoff walls 1\.8 mm/);
+  assert.doesNotMatch(bot, /print-skins: /);
+  for (const x of [md, bot]) assert.ok(x.includes("The wall checks used FDM's limits."), "both were held");
   assert.doesNotMatch(md, /standards:/, "a flag of no made part stays out");
   // The folder is current only while sprue status leaves it: both files say to run it first.
   assert.ok(md.includes("Run `sprue status macropad` before you upload. It removes this folder if anything it was made from has changed. If the folder is still here, it is current."));
@@ -329,6 +334,32 @@ test("writing the folder fetches nothing", (t) => {
   } finally {
     globalThis.fetch = real;
   }
+});
+
+test("a print's ORDER.md says the wall checks used its process's limits only where one held it, with the flags about it alone", (t) => {
+  const top = line({ id: "top", process: "print", file: "fab/top.stl", spec: { material: "PETG" } });
+  const knob = line({ id: "knob", process: "print", file: "fab/knob.stl", spec: { material: "PETG" } });
+  const gasket = line({ id: "gasket", process: "print", file: "fab/gasket.stl", spec: { material: "TPU", process: "FDM" } });
+  const checks = [
+    { id: "print-walls", title: "Printed walls are thick enough to print", status: "flag", lines: ["top", "knob", "gasket"], held: ["top"],
+      detail: "Case walls 1.8 mm (caseWallMm) are under the 2 mm JLC3DP asks of FDM up to 100 mm long. Knob (role knob) and gasket (role gasket) are printed, but no wall of them is held here" },
+    { id: "print-skins", title: "Printed skins are thick enough to print", status: "flag", lines: ["top"], held: ["top"], detail: "The plate 1.5 mm is under 2 mm" },
+    // A flag from before checks.json said which lines it is about goes to every print, as it did.
+    { id: "print-old", title: "An older flag", status: "flag", detail: "says no line" },
+    { id: "lid-gap", title: "A gap", status: "flag", lines: ["gasket"], detail: "0.2 mm" },
+  ];
+  const files = renderHandoff(rig(t, [top, knob, gasket], { checks: { ...noChecks, checks } as unknown as Checks, quotes: noQuote([], ["top", "knob", "gasket"]) }));
+  const [a, b, c] = ["top", "knob", "gasket"].map((id) => text(files, `${id}/ORDER.md`));
+  assert.ok(a.includes("FDM. bom.json names no process, so Sprue read it from PETG. The wall checks used FDM's limits. Another process was not checked."), a);
+  assert.ok(b.includes("FDM. bom.json names no process, so Sprue read it from PETG. |"), b);
+  assert.ok(c.includes("FDM (bom.json spec.process). |"), c);
+  for (const md of [b, c]) assert.doesNotMatch(md, /The wall checks used/);
+  for (const md of [a, b, c]) assert.match(md, /- print-walls: /);
+  for (const md of [a, b, c]) assert.match(md, /- print-old: says no line/);
+  assert.match(a, /- print-skins: /);
+  for (const md of [b, c]) assert.doesNotMatch(md, /print-skins/);
+  assert.match(c, /- lid-gap: 0\.2 mm/);
+  for (const md of [a, b]) assert.doesNotMatch(md, /lid-gap/);
 });
 
 test("text from bom.json and checks.json stays on its line: no heading, link, list or code of its own in ORDER.md or README.md", (t) => {

@@ -68,7 +68,10 @@ export type Check = {
   title: string;
   status: CheckStatus;
   detail: string;
+  /** The BOM lines its problem is about, when it says (the hand-off lists its flag in their orders only). */
   lines?: string[];
+  /** For a wall check (built in, or a rules.ts rule with walls()), the printed lines one of its walls is in. */
+  held?: string[];
   /** Whether it holds one part on its own (Design's gate) or the parts together (Inspect's). */
   scope?: CheckScope;
 };

@@ -9,7 +9,15 @@
 
 import type { Bom, BomLine, Check, Checks, CheckScope, Design, SkippedCheck } from "../types.ts";
 
-export type Ctx = { p: Record<string, number | string>; bom: Bom };
+/** What a rule reads: design.json's params, the BOM, and for a rules.ts rule the wall checks' own helpers (`walls`, the
+ * hold `print-walls` and `print-skins` make, `printed`, the printed lines with one of these roles, and the tables they
+ * read), so a product's rule holds its printed walls as the built-ins do. */
+export type Ctx = {
+  p: Record<string, number | string>; bom: Bom;
+  walls: (list: Wall[], opts?: WallOpts) => Omit<Check, "id" | "title">;
+  printed: (...roles: string[]) => BomLine[];
+  PRINT_WALLS: typeof PRINT_WALLS; FASTENER_WALL_MM: number; printProcess: (line: BomLine) => string | undefined;
+};
 /** `scope`: "part" for a check of one part on its own (Design's gate), "assembly" for the parts together (Inspect's);
  * a rule with none is read as part. */
 export type Rule = { id: string; title: string; needs: string[]; scope?: CheckScope; run: (c: Ctx) => Omit<Check, "id" | "title" | "scope"> };
@@ -30,7 +38,7 @@ const ok = (cond: boolean, detail: string): Omit<Check, "id" | "title"> => ({
  * which is the same 0.8 mm. `bySize` is JLC3DP's guideline (jlc3dp.com/help/article/3D-Printing-Design-Guideline),
  * keyed to the part's size: the column is the smallest its longest side fits in (the page says neither what size
  * means nor whether a horizontal skin counts as a wall), and past its last column it asks only for thicker walls, so a
- * wall under it, or any wall on a larger case, is a person's call. JLC3DP prints no PETG, and its own FDM pages give
+ * wall under it, or any wall on a larger part, is a person's call. JLC3DP prints no PETG, and its own FDM pages give
  * 1.2 mm (What is FDM, its wall-thickness blog) to more than 1.6 mm (jlc3dp.com/help/article/pla-plastic), none keyed
  * to size, so it is a reference, not the shop's limit. */
 export const PRINT_WALLS: Record<string, { min: number; minFrom: string; bySize: [number, number][] }> = {
@@ -139,60 +147,85 @@ const fmt = (x: number, ...limits: number[]) => {
 };
 const list = (xs: string[], and = "and") => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} ${and} ${xs[xs.length - 1]}`);
 
-/** A printed wall, skin or wall round a fastener of the case, held to the print processes of the parts it is in: under
- * the shop's least wall fails; not over 1.5 mm round a fastener, under JLC3DP's figure for the case's size, or on a
- * case past JLC3DP's table is flagged. `from`: the params it is worked out from, so the problem names what to change;
- * `optional`: left out when the design has none of them (it fails with some but not all); `many`: the name is plural
- * ("case walls"). */
-type Wall = { name: string; from: string[]; mm: number; parts: BomLine[]; fastener?: boolean; optional?: boolean; many?: boolean };
-function printWalls(c: Ctx, all: Wall[], skins: boolean): Omit<Check, "id" | "title"> {
-  const partial = all.filter((x) => x.optional && x.from.some((k) => k in c.p) && !x.from.every((k) => k in c.p));
+/** A part's size, from the `spec.bboxMm` its BOM line copies from what `sprue cad` prints for it ("66.8 x 99.8 x 6.6",
+ * or [66.8, 99.8, 6.6]), in mm along x, y and z; or nothing when that isn't three sides over 0. */
+export function readBox(v: unknown): [number, number, number] | undefined {
+  const sides = Array.isArray(v) ? v.map(num) : typeof v === "string" ? v.replace(/mm/gi, "").split(/[x\u00d7*]/i).map(num) : [];
+  return sides.length === 3 && sides.every((x) => Number.isFinite(x) && x > 0) ? (sides as [number, number, number]) : undefined;
+}
+const SIZE_LIKE = '"66.8 x 99.8 x 6.6"';
+
+/** A printed wall, skin or wall round a fastener, held to the print processes of the parts it is in: under the shop's
+ * least wall fails; not over 1.5 mm round a fastener, under JLC3DP's figure for the size of the parts it is in (the
+ * longest side of each, from its `spec.bboxMm`), or on a part past JLC3DP's table is flagged. `from`: the params it is
+ * worked out from, so the problem names what to change; `optional`: left out when the design has none of them (it
+ * fails with some but not all); `many`: the name is plural ("case walls"). */
+export type Wall = { name: string; from: string[]; mm: number; parts: BomLine[]; fastener?: boolean; optional?: boolean; many?: boolean };
+/** `skins`: the walls are skins (JLC3DP doesn't say whether its table holds for one). `of`: the lines the check answers
+ * for (every line, unless it says), each printed one that no wall held here is in named for a person; `none`: what
+ * it says when none of them is printed; `id`: the built-in check the walls are held for, which a rule of rules.ts
+ * with its id replaces. */
+export type WallOpts = { skins?: boolean; of?: BomLine[]; none?: string; id?: string };
+function printWalls(c: Pick<Ctx, "p" | "bom">, all: Wall[], { skins = false, of, none, id }: WallOpts = {}): Omit<Check, "id" | "title"> {
+  const ids = (ls: BomLine[]) => [...new Set(ls.map((l) => l.id))];
+  // A wall with some of its params fails only where it holds a part: a product that names a param as the keypad does
+  // (insertOuterMm, say) without its pair and without the keypad's lid and tray isn't pulled into the keypad's walls.
+  const partial = all.filter((x) => x.optional && x.parts.length && x.from.some((k) => k in c.p) && !x.from.every((k) => k in c.p));
   if (partial.length) return {
     status: "fail",
     detail: partial.map((x) => `Can't hold ${x.name}: design.json has ${list(x.from.filter((k) => k in c.p))} but not ${list(x.from.filter((k) => !(k in c.p)))}`).join("; "),
+    lines: ids(partial.flatMap((x) => x.parts)),
   };
   const walls = all.filter((x) => !x.optional || x.from.every((k) => k in c.p));
   const held = walls.filter((x) => x.parts.length);
-  if (!held.length) {
-    const cases = c.bom.lines.filter((l) => l.role === "case-top" || l.role === "case-bottom");
-    const prints = (cases.length ? cases : c.bom.lines).filter((l) => l.process === "print");
-    const says = (ls: BomLine[]) => `${list(ls.map((l) => `${l.id} (role ${l.role})`))} ${ls.length > 1 ? "are" : "is"} printed`;
-    // The design has a case (the check's params say so), so printed lines under other roles may be it: this check
-    // can't see them, which is not the same as no printed case.
-    if (!cases.length && prints.length) return {
-      status: "fail",
-      detail: `No line has role case-top or case-bottom, but ${says(prints)}: if they are the case, give its lid and tray those roles; if not, drop or replace this check in the product's rules.ts`,
-    };
-    // A printed lid or tray whose only walls here are ones the design gives no params for.
-    if (prints.length) return {
-      status: "flag",
-      detail: `${cap(says(prints))}, but design.json has no ${list([...new Set(all.filter((x) => x.parts.length).flatMap((x) => x.from))], "or")}, so nothing of ${prints.length > 1 ? "them" : "it"} is held here: a person checks ${skins ? "the skins" : "the walls"}`,
-    };
-    return ok(true, "The case isn't printed (no print line with role case-top or case-bottom)");
-  }
-  const sizes = ["pcbWidthMm", "pcbHeightMm", "caseClearanceMm", "caseWallMm"];
-  const nan = [...new Set([...held.flatMap((x) => x.from), ...sizes])].filter((k) => !Number.isFinite(num(c.p[k])));
+  // Every printed line the check answers for is held here or named: one no wall here is in is a person's to check,
+  // not a part that passes. Each is named with the params that would hold it here, if any would.
+  const kind = skins ? "skin" : "wall";
+  const unheld = (of ?? c.bom.lines).filter((l) => l.process === "print" && !held.some((x) => x.parts.some((q) => q.id === l.id)));
+  const lackOf = (l: BomLine) => [...new Set(all.filter((x) => !walls.includes(x) && x.parts.some((q) => q.id === l.id)).flatMap((x) => x.from))];
+  const byLack = new Map<string, BomLine[]>();
+  for (const l of unheld) { const k = lackOf(l).join(" "); byLack.set(k, [...(byLack.get(k) ?? []), l]); }
+  const rest = unheld.length
+    ? `${[...byLack].map(([k, ls]) => {
+      const lack = k ? k.split(" ") : [], one = ls.length === 1;
+      return `${list(ls.map((l) => `${l.id} (role ${l.role})`))} ${one ? "is" : "are"} printed, but ${lack.length ? `design.json has no ${list(lack, "or")}, so ` : ""}no ${kind} of ${one ? "it" : "them"} is held here`;
+    }).join("; ")}: a person checks ${unheld.length === 1 ? "its" : "their"} ${kind}s, or ${id ? `a rule with the id ${id} in the product's rules.ts holds them with walls()` : "this rule holds them too"}`
+    : "";
+  const nothing = none ?? (!of ? "No line is printed" : of.length ? `${list(ids(of))} ${ids(of).length > 1 ? "aren't" : "isn't"} printed` : "No line is given to hold");
+  if (!held.length) return unheld.length ? { status: "flag", detail: cap(rest), lines: ids(unheld) } : ok(true, nothing);
+  const nan = [...new Set(held.flatMap((x) => x.from))].filter((k) => !Number.isFinite(num(c.p[k])));
   if (nan.length) return {
     status: "fail",
     detail: `${nan.map((k) => `${k} is ${JSON.stringify(c.p[k])}`).join(", ")}, not ${nan.length > 1 ? "numbers" : "a number"} of mm`,
+    lines: ids(held.filter((x) => x.from.some((k) => nan.includes(k))).flatMap((x) => x.parts)),
   };
-  const lines = [...new Map(held.flatMap((x) => x.parts).map((l) => [l.id, l])).values()];
+  // A wall a rules.ts rule works out to no number would pass every limit below.
+  const odd = held.filter((x) => !Number.isFinite(x.mm));
+  if (odd.length) return { status: "fail", detail: odd.map((x) => `${cap(x.name)} work${x.many ? "" : "s"} out to ${x.mm} mm from ${list(x.from)}, not a number`).join("; "), lines: ids(odd.flatMap((x) => x.parts)) };
+  // In the BOM's order, whichever wall names them first.
+  const at = (l: BomLine) => { const i = c.bom.lines.findIndex((q) => q.id === l.id); return i < 0 ? Infinity : i; };
+  const lines = [...new Map(held.flatMap((x) => x.parts).map((l) => [l.id, l])).values()].sort((a, b) => at(a) - at(b));
   const unknown = [...new Set(lines.map((l) => {
     const { process: p, why } = readProcess(l);
     if (p === undefined) return why!;
     return PRINT_WALLS[p] ? "" : `Sprue has no print shop's least wall for ${p} yet: add one, with its page, to PRINT_WALLS in pipeline/stages/check.ts`;
   }).filter(Boolean))];
-  if (unknown.length) return { status: "fail", detail: cap(unknown.join("; ")) };
+  if (unknown.length) return { status: "fail", detail: cap(unknown.join("; ")), lines: ids(lines.filter((l) => !PRINT_WALLS[readProcess(l).process ?? ""])) };
+  // JLC3DP's figures go by a part's size, so each part's is read from its line: what sprue cad measured, which the
+  // score holds to the part's mesh.
+  const unsized = lines.filter((l) => !readBox(l.spec.bboxMm)).map((l) => l.spec.bboxMm === undefined || l.spec.bboxMm === ""
+    ? `${l.id} has no spec.bboxMm: copy the size sprue cad prints for it there (as in ${SIZE_LIKE}), since JLC3DP's figures for a wall go by the part's size`
+    : `${l.id}'s spec.bboxMm ${JSON.stringify(l.spec.bboxMm)} is not a size in mm (as in ${SIZE_LIKE}, which sprue cad prints for it)`);
+  if (unsized.length) return { status: "fail", detail: cap(unsized.join("; ")), lines: ids(lines.filter((l) => !readBox(l.spec.bboxMm))) };
   const how = (l: BomLine) => printProcess(l)!;
-  const side = (k: string) => num(c.p[k]) + 2 * (num(c.p.caseClearanceMm) + num(c.p.caseWallMm));
-  const w = side("pcbWidthMm"), h = side("pcbHeightMm"), longest = Math.max(w, h);
-  // Each wall's limits: the strictest of its parts', each by its own process. Walls under the same limit are said
-  // together, failures first and those thick enough last.
-  const groups = new Map<string, { x: Wall; shown: string }[]>(), rank = new Map<string, number>();
+  const long = (l: BomLine) => Math.max(...readBox(l.spec.bboxMm)!);
+  // Each wall's limits: the strictest of its parts', each by its own process, and JLC3DP's for the longest of them.
+  // Walls under the same limit are said together, failures first and those thick enough last.
+  const groups = new Map<string, { x: Wall; shown: string }[]>(), rank = new Map<string, number>(), concerns: BomLine[] = [];
   let worst: Check["status"] = "pass";
   for (const x of held) {
     // Named by the processes whose limit it is.
-    const procs = [...new Set(x.parts.map(how))];
+    const procs = [...new Set(x.parts.map(how))], longest = Math.max(...x.parts.map(long));
     const min = Math.max(...procs.map((p) => PRINT_WALLS[p].min)), least = procs.filter((p) => PRINT_WALLS[p].min === min);
     const ends = procs.map((p) => PRINT_WALLS[p].bySize[PRINT_WALLS[p].bySize.length - 1]);
     const past = procs.filter((_, i) => longest > ends[i][0] + 1e-9);
@@ -205,12 +238,13 @@ function printWalls(c: Ctx, all: Wall[], skins: boolean): Omit<Check, "id" | "ti
       else if (past.length) {
         const end = ends.filter((_, i) => past.includes(procs[i])).reduce((a, b) => (b[1] > a[1] ? b : a));
         const its = past.filter((p) => ends[procs.indexOf(p)][1] === end[1]);
-        key = `on a case longer than JLC3DP's ${its.join(" and ")} table goes (${fmt(end[1])} mm up to ${end[0]} mm, and thicker past that, it says)`;
+        key = `on a part longer than JLC3DP's ${its.join(" and ")} table goes (${fmt(end[1])} mm up to ${end[0]} mm, and thicker past that, it says)`;
       } else if (x.mm < col[1] - 1e-9) key = `under the ${fmt(col[1])} mm JLC3DP asks of ${asks.join(" and ")} up to ${col[0]} mm long`;
       else key = "thick enough";
       if (key !== "thick enough" && worst === "pass") worst = "flag";
     }
     rank.set(key, key === "thick enough" ? 2 : x.mm < min - 1e-9 ? 0 : 1);
+    if (key !== "thick enough") concerns.push(...x.parts);
     const shown = fmt(x.mm, min, col[1], ...(x.fastener ? [FASTENER_WALL_MM] : []));
     groups.set(key, [...(groups.get(key) ?? []), { x, shown }]);
   }
@@ -220,16 +254,23 @@ function printWalls(c: Ctx, all: Wall[], skins: boolean): Omit<Check, "id" | "ti
     return `${list(xs.map(({ x, shown }) => `${x.name} ${shown} mm (${x.from.join(", ")})`))} ${xs.length > 1 || xs[0].x.many ? "are" : "is"} ${k}`;
   });
   const edges = [...new Set(lines.map(how))].flatMap((p) => PRINT_WALLS[p].bySize.map(([s]) => s));
-  const made = `printed ${list([...new Set(lines.map(how))])}; the case is ${fmt(w, ...edges)} x ${fmt(h, ...edges)} mm`;
+  // The parts by their longest side, as JLC3DP's columns read them.
+  const lengths = new Map<string, string[]>();
+  for (const l of lines) { const mm = fmt(long(l), ...edges); lengths.set(mm, [...(lengths.get(mm) ?? []), l.id]); }
+  const made = `printed ${list([...new Set(lines.map(how))])}; ${[...lengths].map(([mm, ids]) => `${list(ids)} ${ids.length > 1 ? "are" : "is"} ${mm} mm long`).join(", ")}`;
   // Beside a failure, the flagged walls are named, so they don't read as failures too.
   const flagged = order.filter((k) => rank.get(k) === 1).flatMap((k) => groups.get(k)!.map(({ x }) => x.name));
   const ask = worst === "fail" ? `ask the print shop about ${list(flagged)} before ordering` : "ask the print shop before ordering";
   const call = flagged.length ? (skins ? `. JLC3DP doesn't say whether its table holds for a horizontal skin: ${ask}` : `: ${ask}`) : "";
-  return { status: worst, detail: `${cap(said.join("; "))} (${made})${call}` };
+  const detail = `${cap(said.join("; "))} (${made})${call}`;
+  // `lines`: the parts a problem here is about, so the hand-off puts it in their orders only; `held`: the parts a wall
+  // here is in, held to their processes' limits.
+  const about = ids([...concerns, ...unheld]), out = { held: ids(lines), ...(about.length ? { lines: about } : {}) };
+  return unheld.length ? { status: worst === "pass" ? "flag" : worst, detail: `${detail}. ${cap(rest)}`, ...out } : { status: worst, detail, ...out };
 }
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** The printed BOM lines with one of these roles. */
-const printed = (c: Ctx, ...roles: string[]) => c.bom.lines.filter((l) => l.process === "print" && roles.includes(l.role));
+const printed = (c: Pick<Ctx, "bom">, ...roles: string[]) => c.bom.lines.filter((l) => l.process === "print" && roles.includes(l.role));
 
 // Each says its scope: "part", one part on its own, held at Design's gate, or "assembly", the parts together, held at
 // Inspect's (a mating stack-up, a fit, a clearance, the power one part draws from another).
@@ -422,27 +463,29 @@ const rules: Rule[] = [
   },
   {
     id: "print-walls",
-    title: "Printed case walls are thick enough to print",
+    title: "Printed walls are thick enough to print",
     scope: "part",
-    needs: ["caseWallMm", "caseClearanceMm", "pcbWidthMm", "pcbHeightMm"],
+    // Any product's: the keypad's walls where design.json gives their params, and every other printed line named for
+    // a person (or for a rule of the product's rules.ts with its id, which holds its walls with walls()).
+    needs: [],
     run: (c) => printWalls(c, [
-      { name: "case walls", from: ["caseWallMm"], mm: n(c, "caseWallMm"), parts: printed(c, "case-top", "case-bottom"), many: true },
+      { name: "case walls", from: ["caseWallMm"], mm: n(c, "caseWallMm"), parts: printed(c, "case-top", "case-bottom"), optional: true, many: true },
       // The walls round each screw's hole in the tray's standoffs and round each insert in the lid's bosses.
       { name: "standoff walls", from: ["standoffOuterMm", "screwClearanceMm"], mm: (n(c, "standoffOuterMm") - n(c, "screwClearanceMm")) / 2, parts: printed(c, "case-bottom"), fastener: true, optional: true, many: true },
       { name: "boss walls", from: ["bossOuterMm", "insertOuterMm"], mm: (n(c, "bossOuterMm") - n(c, "insertOuterMm")) / 2, parts: printed(c, "case-top"), fastener: true, optional: true, many: true },
-    ], false),
+    ], { id: "print-walls" }),
   },
   {
     id: "print-skins",
     title: "Printed skins are thick enough to print",
     scope: "part",
-    needs: ["plateThicknessMm", "lidSkinOverControllerMm", "caseWallMm", "caseClearanceMm", "pcbWidthMm", "pcbHeightMm"],
+    needs: ["plateThicknessMm", "lidSkinOverControllerMm"],
     run: (c) => printWalls(c, [
       { name: "the plate", from: ["plateThicknessMm"], mm: n(c, "plateThicknessMm"), parts: printed(c, "case-top") },
       { name: "the skin over the controller", from: ["lidSkinOverControllerMm"], mm: n(c, "lidSkinOverControllerMm"), parts: printed(c, "case-top") },
       { name: "the skin over the inserts", from: ["plateTopToPcbTopMm", "insertLengthMm"], mm: n(c, "plateTopToPcbTopMm") - n(c, "insertLengthMm"), parts: printed(c, "case-top"), optional: true },
       { name: "the tray floor", from: ["trayFloorMm"], mm: n(c, "trayFloorMm"), parts: printed(c, "case-bottom"), optional: true },
-    ], true),
+    ], { skins: true, of: c.bom.lines.filter((l) => l.role === "case-top" || l.role === "case-bottom"), none: "No line with role case-top or case-bottom is printed", id: "print-skins" }),
   },
   {
     id: "standards",
@@ -462,7 +505,11 @@ const rules: Rule[] = [
 export type LocalRule = Rule | { id: string; off: true };
 
 export function runChecks(design: Design, bom: Bom, extra: LocalRule[] = []): Checks {
-  const c: Ctx = { p: design.params, bom };
+  const c: Ctx = {
+    p: design.params, bom,
+    walls: (walls, opts) => printWalls(c, walls, opts), printed: (...roles) => printed(c, ...roles),
+    PRINT_WALLS, FASTENER_WALL_MM, printProcess,
+  };
   const problems: Check[] = [];
   const seen = new Set<string>();
   for (const r of extra) {

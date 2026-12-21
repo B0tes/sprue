@@ -12,12 +12,13 @@ import { catalogProblems } from "./catalog.ts";
 import { loadRates } from "./explore.ts";
 import { errorText } from "./io.ts";
 import { quoteShapeProblem, whyUnpriced } from "./stages/quote.ts";
-import { exportStale, firmwareShips, gerbersAudit, isBoardLine, meshAudit, systemAudit, volumeMismatch } from "./stages/score.ts";
+import { exportStale, firmwareShips, gerbersAudit, isBoardLine, meshAudit, sizeMismatch, systemAudit, volumeMismatch } from "./stages/score.ts";
 import type { Stage } from "./state.ts";
 import type { Bom, BomLine, Checks, QuoteLine, Quotes, Score, SystemCheck } from "./types.ts";
 
 /** Why a printed part's file is not the part its line prices, or undefined when it is: the mesh is not one closed
- * body (meshAudit), or it holds another volume than `spec.volumeCm3`. `sprue cad`, accept and package say this. */
+ * body (meshAudit), it holds another volume than `spec.volumeCm3`, or it is another size than `spec.bboxMm` (which
+ * the wall checks read the print shop's figures by). `sprue cad`, accept and package say this. */
 export function meshProblem(dir: string, l: BomLine): string | undefined {
   if (!l.file) return undefined;
   const path = resolve(dir, l.file);
@@ -26,6 +27,8 @@ export function meshProblem(dir: string, l: BomLine): string | undefined {
   if (!m.ok) return `${l.id}: ${l.file}: ${m.detail}`;
   const priced = volumeMismatch(m.volumeCm3, l.spec.volumeCm3);
   if (priced) return `${l.id}: ${l.file}: ${priced}: copy the volume sprue cad prints for it into ${l.id}'s spec.volumeCm3, then run sprue all so the quote prices it`;
+  const sized = sizeMismatch(m.bboxMm, l.spec.bboxMm);
+  if (sized) return `${l.id}: ${l.file}: ${sized}: copy the size sprue cad prints for it into ${l.id}'s spec.bboxMm, then run sprue check, as the print shop's figures for its walls go by it`;
   return undefined;
 }
 

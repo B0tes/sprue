@@ -2,6 +2,21 @@
   "slug": "ponder",
   "checks": [
     {
+      "id": "print-walls",
+      "title": "Printed walls are thick enough to print",
+      "status": "flag",
+      "detail": "Basetop (role case-base-top), basebot (role case-base-bottom), headtop (role case-head-top), headbot (role case-head-bottom), shutter (role lens-shutter) and diffuser (role light-diffuser) are printed, but no wall of them is held here: a person checks their walls, or a rule with the id print-walls in the product's rules.ts holds them with walls()",
+      "lines": [
+        "basetop",
+        "basebot",
+        "headtop",
+        "headbot",
+        "shutter",
+        "diffuser"
+      ],
+      "scope": "part"
+    },
+    {
       "id": "standards",
       "title": "Children's product and radio rules",
       "status": "flag",
@@ -185,7 +200,7 @@
     }
   ],
   "failed": 0,
-  "flagged": 9,
+  "flagged": 10,
   "skipped": [
     {
       "id": "bom-roles",
@@ -323,25 +338,11 @@
       ]
     },
     {
-      "id": "print-walls",
-      "title": "Printed case walls are thick enough to print",
-      "missing": [
-        "caseWallMm",
-        "caseClearanceMm",
-        "pcbWidthMm",
-        "pcbHeightMm"
-      ]
-    },
-    {
       "id": "print-skins",
       "title": "Printed skins are thick enough to print",
       "missing": [
         "plateThicknessMm",
-        "lidSkinOverControllerMm",
-        "caseWallMm",
-        "caseClearanceMm",
-        "pcbWidthMm",
-        "pcbHeightMm"
+        "lidSkinOverControllerMm"
       ]
     }
   ]
