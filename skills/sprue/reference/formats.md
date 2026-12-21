@@ -204,18 +204,24 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
     },
   ];
   ```
-  `bom.lines` is the BOM's lines, so a rule can count parts by `role`. `scope` says which gate holds the rule:
+  `bom.lines` is the BOM's lines, so a rule can count parts by `role`. A rule also gets the wall checks' own
+  helpers: `walls([{ name, mm, from, parts, fastener?, optional?, many? }], { skins?, of? })` holds printed walls as
+  `print-walls` does (`from` the params a wall is worked out from, `parts` the lines it is in, `of` the printed lines
+  the rule answers for, every one unless it says, each one no wall is in named for a person), `printed(...roles)` is
+  the printed lines with those roles, and `PRINT_WALLS`, `FASTENER_WALL_MM` and `printProcess(line)` are the tables
+  and the read of a line's process they use; a rule with the id `print-walls` that holds the product's walls this
+  way replaces the built-in. `scope` says which gate holds the rule:
   `"part"` for one part on its own (a wall, a pin count, a lens, a standard), which the design gate holds, and
   `"assembly"` for the parts together (a stack-up, a fit, a gap, the current one part draws from another, the product
   tipping), which the inspect gate holds; every gate from Inspect's on holds both. A rule with no `scope` is read as
   part, and `sprue check` names it in one line; a `scope` that is neither fails as `rules:<id>:scope`. The built-in
-  rules (their ids are in `checks.json`) are the keypad's: of scope part `bom-roles`, `key-count`, `gpio`,
+  rules (their ids are in `checks.json`) are the keypad's, but for `print-walls`, which runs on any product: of scope part `bom-roles`, `key-count`, `gpio`,
   `mx-plate`, `keys-on-pcb`, `print-walls`, `print-skins` and `standards`, and of scope assembly `controller-zone`,
   `usb-reach`, `lid-headroom`, `socket-headroom`, `screw-engagement`, `insert-depth`, `holes-clear-keys`,
   `feet-clear-heads` and `usb-power`. `print-walls` and `print-skins`
-  hold the walls (with the walls round its screws and inserts) and skins (the plate, the skin over the controller and
-  over the inserts, the tray floor) of the lines with role `case-top` and `case-bottom` to the print shop's least
-  wall for the line's process (`spec.process`, else its material: PETG, PLA and the like are FDM, a bare PA11 or PA12
+  hold the keypad's walls (`caseWallMm`, with the walls round its screws and inserts) and skins (the plate, the skin
+  over the controller and over the inserts, the tray floor) of the lines with role `case-top` and `case-bottom`,
+  where design.json gives their params, to the print shop's least wall for the line's process (`spec.process`, else its material: PETG, PLA and the like are FDM, a bare PA11 or PA12
   MJF or SLS, a resin or an "ABS-like" SLA; a nylon with anything after its grade but the word nylon, such as
   PA12-CF, needs its `spec.process`), failing under it. A `spec.process` is a process's name and nothing else ("FDM",
   "FFF", "MJF", "HP MJF", "SLS", "Selective laser sintering", or two names of one process as in "Fused deposition
@@ -227,14 +233,16 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   Filamet (PLA binder)", "PLA, sintered" under FDM, a ceramic resin): such a print needs a process row of its own,
   marked `"fired"` in `PROCESSES`. The notes, which also name the part's hardware, count only for words about the
   part itself being debound, sintered or fired after printing. Each such failure says why and what to write instead.
-  They flag a wall under JLC3DP's figure for the case's size, a wall round a fastener of 1.5 mm or less, every wall
-  on a case longer than JLC3DP's table goes (200 mm), and a printed case none of whose walls here the design gives
-  the params of (a printed tray with no `trayFloorMm` under a machined lid, say): a person asks the shop. The
+  They flag a wall under JLC3DP's figure for the size of the parts it is in (the longest side of each, from its
+  line's `spec.bboxMm`, which the score holds to the part's mesh), a wall round a fastener of 1.5 mm or less, every
+  wall on a part longer than JLC3DP's table goes (200 mm), and a printed line no wall here is in: `print-walls`
+  names every such line of the product (a printed knob beside the keypad's case, every printed part of a product
+  that isn't a keypad), `print-skins` the lid and tray (a printed tray with no `trayFloorMm` under a machined lid,
+  say), so a person checks them or the product's `rules.ts` holds them with `walls()`. The
   numbers, each with its page, are `PRINT_WALLS` in `pipeline/stages/check.ts`, and each process's names and
   materials `PROCESSES`; a process with no figure there (so far SLA, which has its `PROCESSES` row and needs a
   `PRINT_WALLS` one, and metal, which needs both), a param that isn't a number, a wall with some of its params but
-  not all, and printed lines with no `case-top` or `case-bottom` line in the BOM (they may be the case under other
-  roles) each fail. A rule whose params the design has none of is skipped and listed in `checks.json`'s `skipped`
+  not all, and a part a wall is in with no `spec.bboxMm`, or one that isn't three sides in mm, each fail. A rule whose params the design has none of is skipped and listed in `checks.json`'s `skipped`
   (`[{ id, title, missing }]`); one with some of its params but not all fails, saying which are missing, since that
   is most often a param left out. A rule here with a built-in's `id` replaces it, scope and all (so give it the
   scope again); `{ id: "keys-on-pcb", off: true }` drops one that doesn't fit this product (say why in
@@ -464,7 +472,9 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   `fab/`, as does a build.json of an earlier Sprue without `outputs`; `sprue handoff` holds the preview to it too); a print's STL also
   only when its mesh holds the volume its BOM line is priced at (`spec.volumeCm3`, a JSON number: `sprue validate`
   names a string), to within the larger of 0.05 cm3 and 1% (`volumeMismatch`;
-  the fix is to copy the volume `sprue cad` prints into the line, then `sprue all` so the quote prices it); the
+  the fix is to copy the volume `sprue cad` prints into the line, then `sprue all` so the quote prices it), and the
+  size it gives (`spec.bboxMm`, which the wall checks read JLC3DP's figures by), to within 0.1 mm along each of x,
+  y and z (`sizeMismatch`; the fix is to copy the size `sprue cad` prints); the
   board's zip as the scorer finds it below. `system` is
   `system.json` as it stands: a product with a printed, machined or sheet part, or any product with a
   `cad/_system.py`, passes only with a `system.json` of the files as they are now (its `inputs`), every gate passed

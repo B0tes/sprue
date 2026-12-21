@@ -1,7 +1,8 @@
 // Tests of the printed-wall checks on the keypad as it is and as seeded faults v0 broke it: a case wall under the
-// least wall the print shop takes fails and names its param, one under JLC3DP's figure for the part's size is a
-// person's call, and so is a skin, since no shop says whether its table holds for one. And of each check's scope: a
-// part on its own (Design's gate) or the parts together (Inspect's). Run them with
+// least wall the print shop takes fails and names its param, one under JLC3DP's figure for the part's size (its
+// spec.bboxMm) is a person's call, and so is a skin, since no shop says whether its table holds for one; and on any
+// product, every printed part is held or named for a person, a product's rules.ts holding its own walls the same way.
+// And of each check's scope: a part on its own (Design's gate) or the parts together (Inspect's). Run them with
 //   node --test skills/sprue/pipeline/stages/check.test.ts
 
 import assert from "node:assert/strict";
@@ -19,22 +20,27 @@ const keypad = read<Design>("macropad", "design.json"), keypadBom = read<Bom>("m
 type Line = Bom["lines"][number];
 
 /** The keypad with some params changed (undefined takes one out) and its case lines changed, and its two wall checks.
- * `lines` replaces the case lines altogether. */
+ * A changed spec keeps the line's size (spec.bboxMm) unless it gives one. `lines` replaces the case lines altogether. */
 function walls(params: Record<string, number | string | undefined> = {}, line: (l: Line) => Partial<Line> = () => ({}), lines?: (ls: Line[]) => Line[]) {
   const p: Design["params"] = { ...keypad.params };
   for (const [k, v] of Object.entries(params)) if (v === undefined) delete p[k]; else p[k] = v;
-  const cases = keypadBom.lines.filter((l) => /^case-/.test(l.role)).map((l) => ({ ...l, ...line(l) }));
+  const cases = keypadBom.lines.filter((l) => /^case-/.test(l.role)).map((l) => {
+    const o = line(l);
+    return { ...l, ...o, spec: o.spec ? { bboxMm: l.spec.bboxMm, ...o.spec } : l.spec };
+  });
   const bom = { ...keypadBom, lines: [...keypadBom.lines.filter((l) => !/^case-/.test(l.role)), ...(lines ? lines(cases) : cases)] };
   const all = runChecks({ ...keypad, params: p }, bom);
   const get = (id: string) => all.checks.find((c) => c.id === id)!;
   return { walls: get("print-walls"), skins: get("print-skins") };
 }
+/** The case lines this size (spec.bboxMm), and the rest of `also` on them. */
+const sized = (box: string, also: (l: Line) => Partial<Line> = () => ({})) => (l: Line) => ({ ...also(l), spec: { ...l.spec, ...also(l).spec, bboxMm: box } });
 
 test("the keypad's walls and skins under JLC3DP's figure for its size are a person's call", () => {
   const { walls: w, skins: s } = walls();
   // The standoffs are over the 1.5 mm JLC3DP asks round fasteners, but under the 2 mm it asks of a wall this size.
   assert.equal(w.status, "flag");
-  assert.equal(w.detail, "Standoff walls 1.8 mm (standoffOuterMm, screwClearanceMm) are under the 2 mm JLC3DP asks of FDM up to 100 mm long; case walls 2.4 mm (caseWallMm) and boss walls 2.1 mm (bossOuterMm, insertOuterMm) are thick enough (printed FDM; the case is 66.8 x 99.8 mm): ask the print shop before ordering");
+  assert.equal(w.detail, "Standoff walls 1.8 mm (standoffOuterMm, screwClearanceMm) are under the 2 mm JLC3DP asks of FDM up to 100 mm long; case walls 2.4 mm (caseWallMm) and boss walls 2.1 mm (bossOuterMm, insertOuterMm) are thick enough (printed FDM; top and bot are 99.8 mm long): ask the print shop before ordering");
   assert.equal(s.status, "flag");
   assert.match(s.detail, /^The plate 1\.5 mm \(plateThicknessMm\), the skin over the controller 1 mm \(lidSkinOverControllerMm\) and the skin over the inserts 1 mm \(plateTopToPcbTopMm, insertLengthMm\) are under the 2 mm JLC3DP asks of FDM up to 100 mm long; the tray floor 2 mm \(trayFloorMm\) is thick enough/);
   assert.match(s.detail, /JLC3DP doesn't say whether its table holds for a horizontal skin: ask the print shop before ordering$/);
@@ -58,25 +64,32 @@ test("failures are said first, whatever order the walls are in", () => {
   assert.match(walls({ bossOuterMm: 5.8 }).walls.detail, /^Boss walls 0\.8 mm \(bossOuterMm, insertOuterMm\) are under the 1 mm Craftcloud takes of FDM; standoff walls 1\.8 mm/);
 });
 
-test("JLC3DP's column is the smallest the case's longest side fits in", () => {
-  assert.match(walls({ pcbHeightMm: 120 }).walls.detail, /^Case walls 2\.4 mm \(caseWallMm\), standoff walls 1\.8 mm \(standoffOuterMm, screwClearanceMm\) and boss walls 2\.1 mm \(bossOuterMm, insertOuterMm\) are under the 2\.5 mm JLC3DP asks of FDM up to 200 mm long/);
-  // A case 42 x 42 mm is in the 50 mm column, the smallest FDM has.
-  const small = walls({ pcbWidthMm: 38, pcbHeightMm: 38, caseWallMm: 1.5 });
-  assert.match(small.walls.detail, /^Case walls 1\.5 mm \(caseWallMm\) are under the 1\.6 mm JLC3DP asks of FDM up to 50 mm long; .*the case is 42 x 42 mm/);
-  assert.equal(walls({ pcbWidthMm: 38, pcbHeightMm: 38, caseWallMm: 1.6 }).walls.status, "pass");
+test("JLC3DP's column is the smallest each part's longest side fits in", () => {
+  assert.match(walls({}, sized("66.8 x 125.8 x 6.6")).walls.detail, /^Case walls 2\.4 mm \(caseWallMm\), standoff walls 1\.8 mm \(standoffOuterMm, screwClearanceMm\) and boss walls 2\.1 mm \(bossOuterMm, insertOuterMm\) are under the 2\.5 mm JLC3DP asks of FDM up to 200 mm long/);
+  // Parts 42 x 42 mm are in the 50 mm column, the smallest FDM has, whichever side is the longest.
+  const small = walls({ caseWallMm: 1.5 }, sized("42 x 42 x 6.6"));
+  assert.match(small.walls.detail, /^Case walls 1\.5 mm \(caseWallMm\) are under the 1\.6 mm JLC3DP asks of FDM up to 50 mm long; .*top and bot are 42 mm long/);
+  assert.equal(walls({ caseWallMm: 1.6 }, sized("42 x 42 x 6.6")).walls.status, "pass");
+  assert.equal(walls({ caseWallMm: 1.6 }, sized("6.6 x 42 x 42")).walls.status, "pass");
+  assert.match(walls({ caseWallMm: 1.6 }, sized("6.6 x 42 x 51")).walls.detail, /^Case walls 1\.6 mm \(caseWallMm\) and standoff walls 1\.8 mm \(standoffOuterMm, screwClearanceMm\) are under the 2 mm JLC3DP asks of FDM up to 100 mm long/);
+  // Each part by its own size, not the PCB's: a tray longer than the lid puts the walls in both in its column, and the
+  // bosses in the lid alone in the lid's.
+  const tall = walls({ caseWallMm: 2, standoffOuterMm: 7.4 }, (l) => (l.role === "case-bottom" ? sized("66.8 x 120 x 6")(l) : {})).walls;
+  assert.match(tall.detail, /^Case walls 2 mm \(caseWallMm\) and standoff walls 2 mm \(standoffOuterMm, screwClearanceMm\) are under the 2\.5 mm JLC3DP asks of FDM up to 200 mm long; boss walls 2\.1 mm \(bossOuterMm, insertOuterMm\) are thick enough \(printed FDM; top is 99\.8 mm long, bot is 120 mm long\)/);
+  assert.equal(walls({ pcbWidthMm: 38, pcbHeightMm: 300 }).walls.detail, walls().walls.detail);
 });
 
 test("on a case past JLC3DP's table every wall is a person's call, with no figure put in its mouth", () => {
-  const big = walls({ pcbHeightMm: 300, caseWallMm: 2.6 });
+  const big = walls({ caseWallMm: 2.6 }, sized("67.2 x 306.2 x 6.6"));
   assert.equal(big.walls.status, "flag");
-  assert.match(big.walls.detail, /^Case walls 2\.6 mm \(caseWallMm\), standoff walls 1\.8 mm \(standoffOuterMm, screwClearanceMm\) and boss walls 2\.1 mm \(bossOuterMm, insertOuterMm\) are on a case longer than JLC3DP's FDM table goes \(2\.5 mm up to 200 mm, and thicker past that, it says\) \(printed FDM; the case is 67\.2 x 306\.2 mm\): ask the print shop before ordering$/);
+  assert.match(big.walls.detail, /^Case walls 2\.6 mm \(caseWallMm\), standoff walls 1\.8 mm \(standoffOuterMm, screwClearanceMm\) and boss walls 2\.1 mm \(bossOuterMm, insertOuterMm\) are on a part longer than JLC3DP's FDM table goes \(2\.5 mm up to 200 mm, and thicker past that, it says\) \(printed FDM; top and bot are 306\.2 mm long\): ask the print shop before ordering$/);
   assert.doesNotMatch(`${big.walls.detail} ${big.skins.detail}`, /past 200 mm long/);
-  assert.match(big.skins.detail, /^The plate 1\.5 mm \(plateThicknessMm\), .* the tray floor 2 mm \(trayFloorMm\) are on a case longer than JLC3DP's FDM table goes/);
+  assert.match(big.skins.detail, /^The plate 1\.5 mm \(plateThicknessMm\), .* the tray floor 2 mm \(trayFloorMm\) are on a part longer than JLC3DP's FDM table goes/);
   // A nylon lid on a PETG tray: each table is named with its own last figure.
-  const mixed = walls({ pcbHeightMm: 300, caseWallMm: 2.6 }, (l) => (l.role === "case-top" ? { spec: { material: "PA12", process: "MJF" } } : {})).walls;
-  assert.match(mixed.detail, /^Case walls 2\.6 mm \(caseWallMm\) and standoff walls 1\.8 mm \(standoffOuterMm, screwClearanceMm\) are on a case longer than JLC3DP's FDM table goes \(2\.5 mm up to 200 mm, and thicker past that, it says\); boss walls 2\.1 mm \(bossOuterMm, insertOuterMm\) are on a case longer than JLC3DP's MJF\/SLS table goes \(2 mm up to 200 mm/);
-  // Beside a failure, walls flagged only for the case's size are named, not said to be under a figure.
-  const failing = walls({ pcbHeightMm: 300, caseWallMm: 2.6, standoffOuterMm: 9, bossOuterMm: 5.8 }).walls;
+  const mixed = walls({ caseWallMm: 2.6 }, sized("67.2 x 306.2 x 6.6", (l) => (l.role === "case-top" ? { spec: { material: "PA12", process: "MJF" } } : {}))).walls;
+  assert.match(mixed.detail, /^Case walls 2\.6 mm \(caseWallMm\) and standoff walls 1\.8 mm \(standoffOuterMm, screwClearanceMm\) are on a part longer than JLC3DP's FDM table goes \(2\.5 mm up to 200 mm, and thicker past that, it says\); boss walls 2\.1 mm \(bossOuterMm, insertOuterMm\) are on a part longer than JLC3DP's MJF\/SLS table goes \(2 mm up to 200 mm/);
+  // Beside a failure, walls flagged only for the part's size are named, not said to be under a figure.
+  const failing = walls({ caseWallMm: 2.6, standoffOuterMm: 9, bossOuterMm: 5.8 }, sized("67.2 x 306.2 x 6.6")).walls;
   assert.match(`${failing.status} ${failing.detail}`, /^fail Boss walls 0\.8 mm .*: ask the print shop about case walls and standoff walls before ordering$/);
   assert.doesNotMatch(failing.detail, /under JLC3DP's figures/);
 });
@@ -98,7 +111,7 @@ test("a skin under the shop's least wall fails, and the skins beside it under JL
   assert.match(s.detail, /\. JLC3DP doesn't say whether its table holds for a horizontal skin: ask the print shop about the skin over the controller and the skin over the inserts before ordering$/);
   // With nothing flagged beside a failure there is nothing to ask the shop.
   const only = walls({ caseWallMm: 0.8, caseCornerMm: 2.2, standoffOuterMm: 7.4 }).walls;
-  assert.match(`${only.status} ${only.detail}`, /^fail Case walls 0\.8 mm \(caseWallMm\) are under the 1 mm Craftcloud takes of FDM; standoff walls 2 mm .* are thick enough \(printed FDM; the case is [\d.]+ x [\d.]+ mm\)$/);
+  assert.match(`${only.status} ${only.detail}`, /^fail Case walls 0\.8 mm \(caseWallMm\) are under the 1 mm Craftcloud takes of FDM; standoff walls 2 mm .* are thick enough \(printed FDM; top and bot are [\d.]+ mm long\)$/);
 });
 
 test("a value is shown with the decimals it takes to be on the side of the limit it is", () => {
@@ -107,12 +120,12 @@ test("a value is shown with the decimals it takes to be on the side of the limit
   assert.match(walls({ lidSkinOverControllerMm: 0.996 }).skins.detail, /^The skin over the controller 0\.996 mm \(lidSkinOverControllerMm\) is under the 1 mm/);
   // A wall of 1.502 mm is over the 1.5 mm round fasteners, and doesn't read as 1.5 mm.
   assert.match(walls({ standoffOuterMm: 6.404 }).walls.detail, /^Standoff walls 1\.502 mm \(standoffOuterMm, screwClearanceMm\) are under the 2 mm JLC3DP asks of FDM/);
-  // A case 100.004 mm long is past the 100 mm column, and doesn't read as 100 mm.
-  assert.match(walls({ pcbHeightMm: 94.204 }).walls.detail, /up to 200 mm long.*the case is 66\.8 x 100\.004 mm/);
+  // A part 100.004 mm long is past the 100 mm column, and doesn't read as 100 mm.
+  assert.match(walls({}, sized("66.8 x 100.004 x 6.6")).walls.detail, /up to 200 mm long.*top and bot are 100\.004 mm long/);
   // However close to the limit.
   assert.match(walls({ caseWallMm: 0.9999999 }).walls.detail, /^Case walls 0\.9999999 mm \(caseWallMm\) are under the 1 mm/);
-  assert.match(walls({ pcbHeightMm: 94.2000005 }).walls.detail, /the case is 66\.8 x 100\.0000005 mm/);
-  assert.match(walls().walls.detail, /standoff walls 1\.8 mm .*the case is 66\.8 x 99\.8 mm/i);
+  assert.match(walls({}, sized("66.8 x 100.0000005 x 6.6")).walls.detail, /top and bot are 100\.0000005 mm long/);
+  assert.match(walls().walls.detail, /standoff walls 1\.8 mm .*top and bot are 99\.8 mm long/i);
 });
 
 test("each case part is held to its own process, a wall in two parts to the stricter", () => {
@@ -193,7 +206,7 @@ test("each case part is held to its own process, a wall in two parts to the stri
   // A nylon lid on a PETG tray: the case walls are in both, so FDM's 1 mm holds; the bosses are the lid's alone.
   const mixed = walls({ caseWallMm: 0.9, bossOuterMm: 6.0 }, (l) => (l.role === "case-top" ? { spec: { material: "PA12", process: "MJF" } } : {}));
   assert.match(mixed.walls.detail, /^Case walls 0\.9 mm \(caseWallMm\) are under the 1 mm Craftcloud takes of FDM; standoff walls 1\.8 mm \(standoffOuterMm, screwClearanceMm\) are under the 2 mm JLC3DP asks of FDM up to 100 mm long; boss walls 0\.9 mm \(bossOuterMm, insertOuterMm\) are not over the 1\.5 mm JLC3DP asks round fasteners/);
-  assert.match(mixed.walls.detail, /\(printed MJF\/SLS and FDM; the case is/);
+  assert.match(mixed.walls.detail, /\(printed MJF\/SLS and FDM; top and bot are 99\.8 mm long\)/);
 });
 
 test("a print the checks can't place, or whose process has no shop's least wall here, fails rather than passing", () => {
@@ -235,10 +248,13 @@ test("a print the checks can't place, or whose process has no shop's least wall 
   assert.notEqual(walls({}, () => ({ spec: { material: "PA12", process: "HP MJF" } })).walls.status, "fail");
   // A case that is machined is not the print checks' to hold.
   const cnc = walls({}, () => ({ process: "cnc" as const }));
-  assert.deepEqual([cnc.walls.status, cnc.walls.detail], ["pass", "The case isn't printed (no print line with role case-top or case-bottom)"]);
-  // Nor is a printed part of it that isn't the lid or the tray, beside a machined lid and tray.
+  assert.deepEqual([cnc.walls.status, cnc.walls.detail], ["pass", "No line is printed"]);
+  assert.deepEqual([cnc.skins.status, cnc.skins.detail], ["pass", "No line with role case-top or case-bottom is printed"]);
+  // A printed part of it that isn't the lid or the tray, beside a machined lid and tray, is named for a person: no
+  // wall here is its, which is not the same as thick enough.
   const gasket = walls({}, () => ({ process: "cnc" as const }), (ls) => [...ls, { ...ls[0], id: "gasket", role: "case-gasket", process: "print" }]);
-  assert.equal(gasket.walls.status, "pass");
+  assert.deepEqual([gasket.walls.status, gasket.walls.detail], ["flag", "Gasket (role case-gasket) is printed, but no wall of it is held here: a person checks its walls, or the product's rules.ts holds them with walls()"]);
+  assert.equal(gasket.skins.status, "pass");
 });
 
 test("a process or a plastic added to the tables, as the fails say, is found, a metal or a ceramic one too", () => {
@@ -276,30 +292,48 @@ test("a process or a plastic added to the tables, as the fails say, is found, a 
   }
 });
 
-test("a printed case under other roles fails rather than passing as not printed", () => {
-  // One printed shell, called case, with a 0.5 mm wall.
+test("a printed part under other roles is named for a person rather than passing as not printed", () => {
+  // One printed shell, called case, with a 0.5 mm wall: caseWallMm, a keypad name, holds only the keypad's lid and
+  // tray, so it pulls in no failure here, and the shell is still named.
   const one = walls({ caseWallMm: 0.5 }, () => ({}), (ls) => [{ ...ls[0], role: "case" }]);
-  assert.match(`${one.walls.status} ${one.walls.detail}`, /^fail No line has role case-top or case-bottom, but top \(role case\) is printed: if they are the case, give its lid and tray those roles; if not, drop or replace this check in the product's rules\.ts$/);
-  assert.equal(one.skins.status, "fail");
+  assert.deepEqual([one.walls.status, one.walls.detail], ["flag", "Top (role case) is printed, but no wall of it is held here: a person checks its walls, or the product's rules.ts holds them with walls()"]);
   // Whatever the roles are called.
   const lidTray = walls({ caseWallMm: 0.5 }, () => ({}), (ls) => [{ ...ls[0], role: "lid" }, { ...ls[1], role: "tray" }]);
-  assert.match(`${lidTray.walls.status} ${lidTray.walls.detail}`, /^fail No line has role case-top or case-bottom, but top \(role lid\) and bot \(role tray\) are printed/);
-  assert.equal(walls({ plateThicknessMm: 0.4 }, () => ({}), (ls) => [{ ...ls[0], role: "enclosure" }]).skins.status, "fail");
+  assert.match(`${lidTray.walls.status} ${lidTray.walls.detail}`, /^flag Top \(role lid\) and bot \(role tray\) are printed, but no wall of them is held here: a person checks their walls/);
+  // The keypad's skins are its lid's and tray's alone.
+  assert.equal(walls({ plateThicknessMm: 0.4 }, () => ({}), (ls) => [{ ...ls[0], role: "enclosure" }]).skins.detail, "No line with role case-top or case-bottom is printed");
+  // Beside walls it holds, a printed line none of them is in is named after them, and makes a pass a flag.
+  const knob = walls({ caseWallMm: 2, standoffOuterMm: 7.4 }, () => ({}), (ls) => [...ls, { ...ls[0], id: "knob", role: "knob" }]).walls;
+  assert.equal(knob.status, "flag");
+  assert.match(knob.detail, /are thick enough \(printed FDM; top and bot are 99\.8 mm long\)\. Knob \(role knob\) is printed, but no wall of it is held here: a person checks its walls, or the product's rules\.ts holds them with walls\(\)$/);
+  const failing = walls({ caseWallMm: 0.8 }, () => ({}), (ls) => [...ls, { ...ls[0], id: "knob", role: "knob" }]).walls;
+  assert.match(`${failing.status} ${failing.detail}`, /^fail Case walls 0\.8 mm .*: ask the print shop about standoff walls before ordering\. Knob \(role knob\) is printed/);
 });
 
 test("a printed tray with none of the params of its skins is a person's call, not a case that isn't printed", () => {
   const s = walls({ trayFloorMm: undefined }, (l) => (l.role === "case-top" ? { process: "cnc" as const } : {})).skins;
-  assert.deepEqual([s.status, s.detail], ["flag", "Bot (role case-bottom) is printed, but design.json has no trayFloorMm, so nothing of it is held here: a person checks the skins"]);
+  assert.deepEqual([s.status, s.detail], ["flag", "Bot (role case-bottom) is printed, but design.json has no trayFloorMm, so no skin of it is held here: a person checks its skins, or the product's rules.ts holds them with walls()"]);
   // With its param, the floor is held.
   assert.match(walls({}, (l) => (l.role === "case-top" ? { process: "cnc" as const } : {})).skins.detail, /^The tray floor 2 mm \(trayFloorMm\) is thick enough/);
 });
 
-test("a wall or size param that isn't a number fails, naming it, rather than passing as thick enough", () => {
+test("a wall param or a part's size that isn't a number fails, naming it, rather than passing as thick enough", () => {
   const thin = walls({ caseWallMm: "0.8 mm" }).walls;
   assert.deepEqual([thin.status, thin.detail], ["fail", 'caseWallMm is "0.8 mm", not a number of mm']);
   assert.equal(walls({ insertOuterMm: "4.2 mm", screwClearanceMm: "" }).walls.detail, 'screwClearanceMm is "", insertOuterMm is "4.2 mm", not numbers of mm');
   assert.equal(walls({ insertOuterMm: "4.2 mm" }).walls.status, "fail");
-  assert.equal(walls({ pcbWidthMm: "61 mm" }).walls.status, "fail");
+  // The size is each part's own, so the PCB's no longer counts; a part with no size, or one that isn't three sides,
+  // fails, naming it and what to copy there.
+  assert.equal(walls({ pcbWidthMm: "61 mm" }).walls.detail, walls().walls.detail);
+  const none = walls({}, (l) => (l.role === "case-top" ? { spec: { ...l.spec, bboxMm: undefined } } : {})).walls;
+  assert.deepEqual([none.status, none.detail], ["fail", 'Top has no spec.bboxMm: copy the size sprue cad prints for it there (as in "66.8 x 99.8 x 6.6"), since JLC3DP\'s figures for a wall go by the part\'s size']);
+  for (const bad of ["66.8 x 99.8", "66.8 by 99.8 by 6.6", "66.8 x 0 x 6.6", "big", [66.8, 99.8]]) {
+    const odd = walls({}, sized(bad as string)).walls;
+    assert.match(`${odd.status} ${odd.detail}`, /^fail Top's spec\.bboxMm .* is not a size in mm \(as in "66\.8 x 99\.8 x 6\.6", which sprue cad prints for it\); bot's/, JSON.stringify(bad));
+  }
+  // Written as sprue cad prints it, with mm, a times sign or as numbers, it is the same size.
+  for (const box of ["66.8 x 99.8 x 6.6", "66.8mm x 99.8mm x 6.6mm", "66.8 \u00d7 99.8 \u00d7 6.6", "66.8X99.8X6.6", [66.8, 99.8, 6.6], ["66.8", "99.8", "6.6"]])
+    assert.equal(walls({}, sized(box as string)).walls.detail, walls().walls.detail, JSON.stringify(box));
   assert.deepEqual([walls({ trayFloorMm: "thin" }).skins.status, walls({ trayFloorMm: "thin" }).skins.detail], ["fail", 'trayFloorMm is "thin", not a number of mm']);
   // A number written as a string is still that number.
   assert.equal(walls({ caseWallMm: "2.4" }).walls.detail, walls().walls.detail);
@@ -312,12 +346,37 @@ test("a wall with some of its params but not all fails, naming the one left out"
   assert.match(walls({ insertLengthMm: undefined }).skins.detail, /^Can't hold the skin over the inserts: design\.json has plateTopToPcbTopMm but not insertLengthMm$/);
   // With neither, the wall isn't the design's, and the rest are still held.
   const none = walls({ bossOuterMm: undefined, insertOuterMm: undefined }).walls;
-  assert.equal(none.detail, "Standoff walls 1.8 mm (standoffOuterMm, screwClearanceMm) are under the 2 mm JLC3DP asks of FDM up to 100 mm long; case walls 2.4 mm (caseWallMm) are thick enough (printed FDM; the case is 66.8 x 99.8 mm): ask the print shop before ordering");
+  assert.equal(none.detail, "Standoff walls 1.8 mm (standoffOuterMm, screwClearanceMm) are under the 2 mm JLC3DP asks of FDM up to 100 mm long; case walls 2.4 mm (caseWallMm) are thick enough (printed FDM; top and bot are 99.8 mm long): ask the print shop before ordering");
 });
 
-test("a product with none of the keypad's case params skips both", () => {
+test("a product with none of the keypad's case params skips its skins, and its printed parts are named for a person", () => {
   const ponder = runChecks(read<Design>("ponder", "design.json"), read<Bom>("ponder", "bom.json"));
-  assert.deepEqual((ponder.skipped ?? []).filter((s) => s.id.startsWith("print-")).map((s) => s.id), ["print-walls", "print-skins"]);
+  assert.deepEqual((ponder.skipped ?? []).filter((s) => s.id.startsWith("print-")).map((s) => s.id), ["print-skins"]);
+  const w = ponder.checks.find((c) => c.id === "print-walls")!;
+  assert.deepEqual([w.status, w.detail], ["flag", "Basetop (role case-base-top), basebot (role case-base-bottom), headtop (role case-head-top), headbot (role case-head-bottom), shutter (role lens-shutter) and diffuser (role light-diffuser) are printed, but no wall of them is held here: a person checks their walls, or the product's rules.ts holds them with walls()"]);
+  // A keypad's lid with none of the params of its walls is named with them; its tray is still held by its standoffs.
+  const lid = walls({ caseWallMm: undefined, bossOuterMm: undefined, insertOuterMm: undefined }).walls;
+  assert.deepEqual([lid.status, lid.detail], ["flag", "Standoff walls 1.8 mm (standoffOuterMm, screwClearanceMm) are under the 2 mm JLC3DP asks of FDM up to 100 mm long (printed FDM; bot is 99.8 mm long): ask the print shop before ordering. Top (role case-top) is printed, but design.json has no caseWallMm, bossOuterMm or insertOuterMm, so no wall of it is held here: a person checks its walls, or the product's rules.ts holds them with walls()"]);
+});
+
+test("a rule of a product's rules.ts holds its printed walls with the helpers the built-ins use", () => {
+  const ponder = read<Design>("ponder", "design.json"), bom = read<Bom>("ponder", "bom.json");
+  const rule: LocalRule = {
+    id: "print-walls", title: "Printed walls are thick enough to print", scope: "part", needs: ["baseWallMm", "headWallMm", "usbCradleWallMm"],
+    run: ({ p, walls: hold, printed }) => hold([
+      { name: "base walls", from: ["baseWallMm"], mm: Number(p.baseWallMm), parts: printed("case-base-top"), many: true },
+      { name: "head walls", from: ["headWallMm"], mm: Number(p.headWallMm), parts: printed("case-head-top", "case-head-bottom"), many: true },
+      { name: "the USB cradle's walls", from: ["usbCradleWallMm"], mm: Number(p.usbCradleWallMm), parts: printed("case-base-bottom"), many: true },
+    ]),
+  };
+  const w = runChecks(ponder, bom, [rule]).checks.find((c) => c.id === "print-walls")!;
+  assert.equal(w.status, "flag");
+  assert.equal(w.detail, "The USB cradle's walls 1.4 mm (usbCradleWallMm) are under the 2 mm JLC3DP asks of MJF/SLS up to 200 mm long; base walls 2.5 mm (baseWallMm) and head walls 2 mm (headWallMm) are thick enough (printed MJF/SLS; basetop and basebot are 150 mm long, headtop and headbot are 116 mm long): ask the print shop before ordering. Shutter (role lens-shutter) and diffuser (role light-diffuser) are printed, but no wall of them is held here: a person checks their walls, or the product's rules.ts holds them with walls()");
+  // Its tables too, and a wall it works out to no number fails rather than passing every limit.
+  const tables: LocalRule = { id: "tables", title: "t", needs: [], run: ({ PRINT_WALLS: t, FASTENER_WALL_MM: f, printProcess: how, bom: b }) => ({ status: "pass", detail: `${t.FDM.min} ${f} ${how(b.lines.find((l) => l.id === "diffuser")!)}` }) };
+  assert.equal(runChecks(ponder, bom, [tables]).checks.find((c) => c.id === "tables")!.detail, "1 1.5 FDM");
+  const nan: LocalRule = { ...rule, run: ({ walls: hold, printed }) => hold([{ name: "base walls", from: ["baseWallMm"], mm: NaN, parts: printed("case-base-top"), many: true }]) };
+  assert.match(runChecks(ponder, bom, [nan]).checks.find((c) => c.id === "print-walls")!.detail, /^Base walls work out to NaN mm from baseWallMm, not a number/);
 });
 
 test("each built-in check holds a part on its own or the parts together, and says which in checks.json", () => {

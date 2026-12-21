@@ -101,16 +101,16 @@
     },
     {
       "id": "print-walls",
-      "title": "Printed case walls are thick enough to print",
+      "title": "Printed walls are thick enough to print",
       "status": "flag",
-      "detail": "Standoff walls 1.8 mm (standoffOuterMm, screwClearanceMm) are under the 2 mm JLC3DP asks of FDM up to 100 mm long; case walls 2.4 mm (caseWallMm) and boss walls 2.1 mm (bossOuterMm, insertOuterMm) are thick enough (printed FDM; the case is 66.8 x 99.8 mm): ask the print shop before ordering",
+      "detail": "Standoff walls 1.8 mm (standoffOuterMm, screwClearanceMm) are under the 2 mm JLC3DP asks of FDM up to 100 mm long; case walls 2.4 mm (caseWallMm) and boss walls 2.1 mm (bossOuterMm, insertOuterMm) are thick enough (printed FDM; top and bot are 99.8 mm long): ask the print shop before ordering",
       "scope": "part"
     },
     {
       "id": "print-skins",
       "title": "Printed skins are thick enough to print",
       "status": "flag",
-      "detail": "The plate 1.5 mm (plateThicknessMm), the skin over the controller 1 mm (lidSkinOverControllerMm) and the skin over the inserts 1 mm (plateTopToPcbTopMm, insertLengthMm) are under the 2 mm JLC3DP asks of FDM up to 100 mm long; the tray floor 2 mm (trayFloorMm) is thick enough (printed FDM; the case is 66.8 x 99.8 mm). JLC3DP doesn't say whether its table holds for a horizontal skin: ask the print shop before ordering",
+      "detail": "The plate 1.5 mm (plateThicknessMm), the skin over the controller 1 mm (lidSkinOverControllerMm) and the skin over the inserts 1 mm (plateTopToPcbTopMm, insertLengthMm) are under the 2 mm JLC3DP asks of FDM up to 100 mm long; the tray floor 2 mm (trayFloorMm) is thick enough (printed FDM; top and bot are 99.8 mm long). JLC3DP doesn't say whether its table holds for a horizontal skin: ask the print shop before ordering",
       "scope": "part"
     },
     {

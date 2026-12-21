@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
 import type { Bom, Checks, Design, FaultsReport, Quotes, Reference, SystemCheck } from "../types.ts";
 import { runChecks } from "./check.ts";
-import { BOM_FOR_ONE_UNIT, bomForOneUnit, DESIGN_PARAMS, UNREAD_LINE_FIELDS, buildRecord, designParams, exportRecord, exportStale, faultsInputs, gateCode, gatesDigest, meshAudit, score, systemAudit, systemInputs, volumeMismatch, withoutWords, withSystem } from "./score.ts";
+import { BOM_FOR_ONE_UNIT, bomForOneUnit, DESIGN_PARAMS, UNREAD_LINE_FIELDS, buildRecord, designParams, exportRecord, exportStale, faultsInputs, gateCode, gatesDigest, meshAudit, score, sizeMismatch, systemAudit, systemInputs, volumeMismatch, withoutWords, withSystem } from "./score.ts";
 
 type V = [number, number, number];
 type Tri = [V, V, V];
@@ -454,6 +454,31 @@ test("the score's files fail on a print whose mesh is not the volume its price i
   assert.match(volumeMismatch(11.05, "  ") ?? "", /^the mesh holds 11\.05 cm3 but bom\.json prices 0\.00 cm3/);
   assert.match(volumeMismatch(11.05, true) ?? "", /^the mesh holds 11\.05 cm3 but bom\.json prices 1\.00 cm3/);
   assert.equal(volumeMismatch(11.05, "5 cm3"), 'spec.volumeCm3 ("5 cm3") is not a number');
+  stl("cube.stl", cube);
+});
+
+test("the score's files fail on a print whose mesh is not the size its line gives, which the wall checks read", () => {
+  // A CAD edit made the lid longer at the same volume and was exported, but bom.json kept the size it had.
+  stl("cube.stl", box([0, 0, 0], [20, 10, 5]));
+  systemJson();
+  const sizedBom = (bboxMm: unknown) => ({ ...bom, lines: bom.lines.map((l) => (l.id === "lid" ? { ...l, spec: { ...l.spec, bboxMm } } : l)) });
+  const s = score(dir, sizedBom("10.0 x 10.0 x 10.0"), clean, priced(["ctrl", "plate", "lid"], 100), ref);
+  assert.equal(s.pass, false);
+  assert.equal(s.files[0].ok, false);
+  assert.equal(s.files[0].detail, "the mesh is 20.0 x 10.0 x 5.0 mm but bom.json gives 10 x 10 x 10 mm (spec.bboxMm): copy the size sprue cad prints for it (or the mesh's, for a part not built from cad/) into lid's spec.bboxMm, which the wall checks read the print shop's figures by, then run sprue all");
+  // As sprue cad prints it, it is the same part; with none, the wall checks say so.
+  assert.equal(score(dir, sizedBom("20.0 x 10.0 x 5.0"), clean, priced(["ctrl", "plate", "lid"], 100), ref).files[0].ok, true);
+  assert.equal(score(dir, bom, clean, priced(["ctrl", "plate", "lid"], 100), ref).files[0].ok, true);
+  // Within the 0.1 mm sprue cad rounds to, each side in its own axis; a side off by more, or the sides in another
+  // order, is another part.
+  assert.equal(sizeMismatch([66.8, 99.8, 6.6], "66.8 x 99.8 x 6.6"), undefined);
+  assert.equal(sizeMismatch([66.84, 99.75, 6.6], "66.8 x 99.8 x 6.6"), undefined);
+  assert.equal(sizeMismatch([66.8, 99.8, 6.6], [66.8, 99.8, 6.6]), undefined);
+  assert.match(sizeMismatch([66.8, 99.8, 6.6], "66.8 x 99.8 x 6.0") ?? "", /^the mesh is 66\.8 x 99\.8 x 6\.6 mm but bom\.json gives 66\.8 x 99\.8 x 6 mm/);
+  assert.match(sizeMismatch([66.8, 99.8, 6.6], "99.8 x 66.8 x 6.6") ?? "", /^the mesh is 66\.8 x 99\.8 x 6\.6 mm/);
+  assert.equal(sizeMismatch([66.8, 99.8, 6.6], "66.8 by 99.8"), 'spec.bboxMm ("66.8 by 99.8") is not a size in mm (as in "66.8 x 99.8 x 6.6")');
+  assert.equal(sizeMismatch([66.8, 99.8, 6.6], undefined), undefined);
+  assert.equal(sizeMismatch(undefined, "1 x 2 x 3"), undefined);
   stl("cube.stl", cube);
 });
 
