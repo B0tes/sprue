@@ -2,6 +2,40 @@
 
 Newest entry first. Each run adds one entry; Tobias can reply inline.
 
+## 2026-12-21 (the wall checks hold any printed part)
+**Shipped:** the walls half of PLAN's item on engineer checks that fit any product.
+- `print-walls` now runs on any product, not only on one with the keypad's case params. Each printed part that no
+  wall holds is named in its flag, with the params that would hold it where any would, so a person checks its walls
+  or the product's `rules.ts` holds them. Ponder's six printed parts are named this way today.
+- Each wall's figure from JLC3DP's table goes by the size of the parts the wall is in, read from each line's
+  `spec.bboxMm` (the size `sprue cad` prints), not by a case worked out from the board's size. `sprue cad`, accept,
+  package, status, the hand-off and the score now hold each print's mesh to that size, within 0.1 mm along x, y and z,
+  as they already did its volume.
+- `rules.ts` gets `walls()`, `printed()`, the two tables and `printProcess` in its context. A rule with the id
+  `print-walls` replaces the built-in and holds the product's own walls with them.
+- `checks.json` says which parts each wall check's problems are about (`lines`) and which it held (`held`). An
+  `ORDER.md` now gets only its own part's flags (the keypad's thin plate goes to the top, its thin standoffs to the
+  tray), and says the wall checks used its process's limits only where a wall held it.
+- A param named as the keypad names it pulls in a keypad wall only where that wall holds a part.
+
+**Checked:** the suite has 779 tests, 7 of them new: 774 pass here, and the other 5 are the browser's quiet-console
+checks, which this container's Chromium fails with a GPU-stall warning (CI's browser job runs them). The board
+tests' stand-in case parts are now L-shaped bars of the size and volume `bom.json` gives, as the gates now hold
+both. Lint and build pass. Planted faults: 11 mutants of the new checks (no unheld names, the board's size back, one
+part's size for all, NaN let through, no helpers, no size hold, a loose hold, two sides only, skins on every part,
+walls skipped again, no params named), each caught; with the size note counted by `sprue faults`, the hand-off's
+`held` or its flag routing undone, the new tests fail too.
+**Review:** three reviewers, each finding checked by a second. Nine confirmed, all fixed: a keypad param pulled a
+failure into Ponder; only the score held the size; `sprue faults` counted the size note as a catch; the advice didn't
+name the id a rule needs; the params were charged to every unheld part; one default text was wrong; the outputs were
+stale; and the hand-off said the wall checks used a process's limits for parts no wall held, and sent every print the
+unheld note.
+**Preview:** https://anatomy-2-git-claude-2026-12-21-walls-any-print-b0tes-projects.vercel.app
+**PR:** #84, stacked on #83
+**Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product
+passes, seeded faults 13 of 13 caught with 0 false alarms (a thin case wall is still caught by `print-walls`), the board
+VERIFIED. Ponder not yet, unchanged at $5,371.43; its checks now run `print-walls`, so 27 run and 10 are flagged.
+
 ## 2026-12-20 (the whole-product check on build123d 0.15)
 **Shipped:** PLAN's item on build123d 0.15, which lifts yesterday's pin.
 - The whole-product check meshes each part through the OpenCascade binding build123d made it in: cadquery-ocp's `OCP`

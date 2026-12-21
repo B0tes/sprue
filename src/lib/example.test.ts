@@ -64,10 +64,12 @@ test("Ponder's gate 1 counts the checks of its parts alone, as checks.json sorts
   const v = withRecord(t, "ponder");
   if (!v) return;
   const g1 = said(v.gates[0]);
-  assert.match(g1, /^Part checks: 7 run, 0 failed, 2 flagged for you:$/m);
+  assert.match(g1, /^Part checks: 8 run, 0 failed, 3 flagged for you:$/m);
+  // Its printed parts, which no wall of a built-in check holds, are flagged for a person or its rules.ts.
+  assert.match(g1, /^Flagged: Printed walls are thick enough to print$/m);
   // The checks of the parts together are gate 2's.
   assert.doesNotMatch(g1, /Survives a fall from desk height|Camera-on light/);
-  assert.match(v.intro.design, /ran 7 part checks/);
+  assert.match(v.intro.design, /ran 8 part checks/);
   assert.match(v.intro.inspect, /ran 19 checks of the parts together/);
   // explorer.json is of Inspect: nothing on the page is older than the run's files.
   assert.deepEqual(v.under, {});
@@ -77,8 +79,8 @@ test("an explorer.json from before Inspect takes the scopes and the verdict from
   const v = withRecord(t, "ponder", beforeInspect);
   if (!v) return;
   const [g1, g2] = v.gates;
-  assert.match(said(g1), /^Part checks: 7 run, 0 failed, 2 flagged for you:$/m);
-  assert.match(v.under?.design ?? "", /all 26 checks here, the 19 of the parts together too/);
+  assert.match(said(g1), /^Part checks: 8 run, 0 failed, 3 flagged for you:$/m);
+  assert.match(v.under?.design ?? "", /all 27 checks here, the 19 of the parts together too/);
   assert.match(v.under?.inspect ?? "", /from before Sprue had Inspect.*from `sprue inspect ponder`, run on these files/);
   assert.deepEqual(v.stops, { gate: 2, why: "the whole product fails its check" });
   const text = said(g2);
@@ -126,8 +128,8 @@ test("with no record and an explorer.json from before Inspect, Ponder stops at g
   assert.match(said(g2), /score, written with the same data, has the whole product failing clearance and function/);
   for (const g of [g2, g3, g4]) assert.equal(accept(g).accepts, false, g.header);
   // With no record, the checks' scopes aren't known: none is called a part's.
-  assert.match(said(v.gates[0]), /^Checks: 26 run, 0 failed, 9 flagged for you:$/m);
-  assert.match(v.intro.design, /ran 26 checks/);
+  assert.match(said(v.gates[0]), /^Checks: 27 run, 0 failed, 10 flagged for you:$/m);
+  assert.match(v.intro.design, /ran 27 checks/);
 });
 
 test("with no record, the keypad's Inspect of these files takes it through gate 2", (t) => {
