@@ -17,12 +17,12 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   them, so adding, changing or taking out one leaves `faults.json` current (and `system.json`, which records only
   design.json's `params`). Product code that opens design.json itself (`cad/*.py`, `rules.ts`, a `cad/pcb.mjs` that
   imports `../design.json`) must not read them either; a number a check, the figure or the board needs goes in
-  `params`. Two params the built-in checks read on any product: `usbBudgetMa`, the mA of the USB port that powers
-  it (500 for a USB 2.0 device such as a Pico once the host configures it, and no more from a USB 3 port; 900 only
+  `params`. Two params the built-in checks read on any product: `usbBudgetMa`, for a product powered from a USB port,
+  the mA that port gives (500 for a USB 2.0 device such as a Pico once the host configures it, and no more from a USB 3 port; 900 only
   for a device that connects at USB 3 SuperSpeed; 1500 or 3000 from a USB-C port only where the source advertises
   it), which `usb-power` holds the BOM's current to, and `requiredRoles`, the roles of the parts it can't work
   without, separated by commas (`"controller,co2-sensor,display,usb-cable"`), which `bom-roles` finds in the BOM (a
-  keypad with none, one with keycaps or with switches and `keyRows`, is held to a keypad's roles).
+  keypad with none, one with switches and keycaps or one of them and `keyRows`, is held to a keypad's roles).
 - `bom.json`: `{ slug, units, lines: [{ id, name, shortName?, role, process: "buy"|"pcb"|"print"|"cnc"|"sheet",
   qtyPerUnit, spares?, qtyPerBatch?, spec: {}, mpn?, alternates?, file?, notes?, pin?: { supplier, sku? } }] }`.
   The batch needs `qtyPerUnit x units + spares` pieces of a line. `qtyPerBatch` is for one thing the whole batch
@@ -33,14 +33,18 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   those lines (spares aside) and reads each as drawn from the supply as it is: a ceiling for a part behind a linear
   or buck regulator, but not behind a boost converter, which draws more than it gives, so give such a part the
   current at the converter's input. A bought line or a board (`process` buy or pcb) draws current when its role is
-  `controller` or its spec gives a current, a voltage or a power (a key ending in `Ma`, `A`, `V`, `W` or `Vf`, as
-  `peakMa`, `stallA`, `supplyV` or `outputW`, or the key `current`, `voltage` or `power`) or says how it is wired in
-  (`mcu`, `soc`, `gpio`, `i2cAddress`, `connector`, `header`), and fails the check with no `currentMa`. A printed,
-  machined or sheet part draws none, whatever its spec says, and what gives the product its power is told by its
-  role, `power-supply`, `power-input` or `battery`, never by its fields. A line bought by the batch (`qtyPerUnit` 0)
-  draws none unless it gives a `currentMa` over 0 or is the controller, and then fails, since nothing counts it in a
-  unit. A part with a radio gives `spec.radio` (`"2.4 GHz Wi-Fi + BT 4.2, on board"`), which `standards` reads; leave
-  it out of a part with none (`"none"`, `"no"` or `false` is read as none too).
+  `controller` or its spec gives a current, a voltage or a power: a key that ends in its unit after a lowercase
+  letter, a digit or `_` (`Ma`, `V`, `W` or `Vf`, as `peakMa`, `supplyV`, `outputW`, `ledVf`), or in `MA` or `mA`
+  (`maxMA`, `peak_mA`), the bare key `mA` or `mW`, a key that ends in `A` with a figure in amps (`stallA: 1.2`,
+  `peakA: "1.5 A"`, but not `endA: "USB-C"`), or a key named for one (`maxCurrent`, `supplyVoltage`, `powerDraw`,
+  `inputPower`, but not a lens's `power`); or it says how it is wired in (`vf`, `mcu`, `soc`, `gpio`, `i2cAddress`,
+  `connector`, `header`). Such a line fails the check with no `currentMa`. A printed, machined or sheet part draws
+  none, whatever its spec says, and what gives the product its power is told by its role, `power-supply`,
+  `power-input` or `battery`, never by its fields. A line bought by the batch (`qtyPerUnit` 0) is one only when it is
+  the controller or gives a current (a `currentMa` other than 0, or a key for a current as above; a voltage rating
+  alone, as a wire set's 300 V, isn't one), and then fails, since nothing counts it in a unit. A part with a radio
+  gives `spec.radio` (`"2.4 GHz Wi-Fi + BT 4.2, on board"`), which `standards` reads; leave it out of a part with
+  none (a value that starts with none, no, not, n/a, false, 0 or `-` is read as none too).
   `mpn` is the part the design means, and `alternates` the other parts it may be bought as, each a part number with
   any words after it ("Adafruit 5190 (SCD-41, same board)"); `mpn` is text and `alternates` a list of texts. `sprue
   source` holds every offer's `mpn` to them by part number alone. A part number is a word with a letter and a digit
@@ -242,14 +246,16 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   `feet-clear-heads` and `usb-power`. A product is powered when a line has role `controller`, `power-supply`,
   `power-input` or `battery`, or draws current as `spec.currentMa` above says, or design.json gives `usbBudgetMa`
   (or the keypad's `controllerCurrentMa`);
-  `usb-power` and `standards` are skipped on any other product, with that reason in `skipped`. `usb-power` sums the
+  `usb-power` and `standards` are skipped on any other product, with that reason in `skipped` (`standards` too on a
+  product whose only sign of power is design.json's figures, since they don't make a bracket electrical). `usb-power` sums the
   lines' `spec.currentMa` and holds the total, with a 1.25 margin, to `usbBudgetMa`: it passes within the margin,
   flags a total within the budget but not the margin, fails over it or when a line that draws current gives no
-  `currentMa`, and can't run with no `usbBudgetMa`; it names the bought lines it counted as drawing none, and on a
-  flag or a fail its `lines` are those that draw (over 0 mA). A product
-  not powered from a USB port drops it (`{ id: "usb-power", off: true }`) and checks its supply with a rule of its
-  own, as Ponder's `power-budget` does. The keypad's `controllerCurrentMa`, a typical figure the check doubles,
-  stands for its controller's `spec.currentMa` while that line gives none. `standards` flags what selling the
+  `currentMa`, and can't run with no `usbBudgetMa`; it names the bought lines that give no current, which it counts
+  as drawing none, and on a flag or a fail its `lines` are those that draw (over 0 mA). A product whose supply one
+  USB figure doesn't hold (a battery, a barrel jack, a USB-C adapter whose rails a rule of its own holds) drops it
+  (`{ id: "usb-power", off: true }`) and checks its supply with a rule of its own, as Ponder's `power-budget` holds
+  its 5.1 V 3 A adapter. The keypad's `controllerCurrentMa`, a typical figure the check doubles,
+  stands for its controller's `spec.currentMa` while that line gives none, doubled for its peak. `standards` flags what selling the
   product needs: each transmitter's FCC ID and the radio directive for a line with `spec.radio`, a USB keyboard's,
   a digital device's with a controller (a line with role `controller`, or whose spec gives `mcu` or `soc`), or what
   may apply with none. `bom-roles` finds `requiredRoles` in the BOM, holds a keypad that gives none to a keypad's

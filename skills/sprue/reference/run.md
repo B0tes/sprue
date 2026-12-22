@@ -76,8 +76,8 @@ adapted from Anatomy by Ryan (https://github.com/wheresryan22/anatomy, MIT). Run
    `spec.material`, `spec.volumeCm3` and `spec.bboxMm` (from the CAD output); PCBs need `spec.widthMm`, `heightMm` and `layers`,
    and `file: pcb/<slug>-gerbers.zip` when you draw the board (move 6). Every part that draws power gives
    `spec.currentMa`, the most one piece draws in mA from its datasheet (0 for a cable or a connector), and a part
-   with a radio `spec.radio`; put `usbBudgetMa` (the mA of the USB port that powers it) and `requiredRoles` (the
-   roles of the parts it can't work without, separated by commas) in design.json's `params`.
+   with a radio `spec.radio`; put `requiredRoles` (the roles of the parts it can't work without, separated by
+   commas) in design.json's `params`, and `usbBudgetMa`, the mA of its USB port, for a product powered from one.
    Include fasteners, cables and feet: the small parts are where real builds fail. Run `A validate <slug>` until it
    passes. Before the CAD has built a print it lists that print's `volumeCm3` as pending rather than failing:
    fill it in from `A cad` (move 6) and validate again.

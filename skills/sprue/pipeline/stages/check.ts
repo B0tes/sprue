@@ -2,7 +2,7 @@
 // or won't fit) or flags (needs a human decision), and has a scope: a part on its own, which Design's gate holds, or
 // the parts together, which Inspect's holds.
 // A check whose params the design has none of is skipped (listed in checks.json `skipped`), and so is one whose own
-// reading of the BOM says it doesn't apply (the power and standards checks on a product nothing in which draws power),
+// reading of the BOM says it doesn't apply (the power and standards checks on a product nothing says is powered),
 // so the same list grows across products on the reference ladder; one with some of its params but not all fails, since that is most
 // often a param left out, and a check that quietly doesn't run is how a fault gets through. A product can add its own rules in
 // products/<slug>/rules.ts (export const rules: Rule[]), which run after these; a rule there with the id of
@@ -278,22 +278,31 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** The printed BOM lines with one of these roles. */
 const printed = (c: Pick<Ctx, "bom">, ...roles: string[]) => c.bom.lines.filter((l) => l.process === "print" && roles.includes(l.role));
 
-// What draws power, read from bom.json: a line's spec field that is electric is a current, a voltage or a power, in
-// mA, A, V, W or a forward voltage (peakMa, stallA, supplyV, outputW, ledVf), or named bare (current, voltage, power),
-// or a field of how the part is wired in. What gives the product its power is told by its role, not by its fields.
-const ELECTRIC = /^[a-z][A-Za-z0-9_]*[a-z0-9_](Ma|A|V|W|Vf)$|^(current|voltage|power)$/;
+// What draws power, read from bom.json. A line's spec field is electric when it is a current, a voltage or a power by
+// its unit (peakMa, maxMA, peak_mA, supplyV, outputW, ledVf, a bare mA or mW), a current in amps that gives a figure
+// in amps (stallA 1.2, not endA "USB-C"), named for one (maxCurrent, supplyVoltage, powerDraw, inputPower), or a field
+// of how the part is wired in. What gives the product its power is told by its role, not by its fields.
+const UNIT = /^[a-z][A-Za-z0-9_]*[a-z0-9_](Ma|V|W|Vf)$|^[a-z][A-Za-z0-9_]*(MA|mA)$|^(mA|mW)$/;
+const AMPS = /^[a-z][A-Za-z0-9_]*[a-z0-9_]A$/;
+const NAMED = /current|voltage|power(draw|consumption)|(input|supply)power/i;
 const WIRED = ["currentMa", "vf", "mcu", "soc", "gpio", "i2cAddress", "connector", "header"];
-const electric = (l: BomLine) => Object.keys(l.spec).filter((k) => WIRED.includes(k) || ELECTRIC.test(k));
+const inAmps = (v: unknown) => typeof v === "number" || /\d\s*m?A\b/.test(String(v));
+const electricKey = (l: BomLine, k: string) => WIRED.includes(k) || UNIT.test(k) || NAMED.test(k) || (AMPS.test(k) && inAmps(l.spec[k]));
+const electric = (l: BomLine) => Object.keys(l.spec).filter((k) => electricKey(l, k));
+/** A field that gives a current: spec.currentMa other than 0, or a key for one (in mA or A, or named current). */
+const givesCurrent = (l: BomLine) => Object.keys(l.spec).some((k) => k === "currentMa" ? num(l.spec[k]) !== 0
+  : electricKey(l, k) && (/(Ma|MA|mA)$/.test(k) || (AMPS.test(k) && inAmps(l.spec[k])) || /current/i.test(k)));
 /** The roles of a line that gives the product its power rather than drawing it. */
 export const SOURCE_ROLES = ["power-supply", "power-input", "battery"];
 /** The lines that draw current from the product's supply, each with what says so: its role controller, or its spec's
  * electric fields. Only a bought part or a board draws (a printed, machined or sheet part doesn't, whatever its spec
  * says, as a case's USB cutout), and not a source of power. A line with no pieces in a unit (a wire set bought by the
- * batch) is one only when it is a controller or gives a current over 0, which the check then can't count. */
+ * batch) is one only when it is a controller or gives a current (a voltage rating alone doesn't make one), which the
+ * check then can't count. */
 function loads(bom: Bom): { l: BomLine; why: string }[] {
   const said = (l: BomLine) => electric(l).map((k) => `spec.${k}${typeof l.spec[k] === "number" ? ` ${l.spec[k]}` : ""}`).join(", ");
   return bom.lines.filter((l) => (l.process === "buy" || l.process === "pcb") && !SOURCE_ROLES.includes(l.role) &&
-      (l.qtyPerUnit > 0 || l.role === "controller" || num(l.spec.currentMa) > 0))
+      (l.qtyPerUnit > 0 || l.role === "controller" || givesCurrent(l)))
     .map((l) => ({ l, why: l.role === "controller" ? "role controller" : said(l) })).filter((x) => x.why);
 }
 /** What says the product is powered, or nothing: a controller, a source of power, a line that draws current, or, in
@@ -306,12 +315,15 @@ function poweredBy(c: Pick<Ctx, "p" | "bom">): string | undefined {
   const old = ["usbBudgetMa", "controllerCurrentMa"].find((k) => k in c.p);
   return old && `design.json gives ${old}`;
 }
-const unpowered = (c: Pick<Ctx, "p" | "bom">) => poweredBy(c) ? undefined
-  : "bom.json shows nothing that draws power: no line with role controller, power-supply, power-input or battery, and no bought part or board whose spec gives a current, a voltage, a power or how it is wired (currentMa, supplyV, mcu, connector and the like), and design.json has no usbBudgetMa";
-/** A keypad: it has keycaps, or switches and the key grid's rows (a lamp's switch alone doesn't make one). */
+const NOTHING = "bom.json shows nothing that draws power: no line with role controller, power-supply, power-input or battery, and no bought part or board whose spec gives a current, a voltage, a power or how it is wired (currentMa, supplyV, mcu, connector and the like)";
+const unpowered = (c: Pick<Ctx, "p" | "bom">) => poweredBy(c) ? undefined : `${NOTHING}, and design.json has no usbBudgetMa`;
+/** The standards hold what is in the product: design.json's USB figures alone don't make a bracket electrical. */
+const unpoweredBom = (c: Pick<Ctx, "p" | "bom">) => poweredBy({ p: {}, bom: c.bom }) ? undefined : unpowered(c) ?? NOTHING;
+/** A keypad: it has switches and keycaps, or one of them and the key grid's rows (a lamp's switch, or a set of keycaps
+ * sold on its own, doesn't make one). */
 const isKeypad = (c: Pick<Ctx, "p" | "bom">) => {
   const has = (r: string) => c.bom.lines.some((l) => l.role === r);
-  return has("keycap") || (has("switch") && "keyRows" in c.p);
+  return (has("switch") && has("keycap")) || ((has("switch") || has("keycap")) && "keyRows" in c.p);
 };
 const KEYPAD_ROLES = ["controller", "switch", "keycap", "pcb", "case-top", "case-bottom", "fastener-screw", "cable"];
 /** The margin the power check holds a product's peak draw to: the supply runs at no more than 80% of what it gives. */
@@ -321,11 +333,11 @@ const USB_BUDGETS = "500 for a USB 2.0 device such as a Pico once the host confi
 /** The peak draw of every line that draws current, summed at the supply, held to design.json's usbBudgetMa. Each line
  * says its own in spec.currentMa (per piece, its datasheet's maximum or peak); a line that draws current by its role
  * or its spec but doesn't say how much fails, rather than counting as none. An older design's controllerCurrentMa is
- * read as its controller's typical draw, doubled as the check did before it read the lines. */
+ * read as its controller's typical draw, doubled to stand for its peak. */
 function usbPower(c: Ctx): Omit<Check, "id" | "title" | "scope"> {
   if (!("usbBudgetMa" in c.p)) return {
     status: "fail",
-    detail: `Can't run: ${poweredBy(c)}, so the product is powered, but design.json has no usbBudgetMa, the mA its USB port gives (${USB_BUDGETS}). Add it, or if it isn't powered from a USB port, drop the check in rules.ts with { id: "usb-power", off: true } and check its supply with a rule of its own, as Ponder's power-budget does`,
+    detail: `Can't run: ${poweredBy(c)}, so the product is powered, but design.json has no usbBudgetMa, the mA its USB port gives (${USB_BUDGETS}). Add it, or if one USB figure doesn't hold its supply (a battery, a barrel jack, a USB-C adapter whose rails a rule of its own holds), drop the check in rules.ts with { id: "usb-power", off: true } and check its supply with a rule of its own, as Ponder's power-budget holds its 5.1 V 3 A adapter`,
   };
   const budget = num(c.p.usbBudgetMa);
   if (!(budget > 0)) return { status: "fail", detail: `design.json's usbBudgetMa is ${JSON.stringify(c.p.usbBudgetMa)}, not a number of mA over 0` };
@@ -353,26 +365,28 @@ function usbPower(c: Ctx): Omit<Check, "id" | "title" | "scope"> {
   const unsaid = all.filter((x) => x.l !== old && !says(x.l));
   if (unsaid.length) return {
     status: "fail",
-    detail: `${list(unsaid.map((x) => `${x.l.id} (${x.why})`))} ${unsaid.length > 1 ? "draw" : "draws"} current or ${unsaid.length > 1 ? "are" : "is"} wired in, but ${unsaid.length > 1 ? "give" : "gives"} no spec.currentMa: give each the most one piece draws, in mA (its datasheet's maximum or peak), or 0 for one that draws nothing of its own; a line that gives the product its power takes role power-supply, power-input or battery`,
+    detail: `${list(unsaid.map((x) => `${x.l.id} (${x.why})`))} ${unsaid.length > 1 ? "draw" : "draws"} current or ${unsaid.length > 1 ? "are" : "is"} wired in, but ${unsaid.length > 1 ? "give" : "gives"} no spec.currentMa: give ${unsaid.length > 1 ? "each" : "it"} the most one piece draws, in mA (its datasheet's maximum or peak), or 0 for one that draws nothing of its own; a line that gives the product its power takes role power-supply, power-input or battery`,
     lines: unsaid.map((x) => x.l.id),
   };
   const bad = all.filter((x) => x.l !== old && !(num(x.l.spec.currentMa) >= 0));
   if (bad.length) return {
     status: "fail",
-    detail: `${list(bad.map((x) => `${x.l.id}'s spec.currentMa ${JSON.stringify(x.l.spec.currentMa)}`))} ${bad.length > 1 ? "are not numbers" : "is not a number"} of mA`,
+    detail: `${list(bad.map((x) => `${x.l.id}'s spec.currentMa ${JSON.stringify(x.l.spec.currentMa)}`))} ${bad.length > 1 ? "are not bare numbers" : "is not a bare number"} of mA, 0 or more (as 205, not "205 mA")`,
     lines: bad.map((x) => x.l.id),
   };
-  if (!all.length) return { status: "fail", detail: `The product is powered (${poweredBy(c)}), but no line says it draws current: give spec.currentMa on each line that draws it` };
+  const by = poweredBy(c)!;
+  if (!all.length) return { status: "fail", detail: `The product is powered (${by}), but no line says it draws current: give spec.currentMa on each line that draws it` +
+    (by.startsWith("design.json") ? `, or if nothing in it draws power, take ${by.slice("design.json gives ".length)} out of design.json` : "") };
   const each = all.map(({ l }) => ({ l, mA: l === old ? 2 * num(c.p.controllerCurrentMa) : num(l.spec.currentMa) }));
   const total = each.reduce((s, x) => s + x.mA * x.l.qtyPerUnit, 0), need = total * POWER_MARGIN;
-  const items = list(each.map(({ l, mA }) => `${l.id} ${l.qtyPerUnit !== 1 ? `${fmt(l.qtyPerUnit)} x ` : ""}${fmt(mA)} mA` +
-    (l === old ? ` (design.json controllerCurrentMa ${fmt(mA / 2)}, a typical figure, doubled as before)` : "")));
+  const items = list(each.map(({ l, mA }) => `${l.id} ${l.qtyPerUnit !== 1 ? `${typeof l.qtyPerUnit === "number" ? fmt(l.qtyPerUnit) : l.qtyPerUnit} x ` : ""}${fmt(mA)} mA` +
+    (l === old ? ` (design.json controllerCurrentMa ${fmt(mA / 2)}, a typical figure, doubled for its peak)` : "")));
   const of = `the ${fmt(budget)} mA of design.json's usbBudgetMa`;
   const verdict = need <= budget + 1e-9 ? { status: "pass" as const, said: `${fmt(need, budget)} mA with the ${POWER_MARGIN} margin, within ${of}` }
     : total <= budget + 1e-9 ? { status: "flag" as const, said: `fits ${of}, but not with the ${POWER_MARGIN} margin (${fmt(need, budget)} mA): measure the first unit at its heaviest use, or design for a port that gives more` }
     : { status: "fail" as const, said: `over ${of}: draw less, or design for a port that gives more and set usbBudgetMa to it` };
-  // The bought lines with a piece in each unit and nothing electric in their spec.
-  const none = c.bom.lines.filter((l) => l.process === "buy" && !SOURCE_ROLES.includes(l.role) && l.qtyPerUnit > 0 && !all.some((x) => x.l === l)).map((l) => l.id);
+  // The bought lines that give no current: nothing electric in their spec, or, bought by the batch, a rating alone.
+  const none = c.bom.lines.filter((l) => l.process === "buy" && !SOURCE_ROLES.includes(l.role) && !all.some((x) => x.l === l)).map((l) => l.id);
   return {
     status: verdict.status,
     detail: `${items}: ${fmt(total, budget)} mA, ${verdict.said}` +
@@ -383,7 +397,7 @@ function usbPower(c: Ctx): Omit<Check, "id" | "title" | "scope"> {
 }
 
 /** What spec.radio says when a part has none. */
-const NO_RADIO = /^(none|no|n\/a|na|false|0|-|)$/i;
+const NO_RADIO = /^\s*$|^\s*(none|no|not|n\/a|na|false|0|-)(?![a-z0-9.])/i;
 /** The standards a powered product falls under, for a person to act on before selling it: a radio's, a keypad's, a
  * digital device's (one with a controller), or any electrical product's. 47 CFR 15.101 (a digital device, Part 15B)
  * and 15.212 (a modular transmitter's grant); the EU's EMC directive 2014/30/EU, radio equipment directive 2014/53/EU
@@ -394,8 +408,8 @@ function standards(c: Ctx): string {
   // A controller by its role, or a part whose spec names its processor.
   const ctrl = c.bom.lines.filter((l) => l.role === "controller" || ["mcu", "soc"].some((k) => given(l.spec[k])));
   if (radio.length) return `${list(radio.map((l) => `${l.id} gives spec.radio (${l.spec.radio})`))}: selling it in the US needs each transmitter's own FCC ID (a module's grant: Part 15C for 2.4 GHz Wi-Fi, Bluetooth and the like, Part 15E for 5 GHz Wi-Fi, Parts 22, 24 and 27 for cellular), used as that grant allows and shown on the label, and Part 15B for the rest (a receiver above 960 MHz that sends nothing, such as GNSS, needs no grant); in the EU, the CE mark under the radio equipment directive (RED) in place of the EMC directive, and RoHS. Building one for yourself needs nothing.`;
-  if (isKeypad(c)) return "A USB keyboard is an unintentional radiator: selling it in the US needs FCC Part 15B (EU: CE, EMC directive). " +
-    "Building one for yourself needs nothing. Using a pre-certified Pico doesn't cover the finished product.";
+  if (isKeypad(c)) return "A USB keyboard is an unintentional radiator: selling it in the US needs FCC Part 15B (EU: the CE mark, under the EMC directive, and RoHS). " +
+    `Building one for yourself needs nothing. A pre-certified controller board${ctrl.length ? ` (${list(ctrl.map((l) => l.id))})` : ""} doesn't cover the finished product.`;
   if (ctrl.length) return `A product with a controller (${list(ctrl.map((l) => l.id))}) is a digital device, an unintentional radiator: selling it needs FCC Part 15B in the US and the CE mark in the EU (the EMC directive, and RoHS). Building one for yourself needs nothing, and a certified board inside doesn't cover the finished product. If a part has a radio (a Pico W, an ESP32), give its line spec.radio.`;
   return "With no controller it may not be a digital device under FCC Part 15B, but in the US it must not cause harmful interference (Part 15), and selling it in the EU needs the CE mark (the EMC directive, and RoHS). Building one for yourself needs nothing.";
 }
@@ -416,12 +430,12 @@ const rules: Rule[] = [
         return { status: "fail", detail: `design.json's requiredRoles is ${JSON.stringify(given)}, not roles separated by commas (as in "controller,sensor,display,usb-cable")` };
       if (given === undefined && !isKeypad(c)) return {
         status: "flag",
-        detail: `design.json has no requiredRoles, so nothing checks that every part the design needs is in the BOM: list the roles of the parts it can't work without there, separated by commas (as in "controller,co2-sensor,display,usb-cable")`,
+        detail: `design.json has no requiredRoles, so nothing checks that every part the design needs is in the BOM: list there the roles of the parts it can't work without, separated by commas (as in "controller,co2-sensor,display,usb-cable")`,
       };
       // A line bought by the batch (a wire set) is there too.
       const missing = (roles.length ? roles : KEYPAD_ROLES).filter((r) => qty(c, r) === 0 && !c.bom.lines.some((l) => l.role === r && (l.qtyPerBatch ?? 0) > 0));
       // Held to a keypad's roles, it says so, and how to hold it to its own.
-      const whose = roles.length ? "" : " (a keypad's roles, as design.json gives no requiredRoles: if this product needs others, list the roles of the parts it can't work without there)";
+      const whose = roles.length ? "" : " (a keypad's roles, as design.json gives no requiredRoles: list there the roles of the parts this product can't work without, and they replace a keypad's)";
       return ok(missing.length === 0, missing.length ? `Missing: ${missing.join(", ")}${whose}` : "All required roles present");
     },
   },
@@ -631,7 +645,7 @@ const rules: Rule[] = [
     title: "Regulatory standards",
     scope: "part",
     needs: [],
-    skip: unpowered,
+    skip: unpoweredBom,
     run: (c) => ({ status: "flag", detail: standards(c) }),
   },
 ];
