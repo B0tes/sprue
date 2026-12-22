@@ -1,7 +1,7 @@
 {
   "slug": "macropad",
   "ok": true,
-  "generatedAt": "2026-12-21T08:57:55Z",
+  "generatedAt": "2026-12-22T10:04:15Z",
   "ran": 13,
   "caught": 13,
   "pct": 100,
@@ -263,7 +263,7 @@
         },
         {
           "gate": "checks",
-          "text": "bom-roles: Missing: cable"
+          "text": "bom-roles: Missing: cable (a keypad's roles, as design.json gives no requiredRoles: list there the roles of the parts this product can't work without, and they replace a keypad's)"
         },
         {
           "gate": "system:inputs",
@@ -368,7 +368,7 @@
     "reference/faults.json": "21875289f247cedf3c428fb0e2f75546f7d92284df1f0144a2f1795e5a47d2e1",
     "reference/reference.json": "68d5e87b29745fb215e66556f075c52d2361d455a299278cd10dcbb7a001c1c5",
     "request.json": "6b8e430c526298374e74c9c278eaaf7a75281cc28d78f616c1b08393ffabbf32",
-    "sprue:gates": "e4e2fee2ffcf48f9f55a279702ffbe21cf93753d746f4c554da66595aa840a1d"
+    "sprue:gates": "4c223d394b065a9d0f9fb3c99ccb749ec42a2c95ce5a165f104ee2ed28bf66b1"
   },
-  "seconds": 463.2
+  "seconds": 467.7
 }

@@ -2,6 +2,46 @@
 
 Newest entry first. Each run adds one entry; Tobias can reply inline.
 
+## 2026-12-22 (the power, standards and parts-list checks fit any product)
+**Shipped:** the rest of PLAN's item on engineer checks that fit any product, but for the keypad's other rules.
+- `usb-power` now runs on any product the BOM says is powered (a controller, a power source, or a bought part or
+  board whose spec gives a current, a voltage, a power or how it is wired in), not only on one with the keypad's
+  params. It sums each such line's `spec.currentMa` (the most one piece draws) times its pieces in a unit, and holds
+  the total with a 1.25 margin to design.json's `usbBudgetMa`: within the margin passes, within the budget only is a
+  person's call, over it fails. A line that draws and gives no `currentMa` fails, naming it, rather than counting
+  as none; the check names the bought lines it counted as drawing none. The CO2 run's product now fails until its
+  five electrical lines say their current (270.6 mA once they do), where before it couldn't run.
+- `standards` runs on any powered product and says what selling it needs: a radio's grant and the radio directive
+  for a line with `spec.radio`, the USB keyboard text for a keypad, a digital device's for a controller, and what
+  may apply with none. `bom-roles` holds design.json's `requiredRoles` on any product, a keypad's own roles without
+  them, and flags any other product that gives none.
+- A check can now be skipped by its own reading of the BOM, with its reason in `checks.json`'s `skipped` and in
+  `sprue check`'s line: a bracket skips both power checks, and a battery lamp nothing says a USB port powers skips
+  `usb-power`. Ponder uses the built-in `bom-roles` and turns
+  `usb-power` off, as its own checks hold its 5.1 V adapter.
+- The keypad's files are unchanged: its `controllerCurrentMa` stands for its controller's current, doubled for its
+  peak as before, so its row passes at 62.5 mA of 500.
+
+**Checked:** the suite has 788 tests, 9 more than yesterday: 783 pass here, and the other 5 are the browser's
+quiet-console checks, which this container's Chromium fails with a GPU-stall warning (CI's browser job runs them).
+Lint (5 old warnings) and build pass. Planted faults: 60 mutants of the new checks (a line with no current counted as
+none, no margin, the boundary moved, the skips dropped, amps, named keys and output fields missed, made parts and
+sources read as loads, batch lines lost, the keypad's figure not doubled, "none" read as a radio, the keypad test
+loosened, the roles' note gone, the battery skip dropped, and more), each caught by the tests. The CO2 run's product
+fails naming its five electrical lines, passes at 270.6 mA once they give their current, and fails on a 100 mA budget.
+**Review:** three reviewers, each finding checked by a second, then a recheck of the fixes. Seventeen confirmed and
+fixed (among them: a current in amps or under another name was missed, a printed case's USB cutout read as a load, a
+line bought by the batch vanished from the sum, "none" read as a radio, "900 mA for USB 3" misled for a Pico, a
+receive-only GNSS radio was told it needs an FCC grant, and a keypad missing its keycaps stopped being a keypad); the
+recheck found all seventeen fixed and fifteen smaller problems in the words and key names, all fixed. The full suite
+then caught a battery lamp failing the USB check for want of a budget; it now skips it, saying why.
+**Preview:** https://anatomy-2-git-claude-2026-12-22-powered-checks-b0tes-projects.vercel.app
+**PR:** #85, stacked on #84
+**Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product
+passes, seeded faults 13 of 13 caught with 0 false alarms, the board VERIFIED. Its power row now names its controller:
+50 mA, 62.5 mA with the margin, of 500. Ponder not yet, unchanged at $5,371.43; 27 checks run and 10 are flagged, with
+the built-in `bom-roles` in place of its own.
+
 ## 2026-12-21 (the wall checks hold any printed part)
 **Shipped:** the walls half of PLAN's item on engineer checks that fit any product.
 - `print-walls` now runs on any product, not only on one with the keypad's case params. Each printed part that no

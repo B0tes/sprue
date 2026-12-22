@@ -2,6 +2,13 @@
   "slug": "ponder",
   "checks": [
     {
+      "id": "bom-roles",
+      "title": "Every part the design needs is in the BOM",
+      "status": "pass",
+      "detail": "All required roles present",
+      "scope": "part"
+    },
+    {
       "id": "print-walls",
       "title": "Printed walls are thick enough to print",
       "status": "flag",
@@ -21,13 +28,6 @@
       "title": "Children's product and radio rules",
       "status": "flag",
       "detail": "For ages 6-14 this is a children's product in the US: CPSIA applies (third-party lab tests for lead in substrates and surface coatings, a Children's Product Certificate, permanent tracking labels on the unit and the box). Toy status is undecided: if CPSC would call it a toy, ASTM F963 applies too (and phthalate limits). Radio: Raspberry Pi Zero 2 W on-board 2.4 GHz Wi-Fi and Bluetooth 4.2 (Raspberry Pi states modular compliance certification); the finished unit still needs FCC Part 15 (15B unintentional-radiator testing, module FCC ID on the label; the speaker pair running 690 mm up the arm is the likeliest emitter). EU: CE under RED (radio, EMC, safety), RoHS, and the Toy Safety Directive if it is a toy. Data from children (camera, voice) also brings COPPA, which is software and policy, not hardware. Decision needed before units go to a school (it does not block building them): whether the pilot units need the CPC and FCC steps. The base underside carries a moulded supply warning and a unit-number field; a printed tracking label with the module FCC ID is still to be designed.",
-      "scope": "part"
-    },
-    {
-      "id": "ponder-bom-roles",
-      "title": "Every part the design needs is in the BOM",
-      "status": "pass",
-      "detail": "All required roles present",
       "scope": "part"
     },
     {
@@ -203,13 +203,6 @@
   "flagged": 10,
   "skipped": [
     {
-      "id": "bom-roles",
-      "title": "Every part the design needs is in the BOM",
-      "missing": [
-        "keyRows"
-      ]
-    },
-    {
       "id": "key-count",
       "title": "Switches, sockets and keycaps match the key grid",
       "missing": [
@@ -224,14 +217,6 @@
         "keyRows",
         "keyCols",
         "controllerFreeGpio"
-      ]
-    },
-    {
-      "id": "usb-power",
-      "title": "Power draw fits the USB budget",
-      "missing": [
-        "controllerCurrentMa",
-        "usbBudgetMa"
       ]
     },
     {

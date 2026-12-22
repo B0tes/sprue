@@ -76,7 +76,10 @@ The worst case (supply at 4.84 V, full volume, light bar white) gives 4.31 V, so
 the bonnet on every unit, and lower the caps if it dips. The Pi figure (635 mA) is a
 [measured peak](https://www.cnx-software.com/2021/12/09/raspberry-pi-zero-2-w-power-consumption/); the amp's 85 %
 efficiency into 4 ohm is an estimate (the datasheet gives 92 % only for 8 ohm at 1 W); the camera's 250 mA is an
-allowance. Adafruit gives no current rating for the USB-C breakout, so the 3 A input figure is flagged too.
+allowance. Adafruit gives no current rating for the USB-C breakout, so the 3 A input figure is flagged too. The
+built-in `usb-power` check is off in `rules.ts`: it sums every line's peak current against one USB figure, while
+`power-budget` holds each 5 V load, with the amp's and the light bar's caps, against the 5.1 V 3 A adapter and the
+USB-C input, and `head-voltage` holds the drop up the arm.
 
 **Audio.** I2S on GPIO18-21 with the Pi as master. Both mics share the clocks (through 1 k resistors) and one data
 line, left and right picked by SEL. The amp shares the clocks and takes GPIO21. Its SD pin is driven at 3.3 V, which

@@ -355,8 +355,11 @@ async function check(): Promise<Checks> {
   const checks = await runAll();
   for (const c of checks.checks) console.log(`  ${mark(c)} ${c.title}: ${c.detail}`);
   const skipped = checks.skipped ?? [];
+  // Grouped by why: none of their params, or what their own reading of the BOM says.
+  const why = new Map<string, string[]>();
+  for (const x of skipped) why.set(x.why ?? "design.json has none of their params", [...(why.get(x.why ?? "design.json has none of their params") ?? []), x.id]);
   console.log(`checks: ${checks.checks.length} run, ${checks.failed} failed, ${checks.flagged} flagged` +
-    (skipped.length ? `, ${skipped.length} skipped (design.json has none of their params): ${skipped.map((x) => x.id).join(", ")}` : ""));
+    [...why].map(([w, ids]) => `, ${ids.length} skipped (${w}): ${ids.join(", ")}`).join(""));
   if (!checks.checks.length)
     console.log(`  no rule applies to this product yet: write them in products/${slug}/rules.ts`);
   // A rule with no scope is held as a part's, from Design's gate on: wrong for one of the parts together, so each is named.

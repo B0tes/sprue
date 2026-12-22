@@ -1566,7 +1566,7 @@ export function mount(element, data, options = {}) {
     const withMaterial = ex.lines.filter((l) => l.spec?.material != null && String(l.spec.material) !== "");
     const materials = [...new Set(withMaterial.map((l) => String(l.spec.material)))].join(", ");
     add(b, h3("unchecked", "Not checked yet"), h("ul", { class: "ax-checks" },
-      row("none", "Electricity", `${usb ? `Only the controller's USB current (usb-power, ${usbWhere}) and any assembly rule the product writes for itself` : "Only the assembly rules the product writes for itself: the built-in usb-power check doesn't apply here"}. No netlist joins the parts, so nothing follows the current from the supply through each one.`, "Not checked yet"),
+      row("none", "Electricity", `${usb ? `Only the USB current the BOM's lines give (usb-power, ${usbWhere}) and any assembly rule the product writes for itself` : "Only the assembly rules the product writes for itself: the built-in usb-power check doesn't apply here"}. No netlist joins the parts, so nothing follows the current from the supply through each one.`, "Not checked yet"),
       row("none", "Strength", "No load analysis: nothing works out whether a part bends or breaks under its loads, such as a press, a screw's clamp or a drop.", "Not checked yet"),
       row("none", "Materials", withMaterial.length
         ? `Only ${withMaterial.every((l) => l.process === "print") ? `the ${plural(withMaterial.length, "printed line")}` : plural(withMaterial.length, "line")} of ${ex.lines.length} ${withMaterial.length === 1 ? "carries" : "carry"} a material (${materials}), and no check reads it against heat, load or what it touches.`

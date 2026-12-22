@@ -74,7 +74,10 @@ adapted from Anatomy by Ryan (https://github.com/wheresryan22/anatomy, MIT). Run
    (buy, pcb, print, cnc, sheet), `qtyPerUnit`, `spec` with its real dimensions, and `mpn` where there is one. No
    offers yet. Made parts need `file`, relative to the product folder (`fab/case.stl`); prints need
    `spec.material`, `spec.volumeCm3` and `spec.bboxMm` (from the CAD output); PCBs need `spec.widthMm`, `heightMm` and `layers`,
-   and `file: pcb/<slug>-gerbers.zip` when you draw the board (move 6).
+   and `file: pcb/<slug>-gerbers.zip` when you draw the board (move 6). Every part that draws power gives
+   `spec.currentMa`, the most one piece draws in mA from its datasheet (0 for a cable or a connector), and a part
+   with a radio `spec.radio`; put `requiredRoles` (the roles of the parts it can't work without, separated by
+   commas) in design.json's `params`, and `usbBudgetMa`, the mA of its USB port, for a product powered from one.
    Include fasteners, cables and feet: the small parts are where real builds fail. Run `A validate <slug>` until it
    passes. Before the CAD has built a print it lists that print's `volumeCm3` as pending rather than failing:
    fill it in from `A cad` (move 6) and validate again.
@@ -133,8 +136,10 @@ If neither works (a remote or headless shell), say so and give the full path and
 printed for the user to open in a browser. Print them either way, so the user sees the product while you deepen
 the detail; they reload the page after each `A figure`.
 
-**Engineer checks.** `A check <slug>` runs the built-in rules (they cover the keypad; `print-walls` names every printed
-part of any product that none of its walls holds). For anything else, write the
+**Engineer checks.** `A check <slug>` runs the built-in rules (they cover the keypad; on any product `print-walls`
+names every printed part none of its walls holds, `bom-roles` finds `requiredRoles` in the BOM, and on any product
+something powers `usb-power` holds the lines' `spec.currentMa` to `usbBudgetMa` and `standards` says what selling it
+needs). For anything else, write the
 rules this product needs in `products/<slug>/rules.ts` as `export const rules = [{ id, title, needs, run }]`, where
 `needs` lists the design params a rule reads and `run({ p, bom })` returns `{ status: "pass" | "fail" | "flag",
 detail }` (see `formats.md`; `run` also gets `walls()` and `printed()`, so a rule with the id `print-walls` holds
@@ -240,7 +245,7 @@ you stop to ask):
 - **What it rests on**: bought parts are envelopes at their datasheet sizes, or at estimates where `design.json`
   `estimates` says so (name any a flag rests on), not their makers' models, so no fit is proven on envelopes alone;
   and the masses marked estimate are guesses (give the estimated share of the total).
-- **Not checked yet**, each as not checked, never as passed: electricity beyond the controller's USB current
+- **Not checked yet**, each as not checked, never as passed: electricity beyond the USB current the BOM's lines give
   (`usb-power`, and any check of the parts together the product writes, such as Ponder's voltage drop; nothing
   follows a netlist across the parts), strength (no load analysis), materials (only printed lines carry one), and
   heat, a drop, how it sounds (only that the sound gets out) and interference beyond keeping metal off an antenna.

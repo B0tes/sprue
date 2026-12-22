@@ -77,8 +77,9 @@ export type Check = {
 };
 export type CheckScope = "part" | "assembly";
 /** A rule that did not run because the design has none of the params it needs: it doesn't apply to this product.
- * One with some of its params but not all fails instead (check.ts), since that is most often a param left out. */
-export type SkippedCheck = { id: string; title: string; missing: string[] };
+ * One with some of its params but not all fails instead (check.ts), since that is most often a param left out.
+ * `why`: for a rule skipped by its own reading of the BOM instead (nothing says the product is powered, say), why. */
+export type SkippedCheck = { id: string; title: string; missing: string[]; why?: string };
 /** `unscoped`: the rules.ts rules that say no scope, read as part. */
 export type Checks = { slug: string; checks: Check[]; failed: number; flagged: number; skipped?: SkippedCheck[]; unscoped?: string[] };
 
@@ -212,7 +213,8 @@ export type Reference = {
 export type Score = {
   slug: string;
   coverage: { matched: string[]; missing: string[]; extra: string[]; pct: number };
-  /** ran: checks that ran (checks.json); skipped: the ids of rules that don't apply, having none of their params. */
+  /** ran: checks that ran (checks.json); skipped: the ids of rules that don't apply, having none of their params or
+   * by their own reading of the BOM (checks.json's skipped). */
   checks: { failed: number; flagged: number; ran: number; skipped: string[] };
   /** unpriced: BOM lines the batch needs that the quote has no price for; any of them fails the score. */
   cost: { batchUsd: number; referenceMidUsd: number; deltaPct: number; withinBand: boolean; unpriced: string[] };
