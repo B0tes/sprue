@@ -317,6 +317,14 @@ function poweredBy(c: Pick<Ctx, "p" | "bom">): string | undefined {
 }
 const NOTHING = "bom.json shows nothing that draws power: no line with role controller, power-supply, power-input or battery, and no bought part or board whose spec gives a current, a voltage, a power or how it is wired (currentMa, supplyV, mcu, connector and the like)";
 const unpowered = (c: Pick<Ctx, "p" | "bom">) => poweredBy(c) ? undefined : `${NOTHING}, and design.json has no usbBudgetMa`;
+/** A product a battery powers, where nothing says a USB port does: no power supply or input, no line that names USB, and
+ * no usbBudgetMa in design.json. The USB check has nothing to hold it to (a battery's own checks are out of reach). */
+function batteryOnly(c: Pick<Ctx, "p" | "bom">): string | undefined {
+  const cell = c.bom.lines.find((l) => l.role === "battery");
+  const usb = (l: BomLine) => ["power-supply", "power-input"].includes(l.role) || [l.role, l.name, l.spec.connector].some((x) => /usb/i.test(String(x ?? "")));
+  if (!cell || "usbBudgetMa" in c.p || c.bom.lines.some(usb)) return undefined;
+  return `${cell.id} has role battery, and nothing says a USB port powers the product: no line with role power-supply or power-input, none that names USB, and design.json has no usbBudgetMa (give it, if a USB port does)`;
+}
 /** The standards hold what is in the product: design.json's USB figures alone don't make a bracket electrical. */
 const unpoweredBom = (c: Pick<Ctx, "p" | "bom">) => poweredBy({ p: {}, bom: c.bom }) ? undefined : unpowered(c) ?? NOTHING;
 /** A keypad: it has switches and keycaps, or one of them and the key grid's rows (a lamp's switch, or a set of keycaps
@@ -467,7 +475,7 @@ const rules: Rule[] = [
     scope: "assembly",
     // Any powered product, whatever its params are named: every line's draw, as bom.json gives it.
     needs: [],
-    skip: unpowered,
+    skip: (c) => unpowered(c) ?? batteryOnly(c),
     run: usbPower,
   },
   {

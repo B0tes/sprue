@@ -247,7 +247,9 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   `power-input` or `battery`, or draws current as `spec.currentMa` above says, or design.json gives `usbBudgetMa`
   (or the keypad's `controllerCurrentMa`);
   `usb-power` and `standards` are skipped on any other product, with that reason in `skipped` (`standards` too on a
-  product whose only sign of power is design.json's figures, since they don't make a bracket electrical). `usb-power` sums the
+  product whose only sign of power is design.json's figures, since they don't make a bracket electrical). `usb-power`
+  is skipped too on a product a battery powers where nothing says a USB port does (no line with role `power-supply`
+  or `power-input`, none whose role, name or `spec.connector` names USB, and no `usbBudgetMa`). `usb-power` sums the
   lines' `spec.currentMa` and holds the total, with a 1.25 margin, to `usbBudgetMa`: it passes within the margin,
   flags a total within the budget but not the margin, fails over it or when a line that draws current gives no
   `currentMa`, and can't run with no `usbBudgetMa`; it names the bought lines that give no current, which it counts

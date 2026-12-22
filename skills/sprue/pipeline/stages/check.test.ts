@@ -618,6 +618,15 @@ test("a product nothing in which draws power skips the power check and the stand
   // Anything that draws, a source of power or an older design's figure is enough to hold it.
   for (const lines of [[line("m", "motor", { stallMa: 900 })], [line("b", "battery", { mAh: 2000 })]]) assert.ok(run({}, lines)("standards"), lines[0].id);
   assert.ok(run({ usbBudgetMa: 500 }, bracket)("usb-power"));
+  // A battery lamp, with nothing that says a USB port powers it, has no USB budget to be held to: skipped, saying why.
+  const lamp = [line("led", "light", { currentMa: 20 }), line("cell", "battery", { mAh: 1000 })];
+  const cell = run({}, lamp);
+  assert.deepEqual([cell("usb-power"), cell.all.skipped!.find((x) => x.id === "usb-power")!.why], [undefined, "cell has role battery, and nothing says a USB port powers the product: no line with role power-supply or power-input, none that names USB, and design.json has no usbBudgetMa (give it, if a USB port does)"]);
+  assert.ok(cell("standards"), "its standards still hold");
+  // A USB cable, a USB-C input, a supply or the budget says a port may power it: the check runs, and asks for the budget.
+  for (const more of [[line("lead", "cable", { connector: "USB-C" })], [line("in", "power-input")], [line("psu", "power-supply")], [line("cab", "usb-cable")]])
+    assert.match(run({}, [...lamp, ...more])("usb-power")!.detail, /^Can't run: /, more[0].id);
+  assert.equal(run({ usbBudgetMa: 500 }, lamp)("usb-power")!.status, "pass");
 });
 
 test("the standards say what a radio, a keypad, a controller or any powered product needs before it is sold", () => {
