@@ -697,7 +697,7 @@ export default async function Home() {
       {keypad.checks.length} are in the pipeline
       {slug !== KEYPAD_SLUG ? (
         <>
-          , Ponder&apos;s {example.checks.length} in its own <code>rules.ts</code>
+          , Ponder&apos;s {example.checks.length} in the pipeline and its own <code>rules.ts</code>
         </>
       ) : null}
       . A check flagged for a person needs one to read it.

@@ -46,7 +46,8 @@ Each reference product has a known-good real-world version. The pipeline's outpu
 
 - **BOM coverage:** share of the reference's functional parts the pipeline also chose (or a valid equivalent).
 - **Checks:** zero failed engineering checks that the reference passes. The score records how many ran and which
-  were skipped: a check is skipped only when the design has none of its params (it doesn't apply), and one with some
+  were skipped: a check is skipped only when the design has none of its params, or when its own reading of the BOM
+  says it doesn't apply (`usb-power` and `standards` on a product nothing in which draws power), and one with some
   of its params but not all fails, since a check that quietly doesn't run is how a fault gets through.
 - **Cost:** total within ±25% of what the reference costs to build from parts, and a price on every line the batch
   needs. A line the quote can't price (a CNC, sheet-metal or metal-printed part with no shop's quote recorded in

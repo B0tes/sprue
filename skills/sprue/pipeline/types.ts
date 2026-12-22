@@ -213,7 +213,8 @@ export type Reference = {
 export type Score = {
   slug: string;
   coverage: { matched: string[]; missing: string[]; extra: string[]; pct: number };
-  /** ran: checks that ran (checks.json); skipped: the ids of rules that don't apply, having none of their params. */
+  /** ran: checks that ran (checks.json); skipped: the ids of rules that don't apply, having none of their params or
+   * by their own reading of the BOM (checks.json's skipped). */
   checks: { failed: number; flagged: number; ran: number; skipped: string[] };
   /** unpriced: BOM lines the batch needs that the quote has no price for; any of them fails the score. */
   cost: { batchUsd: number; referenceMidUsd: number; deltaPct: number; withinBand: boolean; unpriced: string[] };

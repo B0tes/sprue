@@ -498,7 +498,12 @@ test("the keypad's power is its controller's typical draw doubled, as before, no
   assert.deepEqual([get("bom-roles").status, get("bom-roles").detail], ["pass", "All required roles present"]);
   // The seeded fault role-missing takes the cable out, and the check names it.
   const cableless = runChecks(keypad, { ...keypadBom, lines: keypadBom.lines.filter((l) => l.id !== "cable") }).checks.find((c) => c.id === "bom-roles")!;
-  assert.deepEqual([cableless.status, cableless.detail], ["fail", "Missing: cable"]);
+  assert.deepEqual([cableless.status, cableless.detail], ["fail", "Missing: cable (a keypad's roles, as design.json gives no requiredRoles: if this product needs others, list the roles of the parts it can't work without there)"]);
+  // Without its keycaps, or its switches, it is still a keypad, and the check names what is missing.
+  for (const gone of ["cap", "sw"]) {
+    const c = runChecks(keypad, { ...keypadBom, lines: keypadBom.lines.filter((l) => l.id !== gone) }).checks.find((x) => x.id === "bom-roles")!;
+    assert.deepEqual([c.status, c.detail.split(" (")[0]], ["fail", `Missing: ${gone === "cap" ? "keycap" : "switch"}`], gone);
+  }
   // The line's own figure wins over design.json's, which it says to take out.
   const said = runChecks(keypad, { ...keypadBom, lines: keypadBom.lines.map((l) => (l.id === "ctrl" ? { ...l, spec: { ...l.spec, currentMa: 93 } } : l)) }).checks.find((c) => c.id === "usb-power")!;
   assert.match(said.detail, /^ctrl 93 mA: 93 mA, 116\.25 mA with the 1\.25 margin, within the 500 mA of design\.json's usbBudgetMa\. Counted as drawing none, .*\. design\.json's controllerCurrentMa is not read, since ctrl gives spec\.currentMa: take it out$/);
@@ -508,11 +513,11 @@ test("every line that draws current says how much, or the power check fails nami
   // As the CO2 run wrote it: the controller by its role, the rest by the fields that say they are electric.
   const as = run({ usbBudgetMa: 500 }, co2)("usb-power")!;
   assert.equal(as.status, "fail");
-  assert.equal(as.detail, "pico (role controller), co2 (spec.peakMa 205, spec.averageMa 18, spec.supplyV, spec.i2cAddress), oled (spec.maxMa 29, spec.i2cAddress), led (spec.maxDcMa 30, spec.vfTypV) and qtcable (spec.connector) draw current or are wired in, but give no spec.currentMa: give each the most one piece draws, in mA (its datasheet's maximum or peak), or 0 for one that draws nothing of its own");
+  assert.equal(as.detail, "pico (role controller), co2 (spec.peakMa 205, spec.averageMa 18, spec.supplyV, spec.i2cAddress), oled (spec.maxMa 29, spec.i2cAddress), led (spec.maxDcMa 30, spec.vfTypV) and qtcable (spec.connector) draw current or are wired in, but give no spec.currentMa: give each the most one piece draws, in mA (its datasheet's maximum or peak), or 0 for one that draws nothing of its own; a line that gives the product its power takes role power-supply, power-input or battery");
   assert.deepEqual(as.lines, ["pico", "co2", "oled", "led", "qtcable"]);
   // Each piece's peak, times the pieces in a unit, summed at the supply.
   const ok = run({ usbBudgetMa: 500 }, drawn(co2mA))("usb-power")!;
-  assert.deepEqual([ok.status, ok.detail, ok.lines], ["pass", "pico 30 mA, co2 205 mA, oled 29 mA, led 6.6 mA and qtcable 0 mA: 270.6 mA, 338.25 mA with the 1.25 margin, within the 500 mA of design.json's usbBudgetMa. Counted as drawing none, as nothing in their spec says they draw current: res, wire and usbcable", undefined]);
+  assert.deepEqual([ok.status, ok.detail, ok.lines], ["pass", "pico 30 mA, co2 205 mA, oled 29 mA, led 6.6 mA and qtcable 0 mA: 270.6 mA, 338.25 mA with the 1.25 margin, within the 500 mA of design.json's usbBudgetMa. Counted as drawing none, as nothing in their spec says they draw current: res and usbcable", undefined]);
   assert.match(run({ usbBudgetMa: 500 }, drawn({ ...co2mA, led: 3 }).map((l) => (l.id === "led" ? { ...l, qtyPerUnit: 2 } : l)))("usb-power")!.detail, /, led 2 x 3 mA and qtcable 0 mA: 270 mA,/);
   // Within the budget with the margin passes; within it without the margin is a person's call; over it fails.
   const at = (total: number) => run({ usbBudgetMa: 500 }, [line("pico", "controller", { currentMa: total })])("usb-power")!;
@@ -520,7 +525,13 @@ test("every line that draws current says how much, or the power check fails nami
   assert.equal(at(450).detail, "pico 450 mA: 450 mA, fits the 500 mA of design.json's usbBudgetMa, but not with the 1.25 margin (562.5 mA): measure the first unit at its heaviest use, or design for a port that gives more");
   const over = run({ usbBudgetMa: 100 }, drawn(co2mA))("usb-power")!;
   assert.match(over.detail, /^pico 30 mA, .*: 270\.6 mA, over the 100 mA of design\.json's usbBudgetMa: draw less, or design for a port that gives more and set usbBudgetMa to it\. Counted as drawing none/);
-  assert.deepEqual([over.status, over.lines], ["fail", ["pico", "co2", "oled", "led", "qtcable"]]);
+  // The lines it is about are those that draw: qtcable gives 0.
+  assert.deepEqual([over.status, over.lines], ["fail", ["pico", "co2", "oled", "led"]]);
+  // A figure just off the budget is shown on its side of it, and a part of a piece in a unit is shown as one.
+  assert.match(at(400.003).detail, /\(500\.004 mA\)/);
+  assert.match(at(500.004).detail, /: 500\.004 mA, over the 500 mA/);
+  const half = run({ usbBudgetMa: 500 }, [line("strip", "light", { currentMa: 100 }, { qtyPerUnit: 0.5 })])("usb-power")!;
+  assert.match(half.detail, /^strip 0\.5 x 100 mA: 50 mA, 62\.5 mA with the 1\.25 margin/);
   // A current that isn't a number of mA fails; 0 is one.
   for (const v of ["about 20", -5, ""]) {
     const c = run({ usbBudgetMa: 500 }, drawn({ ...co2mA, led: v }))("usb-power")!;
@@ -530,23 +541,40 @@ test("every line that draws current says how much, or the power check fails nami
   assert.match(run({ usbBudgetMa: 500 }, drawn({ ...co2mA, led: "about 20" }))("usb-power")!.detail, /^led's spec\.currentMa "about 20" is not a number of mA$/);
 });
 
-test("what gives the product its power, and a line bought by the batch, draw none of its current", () => {
-  // A supply's input and what it puts out are not a draw, nor is a wire set bought by the batch, even rated in volts.
+test("what gives the product its power, a made part and a line bought by the batch draw none of its current", () => {
+  // A supply, told by its role, draws none; nor does a wire set bought by the batch, even rated in volts, nor a printed
+  // or machined part, whatever its spec says (a case's USB cutout, a heatsink's watts).
   const lines = [...drawn(co2mA).map((l) => (l.id === "wire" ? { ...l, spec: { ...l.spec, ratedV: 300 } } : l)),
-    line("psu", "power-supply", { inputV: "100-240", outputV: 5, outputA: 2 }), line("brick", "wall-adapter", { outputV: 5, outputW: 10 })];
+    line("psu", "power-supply", { inputV: "100-240", outputV: 5, outputA: 2 }),
+    line("case", "case-back", { material: "PETG", bboxMm: "60 x 40 x 20", connector: "USB-C cutout" }, { process: "print" }),
+    line("hs", "heatsink", { maxDissipationW: 5 }, { process: "cnc" })];
   const ok = run({ usbBudgetMa: 500 }, lines)("usb-power")!;
-  assert.deepEqual([ok.status, ok.detail], ["pass", "pico 30 mA, co2 205 mA, oled 29 mA, led 6.6 mA and qtcable 0 mA: 270.6 mA, 338.25 mA with the 1.25 margin, within the 500 mA of design.json's usbBudgetMa. Counted as drawing none, as nothing in their spec says they draw current: res, wire, usbcable and brick"]);
+  assert.deepEqual([ok.status, ok.detail], ["pass", "pico 30 mA, co2 205 mA, oled 29 mA, led 6.6 mA and qtcable 0 mA: 270.6 mA, 338.25 mA with the 1.25 margin, within the 500 mA of design.json's usbBudgetMa. Counted as drawing none, as nothing in their spec says they draw current: res and usbcable"]);
+  // What a supply puts out, under any other role, is read as a draw: the check asks for its figure or its role.
+  const brick = run({ usbBudgetMa: 500 }, [...drawn(co2mA), line("brick", "wall-adapter", { outputV: 5, outputW: 10 })])("usb-power")!;
+  assert.deepEqual([brick.status, brick.detail, brick.lines], ["fail", "brick (spec.outputV 5, spec.outputW 10) draws current or is wired in, but gives no spec.currentMa: give each the most one piece draws, in mA (its datasheet's maximum or peak), or 0 for one that draws nothing of its own; a line that gives the product its power takes role power-supply, power-input or battery", ["brick"]]);
+  // A line bought by the batch that gives a current, or a controller bought so, can't be counted per unit: it fails.
+  const strip = line("strip", "led-strip", { currentMa: 600, supplyV: 5 }, { qtyPerUnit: 0, qtyPerBatch: 1 });
+  const batch = run({ usbBudgetMa: 500 }, [line("ctrl", "controller", { currentMa: 100 }), strip])("usb-power")!;
+  assert.deepEqual([batch.status, batch.detail, batch.lines], ["fail", "strip (spec.currentMa 600, spec.supplyV 5) is bought by the batch (qtyPerUnit 0), but draws current: give it its qtyPerUnit, the pieces in one unit, so the check can count its draw", ["strip"]]);
+  assert.match(run({ usbBudgetMa: 500, controllerCurrentMa: 50 }, [line("ctrl", "controller", {}, { qtyPerUnit: 0, qtyPerBatch: 1 })])("usb-power")!.detail, /^ctrl \(role controller\) is bought by the batch/);
+  assert.equal(run({}, [strip])("usb-power")!.status, "fail", "a batch line that draws makes the product powered");
+  // A current in amps, a load described by what it puts out, and a bare current are read as draws.
+  for (const [id, spec] of [["motor", { stallA: 1.2 }], ["amp", { outputW: 2.5 }], ["drv", { outputMa: 700 }], ["co2", { current: "205 mA peak" }], ["fan", { peak_mA: 90 }]] as const) {
+    const c = run({ usbBudgetMa: 500 }, [line("pico", "controller", { currentMa: 30 }), line(id, "load", spec)])("usb-power")!;
+    assert.deepEqual([c.status, c.lines], ["fail", [id]], id);
+  }
 });
 
 test("the power check says what it lacks: the budget, a number for it, or any line that draws", () => {
   const none = run({}, drawn(co2mA))("usb-power")!;
   assert.equal(none.status, "fail");
-  assert.match(none.detail, /^Can't run: pico has role controller, so the product is powered, but design\.json has no usbBudgetMa, the mA its USB port gives \(500 for a USB 2\.0 port .*\)\. Add it, or if it isn't powered from a USB port, drop the check in rules\.ts with \{ id: "usb-power", off: true \}/);
+  assert.match(none.detail, /^Can't run: pico has role controller, so the product is powered, but design\.json has no usbBudgetMa, the mA its USB port gives \(500 for a USB 2\.0 device such as a Pico once the host configures it, and no more from a USB 3 port; 900 only for a device that connects at USB 3 SuperSpeed; .*\)\. Add it, or if it isn't powered from a USB port, drop the check in rules\.ts with \{ id: "usb-power", off: true \}/);
   assert.equal(run({ usbBudgetMa: "500 mA" }, drawn(co2mA))("usb-power")!.detail, `design.json's usbBudgetMa is "500 mA", not a number of mA over 0`);
   // A supply gives power and draws none: what it puts out is not a load. With nothing that draws, nothing is summed.
   const psu = line("psu", "power-supply", { outputV: 5, outputA: 2 }), lamp = line("bulb", "lamp", { lumens: 400 });
   const dark = run({ usbBudgetMa: 500 }, [psu, lamp])("usb-power")!;
-  assert.deepEqual([dark.status, dark.detail], ["fail", "Psu has role power-supply, but no line says it draws current: give spec.currentMa on each line that draws it"]);
+  assert.deepEqual([dark.status, dark.detail], ["fail", "The product is powered (psu has role power-supply), but no line says it draws current: give spec.currentMa on each line that draws it"]);
   assert.match(run({ usbBudgetMa: 500 }, [psu, { ...lamp, spec: { ratedW: 4, currentMa: 800 } }])("usb-power")!.detail, /^bulb 800 mA: 800 mA, over the 500 mA/);
 });
 
@@ -559,7 +587,7 @@ test("an older design's controllerCurrentMa stands for its one controller, and s
   assert.deepEqual([two.status, two.detail, two.lines], ["fail", "Can't tell which of pico and pico2 design.json's controllerCurrentMa is: give each its spec.currentMa", ["pico", "pico2"]]);
   assert.equal(run({ usbBudgetMa: 500, controllerCurrentMa: "lots" }, [pico])("usb-power")!.detail, `design.json gives controllerCurrentMa "lots", not a number of mA`);
   // The old figures alone say the product is powered: with no line that draws, the check says so.
-  assert.match(run({ usbBudgetMa: 500 }, [line("scr", "fastener-screw", { thread: "M3" })])("usb-power")!.detail, /^Design\.json gives usbBudgetMa, but no line says it draws current/);
+  assert.match(run({ usbBudgetMa: 500 }, [line("scr", "fastener-screw", { thread: "M3" })])("usb-power")!.detail, /^The product is powered \(design\.json gives usbBudgetMa\), but no line says it draws current/);
 });
 
 test("a product nothing in which draws power skips the power check and the standards, saying why, and a bare board is not one", () => {
@@ -569,7 +597,7 @@ test("a product nothing in which draws power skips the power check and the stand
     const { all } = run({}, lines);
     for (const id of ["usb-power", "standards"]) {
       assert.ok(!all.checks.some((c) => c.id === id), id);
-      assert.match(all.skipped!.find((s) => s.id === id)!.why!, /^bom\.json shows nothing that draws power: no line with role controller, power-supply, power-input or battery, and no line whose spec gives a current/);
+      assert.match(all.skipped!.find((s) => s.id === id)!.why!, /^bom\.json shows nothing that draws power: no line with role controller, power-supply, power-input or battery, and no bought part or board whose spec gives a current/);
     }
     // A rule skipped for having none of its params says no why: its missing params are the reason.
     assert.equal(all.skipped!.find((s) => s.id === "mx-plate")!.why, undefined);
@@ -581,9 +609,14 @@ test("a product nothing in which draws power skips the power check and the stand
 
 test("the standards say what a radio, a keypad, a controller or any powered product needs before it is sold", () => {
   const radio = run({}, [line("pico", "controller", { radio: "CYW43439 2.4 GHz Wi-Fi + BT 5.2, on board" })])("standards")!;
-  assert.deepEqual([radio.status, radio.detail], ["flag", "pico gives spec.radio (CYW43439 2.4 GHz Wi-Fi + BT 5.2, on board): selling it in the US needs the radio module's own FCC ID (Part 15C), used as its grant allows and shown on the label, and Part 15B for the rest; in the EU, the CE mark under the radio equipment directive (RED) in place of the EMC directive, and RoHS. Building one for yourself needs nothing."]);
+  assert.deepEqual([radio.status, radio.detail], ["flag", "pico gives spec.radio (CYW43439 2.4 GHz Wi-Fi + BT 5.2, on board): selling it in the US needs each transmitter's own FCC ID (a module's grant: Part 15C for 2.4 GHz Wi-Fi, Bluetooth and the like, Part 15E for 5 GHz Wi-Fi, Parts 22, 24 and 27 for cellular), used as that grant allows and shown on the label, and Part 15B for the rest (a receiver above 960 MHz that sends nothing, such as GNSS, needs no grant); in the EU, the CE mark under the radio equipment directive (RED) in place of the EMC directive, and RoHS. Building one for yourself needs nothing."]);
   assert.equal(run({}, co2)("standards")!.detail, "A product with a controller (pico) is a digital device, an unintentional radiator: selling it needs FCC Part 15B in the US and the CE mark in the EU (the EMC directive, and RoHS). Building one for yourself needs nothing, and a certified board inside doesn't cover the finished product. If a part has a radio (a Pico W, an ESP32), give its line spec.radio.");
   assert.match(run({}, [line("m", "motor", { stallMa: 900 })])("standards")!.detail, /^With no controller it may not be a digital device under FCC Part 15B, but in the US it must not cause harmful interference/);
+  // A spec.radio that says there is none is no radio; a part that names its processor is a controller, whatever its role.
+  for (const v of ["none", "No", "n/a", false, 0, "-"]) assert.match(run({}, [line("pico", "controller", { radio: v })])("standards")!.detail, /^A product with a controller \(pico\)/, String(v));
+  assert.match(run({}, [line("board", "pcb", { mcu: "ESP32-C3", currentMa: 350 }, { process: "pcb" })])("standards")!.detail, /^A product with a controller \(board\)/);
+  // A lamp's switch doesn't make it a keypad.
+  assert.match(run({}, [line("sw", "switch", { ratedA: 2 }), line("bulb", "lamp", { currentMa: 300 })])("standards")!.detail, /^With no controller/);
   // A keypad with a radio is held as a radio.
   assert.match(runChecks(keypad, { ...keypadBom, lines: keypadBom.lines.map((l) => (l.id === "ctrl" ? { ...l, spec: { ...l.spec, radio: "Pico W" } } : l)) }).checks.find((c) => c.id === "standards")!.detail, /^ctrl gives spec\.radio \(Pico W\)/);
 });
@@ -594,6 +627,12 @@ test("the parts list holds design.json's requiredRoles on any product, a keypad'
   assert.equal(roles({ requiredRoles: "controller,co2-sensor,battery" }, co2), "fail: Missing: battery");
   assert.equal(roles({}, co2), `flag: design.json has no requiredRoles, so nothing checks that every part the design needs is in the BOM: list the roles of the parts it can't work without there, separated by commas (as in "controller,co2-sensor,display,usb-cable")`);
   for (const v of [3, "", " , "]) assert.equal(roles({ requiredRoles: v }, co2), `fail: design.json's requiredRoles is ${JSON.stringify(v)}, not roles separated by commas (as in "controller,sensor,display,usb-cable")`);
+  // A product with keycaps but no requiredRoles is held to a keypad's roles, and told how to hold it to its own; a lamp
+  // with a switch is not a keypad.
+  const onekey = [line("xiao", "controller", { currentMa: 50 }), line("sw", "switch"), line("cap", "keycap"), line("usb", "cable")];
+  assert.equal(roles({}, onekey), "fail: Missing: pcb, case-top, case-bottom, fastener-screw (a keypad's roles, as design.json gives no requiredRoles: if this product needs others, list the roles of the parts it can't work without there)");
+  assert.equal(roles({ requiredRoles: "controller,switch,keycap,cable" }, onekey), "pass: All required roles present");
+  assert.match(roles({}, [line("sw", "switch"), line("bulb", "lamp")]), /^flag: design\.json has no requiredRoles/);
   // A product with nothing powered is held too: a missing part isn't an electrical question.
   assert.match(roles({}, [line("br", "bracket")]), /^flag: design\.json has no requiredRoles/);
 });
