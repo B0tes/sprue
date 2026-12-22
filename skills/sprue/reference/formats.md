@@ -17,12 +17,25 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   them, so adding, changing or taking out one leaves `faults.json` current (and `system.json`, which records only
   design.json's `params`). Product code that opens design.json itself (`cad/*.py`, `rules.ts`, a `cad/pcb.mjs` that
   imports `../design.json`) must not read them either; a number a check, the figure or the board needs goes in
-  `params`.
+  `params`. Two params the built-in checks read on any product: `usbBudgetMa`, the mA of the USB port that powers
+  it (500 for a USB 2.0 port once the host configures it, 900 for USB 3, 1500 or 3000 for USB-C only where the
+  source offers it), which `usb-power` holds the BOM's current to, and `requiredRoles`, the roles of the parts it
+  can't work without, separated by commas (`"controller,co2-sensor,display,usb-cable"`), which `bom-roles` finds in
+  the BOM (a keypad with none is held to a keypad's roles).
 - `bom.json`: `{ slug, units, lines: [{ id, name, shortName?, role, process: "buy"|"pcb"|"print"|"cnc"|"sheet",
   qtyPerUnit, spares?, qtyPerBatch?, spec: {}, mpn?, alternates?, file?, notes?, pin?: { supplier, sku? } }] }`.
   The batch needs `qtyPerUnit x units + spares` pieces of a line. `qtyPerBatch` is for one thing the whole batch
   shares (a wire set, a tube of glue): it replaces `qtyPerUnit x units`, and `qtyPerUnit` may then be 0.
   `shortName` is what the figure's readout calls the part ("Hot-swap socket"); the parts list keeps `name`.
+  A line that draws power gives `spec.currentMa`: the most one piece draws, in mA (its datasheet's maximum or peak),
+  or 0 for one that draws nothing of its own (a cable, a connector). `usb-power` adds `currentMa x qtyPerUnit` over
+  those lines (spares and `qtyPerBatch` lines aside) and reads each as drawn from the supply as it is: a ceiling
+  for a part behind a linear or buck regulator, but not behind a boost converter, which draws more than it gives, so
+  give such a part the current at the converter's input. A line whose spec gives a current, a voltage or a power
+  (any key ending in `Ma`, `V`, `W` or `Vf`, such as `peakMa` or `supplyV`) or says how it is wired in (`mcu`,
+  `gpio`, `i2cAddress`, `connector`, `header`), or whose role is `controller`, draws current, and fails the check
+  with no `currentMa`. A part with a radio gives `spec.radio` (`"2.4 GHz Wi-Fi + BT 4.2, on board"`), which
+  `standards` reads.
   `mpn` is the part the design means, and `alternates` the other parts it may be bought as, each a part number with
   any words after it ("Adafruit 5190 (SCD-41, same board)"); `mpn` is text and `alternates` a list of texts. `sprue
   source` holds every offer's `mpn` to them by part number alone. A part number is a word with a letter and a digit
@@ -193,13 +206,13 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   ```ts
   export const rules = [
     {
-      id: "usb-power",
-      title: "Power draw fits the USB budget",
+      id: "lamp-power",
+      title: "The lamp's draw fits its supply",
       scope: "assembly", // "part": one part on its own; "assembly": the parts together
-      needs: ["drawMa", "usbBudgetMa"], // design params: skipped with none of them, fails with only some
+      needs: ["lampMa", "supplyMa"], // design params: skipped with none of them, fails with only some
       run: ({ p, bom }) => ({
-        status: p.drawMa * 1.5 <= p.usbBudgetMa ? "pass" : "fail", // or "flag" for a human decision
-        detail: `${p.drawMa} mA (x1.5 margin) vs ${p.usbBudgetMa} mA`,
+        status: p.lampMa * 1.5 <= p.supplyMa ? "pass" : "fail", // or "flag" for a human decision
+        detail: `${p.lampMa} mA (x1.5 margin) vs ${p.supplyMa} mA`,
       }),
     },
   ];
@@ -217,10 +230,22 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   `"assembly"` for the parts together (a stack-up, a fit, a gap, the current one part draws from another, the product
   tipping), which the inspect gate holds; every gate from Inspect's on holds both. A rule with no `scope` is read as
   part, and `sprue check` names it in one line; a `scope` that is neither fails as `rules:<id>:scope`. The built-in
-  rules (their ids are in `checks.json`) are the keypad's, but for `print-walls`, which runs on any product: of scope part `bom-roles`, `key-count`, `gpio`,
+  rules (their ids are in `checks.json`) are the keypad's, but for `print-walls` and `bom-roles`, which run on any
+  product, and `usb-power` and `standards`, which run on any product something in the BOM powers: of scope part `bom-roles`, `key-count`, `gpio`,
   `mx-plate`, `keys-on-pcb`, `print-walls`, `print-skins` and `standards`, and of scope assembly `controller-zone`,
   `usb-reach`, `lid-headroom`, `socket-headroom`, `screw-engagement`, `insert-depth`, `holes-clear-keys`,
-  `feet-clear-heads` and `usb-power`. `print-walls` and `print-skins`
+  `feet-clear-heads` and `usb-power`. A product is powered when a line has role `controller`, `power-supply`,
+  `power-input` or `battery`, or draws current as `spec.currentMa` above says, or design.json gives `usbBudgetMa`;
+  `usb-power` and `standards` are skipped on any other product, with that reason in `skipped`. `usb-power` sums the
+  lines' `spec.currentMa` and holds the total, with a 1.25 margin, to `usbBudgetMa`: it passes within the margin,
+  flags a total within the budget but not the margin, fails over it or when a line that draws current gives no
+  `currentMa`, and can't run with no `usbBudgetMa`; it names the bought lines it counted as drawing none. A product
+  not powered from a USB port drops it (`{ id: "usb-power", off: true }`) and checks its supply with a rule of its
+  own, as Ponder's `power-budget` does. The keypad's `controllerCurrentMa`, a typical figure the check doubles,
+  stands for its controller's `spec.currentMa` while that line gives none. `standards` flags what selling the
+  product needs: a radio module's FCC ID and the radio directive for a line with `spec.radio`, a USB keyboard's,
+  a digital device's with a controller, or what may apply with none. `bom-roles` finds `requiredRoles` in the BOM
+  and flags a product that isn't a keypad and gives none. `print-walls` and `print-skins`
   hold the keypad's walls (`caseWallMm`, with the walls round its screws and inserts) and skins (the plate, the skin
   over the controller and over the inserts, the tray floor) of the lines with role `case-top` and `case-bottom`,
   where design.json gives their params, to the print shop's least wall for the line's process (`spec.process`, else its material: PETG, PLA and the like are FDM, a bare PA11 or PA12
@@ -247,14 +272,15 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   figure there (so far SLA, which has its `PROCESSES` row and needs a `PRINT_WALLS` one, and metal, which needs
   both), a param that isn't a number, a wall with some of its params but not all, and a part a wall is in with no
   `spec.bboxMm`, or one that isn't three sides in mm, each fail. A rule whose params the design has none of is
-  skipped and listed in `checks.json`'s `skipped` (`[{ id, title, missing }]`); one with some of its params but not
+  skipped and listed in `checks.json`'s `skipped` (`[{ id, title, missing, why? }]`, `why` saying why a rule that
+  reads no param doesn't apply, as `usb-power` on a product nothing powers); one with some of its params but not
   all fails, saying which are missing, since that is most often a param left out. A rule here with a built-in's `id`
   replaces it, scope and all (so give it the scope again); `{ id: "keys-on-pcb", off: true }` drops one that doesn't
   fit this product (say why in `design.md`). Two rules here with the same id fail as `rules:<id>`.
 - `checks.json`: the engineer checks as they last ran, written by `sprue check`, `sprue inspect`, `sprue all` and
   each gate (`sprue accept`, `sprue package`), which run them again on the files as they are. `{ slug, checks: [{
   id, title, status: "pass" | "fail" | "flag", detail, scope: "part" | "assembly" }], failed, flagged, skipped?:
-  [{ id, title, missing }], unscoped?: [id] }`. A check may also carry `lines`, the BOM lines its problem is about
+  [{ id, title, missing, why? }], unscoped?: [id] }`. A check may also carry `lines`, the BOM lines its problem is about
   (the hand-off lists its flag in those parts' `ORDER.md` only; a print check with none, in every print's), and a
   wall check `held`, the printed lines one of its walls is in (only those parts' `ORDER.md` says the wall checks used
   their process's limits). Every check carries its `scope`: the rule's, else `"part"`, and the

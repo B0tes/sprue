@@ -145,16 +145,9 @@ function stability(p, bom, pose) {
 }
 
 export const rules = [
-  {
-    id: "ponder-bom-roles",
-    title: "Every part the design needs is in the BOM",
-    scope: "part",
-    needs: ["requiredRoles"],
-    run: ({ p, bom }) => {
-      const missing = String(p.requiredRoles).split(",").map((r) => r.trim()).filter((r) => qty(bom, r) === 0);
-      return ok(missing.length === 0, missing.length ? `Missing: ${missing.join(", ")}` : "All required roles present");
-    },
-  },
+  // The built-in bom-roles holds design.json's requiredRoles. The built-in usb-power doesn't fit: power-budget holds
+  // every 5 V load against the supply and the USB-C input, and head-voltage the drop up the arm.
+  { id: "usb-power", off: true },
   {
     id: "power-budget",
     title: "5 V load fits the supply with margin",
