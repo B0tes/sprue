@@ -36,7 +36,7 @@ JLCMC ships in the JLCPCB parcel: order the M3 x 8 button head screw in the same
 | ✓ | Every part the design needs is in the BOM | All required roles present |
 | ✓ | Switches, sockets and keycaps match the key grid | 9 keys; switches 9, keycaps 9, sockets 9 |
 | ✓ | Controller has a free GPIO for every directly wired key | 9 keys need 9 GPIO; 26 available |
-| ✓ | Power draw fits the USB budget | 25 mA typical (x2 margin) vs 500 mA from USB 2.0 |
+| ✓ | Power draw fits the USB budget | ctrl 50 mA (design.json controllerCurrentMa 25, a typical figure, doubled for its peak): 50 mA, 62.5 mA with the 1.25 margin, within the 500 mA of design.json's usbBudgetMa. Counted as drawing none, as nothing in their spec says they draw current: sw, sock, cap, ins, scr, feet and cable |
 | ✓ | Plate matches the MX switch standard | Cutout 14 mm (14.0), plate 1.5 mm (1.5), plate top to PCB top 5 mm (5.0) |
 | ✓ | Key grid fits on the PCB | Grid 57.15 x 57.15 mm: 1.92 mm to each side edge, 5.4 mm to the near edge, 31.45 mm left beyond it |
 | ✓ | Controller fits beside the keys and clear of screw holes | Controller y 16.0..37.0 (keys end at 15.55), x -20.5..30.5, holes clear (keep-out 4 mm) |
@@ -49,7 +49,7 @@ JLCMC ships in the JLCPCB parcel: order the M3 x 8 button head screw in the same
 | ✓ | Rubber feet keep screw heads off the desk | Heads 0.00 mm proud of the floor (1.65 mm heads in 1.65 mm counterbores); 4 mm feet leave 4.00 mm to the desk |
 | ⚑ | Printed walls are thick enough to print | Standoff walls 1.8 mm (standoffOuterMm, screwClearanceMm) are under the 2 mm JLC3DP asks of FDM up to 100 mm long; case walls 2.4 mm (caseWallMm) and boss walls 2.1 mm (bossOuterMm, insertOuterMm) are thick enough (printed FDM; top and bot are 99.8 mm long): ask the print shop before ordering |
 | ⚑ | Printed skins are thick enough to print | The plate 1.5 mm (plateThicknessMm), the skin over the controller 1 mm (lidSkinOverControllerMm) and the skin over the inserts 1 mm (plateTopToPcbTopMm, insertLengthMm) are under the 2 mm JLC3DP asks of FDM up to 100 mm long; the tray floor 2 mm (trayFloorMm) is thick enough (printed FDM; top and bot are 99.8 mm long). JLC3DP doesn't say whether its table holds for a horizontal skin: ask the print shop before ordering |
-| ⚑ | Regulatory standards | A USB keyboard is an unintentional radiator: selling it in the US needs FCC Part 15B (EU: CE, EMC directive). Building one for yourself needs nothing. Using a pre-certified Pico doesn't cover the finished product. |
+| ⚑ | Regulatory standards | A USB keyboard is an unintentional radiator: selling it in the US needs FCC Part 15B (EU: the CE mark, under the EMC directive, and RoHS). Building one for yourself needs nothing. A pre-certified controller board (ctrl) doesn't cover the finished product. |
 
 ## Assembly
 1. Order the PCB by hand from pcb/order/, which sprue verify writes once every check passes (start with its README.md, then the ORDER.md of the fab you pick), and the two case prints (fab/top.stl and fab/bottom.stl, PETG, 0.2 mm layers, top printed plate-down).

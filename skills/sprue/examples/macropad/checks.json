@@ -26,7 +26,7 @@
       "id": "usb-power",
       "title": "Power draw fits the USB budget",
       "status": "pass",
-      "detail": "25 mA typical (x2 margin) vs 500 mA from USB 2.0",
+      "detail": "ctrl 50 mA (design.json controllerCurrentMa 25, a typical figure, doubled for its peak): 50 mA, 62.5 mA with the 1.25 margin, within the 500 mA of design.json's usbBudgetMa. Counted as drawing none, as nothing in their spec says they draw current: sw, sock, cap, ins, scr, feet and cable",
       "scope": "assembly"
     },
     {
@@ -131,7 +131,7 @@
       "id": "standards",
       "title": "Regulatory standards",
       "status": "flag",
-      "detail": "A USB keyboard is an unintentional radiator: selling it in the US needs FCC Part 15B (EU: CE, EMC directive). Building one for yourself needs nothing. Using a pre-certified Pico doesn't cover the finished product.",
+      "detail": "A USB keyboard is an unintentional radiator: selling it in the US needs FCC Part 15B (EU: the CE mark, under the EMC directive, and RoHS). Building one for yourself needs nothing. A pre-certified controller board (ctrl) doesn't cover the finished product.",
       "scope": "part"
     }
   ],

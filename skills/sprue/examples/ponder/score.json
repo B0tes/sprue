@@ -47,10 +47,8 @@
     "flagged": 10,
     "ran": 27,
     "skipped": [
-      "bom-roles",
       "key-count",
       "gpio",
-      "usb-power",
       "mx-plate",
       "keys-on-pcb",
       "controller-zone",
