@@ -605,23 +605,23 @@ test("cad/ files that differ only in case are each held to their own exports", (
 test("a check runs, is skipped when the design has none of its params, and fails when it has only some", () => {
   const design = (params: Design["params"]): Design => ({ slug: "t", summary: "", architecture: [], params });
   const keys = { id: "keypad", lines: [] } as unknown as Bom;
-  const all = runChecks(design({ controllerCurrentMa: 50, usbBudgetMa: 500 }), keys);
-  assert.equal(all.checks.find((c) => c.id === "usb-power")?.status, "pass");
+  const all = runChecks(design({ footHeightMm: 4, screwHeadHeightMm: 2, counterboreDepthMm: 1.5 }), keys);
+  assert.equal(all.checks.find((c) => c.id === "feet-clear-heads")?.status, "pass");
   assert.ok(all.skipped?.some((s) => s.id === "mx-plate" && s.missing.join() === "plateCutoutMm,plateThicknessMm,plateTopToPcbTopMm"));
   assert.ok(!all.checks.some((c) => c.id === "mx-plate"));
-  const part = runChecks(design({ controllerCurrentMa: 50 }), keys);
-  const usb = part.checks.find((c) => c.id === "usb-power")!;
-  assert.equal(usb.status, "fail");
-  assert.match(usb.detail, /^Can't run: design.json has controllerCurrentMa but not usbBudgetMa\. Add it, or .*\{ id: "usb-power", off: true \}/);
+  const part = runChecks(design({ footHeightMm: 4 }), keys);
+  const feet = part.checks.find((c) => c.id === "feet-clear-heads")!;
+  assert.equal(feet.status, "fail");
+  assert.match(feet.detail, /^Can't run: design.json has footHeightMm but not screwHeadHeightMm, counterboreDepthMm\. Add them, or .*\{ id: "feet-clear-heads", off: true \}/);
   assert.equal(part.failed, 1);
-  assert.ok(!part.skipped?.some((s) => s.id === "usb-power"));
+  assert.ok(!part.skipped?.some((s) => s.id === "feet-clear-heads"));
   // A rule of rules.ts itself is deleted there, not turned off (that would give its id twice).
   const lamp = { id: "lamp-power", title: "Lamp", needs: ["lampMa", "supplyMa"], run: () => ({ status: "pass" as const, detail: "" }) };
   assert.match(runChecks(design({ lampMa: 100 }), keys, [lamp]).checks.find((c) => c.id === "lamp-power")!.detail, /or if the check doesn't fit this product, delete it from rules\.ts$/);
   // A rule turned off in rules.ts is neither run nor counted as skipped.
-  const off = runChecks(design({ controllerCurrentMa: 50 }), keys, [{ id: "usb-power", off: true }]);
+  const off = runChecks(design({ footHeightMm: 4 }), keys, [{ id: "feet-clear-heads", off: true }]);
   assert.equal(off.failed, 0);
-  assert.ok(!off.skipped?.some((s) => s.id === "usb-power"));
+  assert.ok(!off.skipped?.some((s) => s.id === "feet-clear-heads"));
 });
 
 test("the gates' digest: their code and the drawing kit change it; their tests and pipeline/fx.json, the euro rate, do not", () => {

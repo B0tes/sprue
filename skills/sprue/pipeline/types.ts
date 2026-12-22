@@ -77,8 +77,9 @@ export type Check = {
 };
 export type CheckScope = "part" | "assembly";
 /** A rule that did not run because the design has none of the params it needs: it doesn't apply to this product.
- * One with some of its params but not all fails instead (check.ts), since that is most often a param left out. */
-export type SkippedCheck = { id: string; title: string; missing: string[] };
+ * One with some of its params but not all fails instead (check.ts), since that is most often a param left out.
+ * `why`: for a rule skipped by its own reading of the BOM instead (nothing in the product draws power, say), why. */
+export type SkippedCheck = { id: string; title: string; missing: string[]; why?: string };
 /** `unscoped`: the rules.ts rules that say no scope, read as part. */
 export type Checks = { slug: string; checks: Check[]; failed: number; flagged: number; skipped?: SkippedCheck[]; unscoped?: string[] };
 

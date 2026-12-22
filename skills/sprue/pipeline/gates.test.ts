@@ -111,6 +111,8 @@ test("a failed engineer check makes sprue check exit 1 and say what to do", (t) 
   const fixed = p.run("check", "lid");
   assert.equal(fixed.status, 0, fixed.stdout + fixed.stderr);
   assert.doesNotMatch(fixed.stdout, /check failed/);
+  // The rules skipped are said with why: none of their params, or nothing in a printed lid draws power.
+  assert.match(fixed.stdout, /^checks: \d+ run, 0 failed, \d+ flagged, \d+ skipped \(design\.json has none of their params\): key-count, gpio, .*, 2 skipped \(bom\.json shows nothing that draws power: .*\): usb-power, standards$/m);
 });
 
 test("sprue all exits 1 on a failed check, though it runs to the end", (t) => {
