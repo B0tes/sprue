@@ -22,7 +22,9 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   for a device that connects at USB 3 SuperSpeed; 1500 or 3000 from a USB-C port only where the source advertises
   it), which `usb-power` holds the BOM's current to, and `requiredRoles`, the roles of the parts it can't work
   without, separated by commas (`"controller,co2-sensor,display,usb-cable"`), which `bom-roles` finds in the BOM (a
-  keypad with none, one with switches and keycaps or one of them and `keyRows`, is held to a keypad's roles).
+  keypad with none is held to a keypad's roles: a keypad has lines with role `switch` and `keycap`, or gives its key
+  grid, `keyRows` with `keyCols` or one of them with a switch or keycap line, so a key grid whose BOM lost its keys is
+  still one).
 - `bom.json`: `{ slug, units, lines: [{ id, name, shortName?, role, process: "buy"|"pcb"|"print"|"cnc"|"sheet",
   qtyPerUnit, spares?, qtyPerBatch?, spec: {}, mpn?, alternates?, file?, notes?, pin?: { supplier, sku? } }] }`.
   The batch needs `qtyPerUnit x units + spares` pieces of a line. `qtyPerBatch` is for one thing the whole batch
@@ -218,7 +220,8 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
       id: "lamp-power",
       title: "The lamp's draw fits its supply",
       scope: "assembly", // "part": one part on its own; "assembly": the parts together
-      needs: ["lampMa", "supplyMa"], // design params: skipped with none of them, fails with only some
+      needs: ["lampMa", "supplyMa"], // the design params it reads: fails "Can't run" without them all
+      holds: ["lamp", ["power-supply", "battery"]], // optional: runs only where the BOM has a lamp and a supply
       run: ({ p, bom }) => ({
         status: p.lampMa * 1.5 <= p.supplyMa ? "pass" : "fail", // or "flag" for a human decision
         detail: `${p.lampMa} mA (x1.5 margin) vs ${p.supplyMa} mA`,
@@ -240,7 +243,29 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   tipping), which the inspect gate holds; every gate from Inspect's on holds both. A rule with no `scope` is read as
   part, and `sprue check` names it in one line; a `scope` that is neither fails as `rules:<id>:scope`. The built-in
   rules (their ids are in `checks.json`) are the keypad's, but for `print-walls` and `bom-roles`, which run on any
-  product, and `usb-power` and `standards`, which run on any product something in the BOM powers: of scope part `bom-roles`, `key-count`, `gpio`,
+  product, and `usb-power` and `standards`, which run on any product something in the BOM powers. `holds` names the
+  parts a rule holds, each a BOM role or a list of roles any one of which will do: the rule runs only on a product
+  whose BOM has a line for each, and is skipped on any other, whatever its params, with the first it has none of in
+  `skipped` (`bom.json has no line with role feet`); where it runs, any of its `needs` design.json lacks fails it
+  ("Can't run", naming them, or with none, naming the parts). A rule with no `holds` is skipped where design.json has
+  none of its `needs`, and fails with only some; a `holds` that is empty or isn't roles fails as `rules:<id>:holds`. Each of the
+  keypad's own holds a keypad (lines with role `switch` and `keycap`, or design.json's key grid: `keyRows` with
+  `keyCols`, or one of them with a switch or keycap line) and names the other parts it holds, so no param named as
+  the keypad names it pulls one in but the key grid, which makes a product a keypad: `key-count` the keypad alone (so
+  a key grid whose BOM lost or renamed its keys fails it), and each of the others its keys too, a line with role
+  `switch` or `keycap` (so a grid of other buttons runs none of them; one that isn't a keypad at all gives
+  `requiredRoles` and drops `key-count` in `rules.ts`): `gpio` a `controller`, `mx-plate` the plate (a `case-top`,
+  the keypad's lid, or a line with role `plate`), `keys-on-pcb` a `pcb` (role `pcb`, or where no line has it, one
+  whose process is pcb that isn't a plate or case, in a rule's `holds` too), `controller-zone` a controller and a pcb, `usb-reach` a pcb, a controller and a case-top or `case-bottom`,
+  `lid-headroom` a controller and a case-top, `socket-headroom` a `switch-socket` and a case-bottom,
+  `screw-engagement` a pcb, a case-bottom, a `fastener-screw` and a `fastener` (the insert), `insert-depth` a
+  fastener and a case-top, `holes-clear-keys` a pcb and a case-top, `feet-clear-heads` a case-bottom, `feet` and a
+  fastener-screw, and `print-skins` a case-top or case-bottom (a printed lid's plate and skin over the controller,
+  which it can't run without, its skin over the inserts where it has them, and the tray floor where design.json gives
+  `trayFloorMm`). The board has screw holes where a line has role fastener-screw or design.json gives `holeInsetMm`
+  or `holeKeepoutMm` (the board's code drills them by `holeInsetMm`), whatever the BOM calls the screws:
+  `controller-zone` holds the controller clear of them only then, and `holes-clear-keys` is skipped on a board with
+  none. Of scope part are `bom-roles`, `key-count`, `gpio`,
   `mx-plate`, `keys-on-pcb`, `print-walls`, `print-skins` and `standards`, and of scope assembly `controller-zone`,
   `usb-reach`, `lid-headroom`, `socket-headroom`, `screw-engagement`, `insert-depth`, `holes-clear-keys`,
   `feet-clear-heads` and `usb-power`. A product is powered when a line has role `controller`, `power-supply`,
@@ -262,7 +287,9 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   a digital device's with a controller (a line with role `controller`, or whose spec gives `mcu` or `soc`), or what
   may apply with none. `bom-roles` finds `requiredRoles` in the BOM, holds a keypad that gives none to a keypad's
   roles (saying so, and how to hold it to its own), and flags any other product that gives none. `print-walls` and `print-skins`
-  hold the keypad's walls (`caseWallMm`, with the walls round its screws and inserts) and skins (the plate, the skin
+  hold the keypad's walls (`caseWallMm`, with the walls round its screws where the board has screw holes or design.json
+  gives `screwClearanceMm`, and round its inserts where a line has role `fastener` or design.json gives
+  `insertLengthMm` or `insertOuterMm`) and skins (the plate, the skin
   over the controller and over the inserts, the tray floor) of the lines with role `case-top` and `case-bottom`,
   where design.json gives their params, to the print shop's least wall for the line's process (`spec.process`, else its material: PETG, PLA and the like are FDM, a bare PA11 or PA12
   MJF or SLS, a resin or an "ABS-like" SLA; a nylon with anything after its grade but the word nylon, such as
@@ -287,10 +314,12 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   `PRINT_WALLS` in `pipeline/stages/check.ts`, and each process's names and materials `PROCESSES`; a process with no
   figure there (so far SLA, which has its `PROCESSES` row and needs a `PRINT_WALLS` one, and metal, which needs
   both), a param that isn't a number, a wall with some of its params but not all, and a part a wall is in with no
-  `spec.bboxMm`, or one that isn't three sides in mm, each fail. A rule whose params the design has none of is
-  skipped and listed in `checks.json`'s `skipped` (`[{ id, title, missing, why? }]`, `why` saying why a rule that
-  reads no param doesn't apply, as `usb-power` on a product nothing powers); one with some of its params but not
-  all fails, saying which are missing, since that is most often a param left out. A rule here with a built-in's `id`
+  `spec.bboxMm`, or one that isn't three sides in mm, each fail. A rule that doesn't apply is skipped and listed in
+  `checks.json`'s `skipped` (`[{ id, title, missing, why? }]`): one with `holds` where the BOM lacks a part it holds,
+  `why` saying which, with `missing` empty; one with no `holds` whose params the design has none of, `missing`
+  naming them; and either where its own reading of the BOM says so, `why` saying why (`usb-power` on a product
+  nothing powers). One that runs with some of its params but not all fails, saying which are missing, since that is
+  most often a param left out, and so does one with `holds` that runs with none of them. A rule here with a built-in's `id`
   replaces it, scope and all (so give it the scope again); `{ id: "keys-on-pcb", off: true }` drops one that doesn't
   fit this product (say why in `design.md`). Two rules here with the same id fail as `rules:<id>`.
 - `checks.json`: the engineer checks as they last ran, written by `sprue check`, `sprue inspect`, `sprue all` and

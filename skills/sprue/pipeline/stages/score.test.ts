@@ -602,25 +602,58 @@ test("cad/ files that differ only in case are each held to their own exports", (
   }
 });
 
-test("a check runs, is skipped when the design has none of its params, and fails when it has only some", () => {
+test("a check runs, is skipped when the product lacks the parts it holds or the params a rules.ts rule names, and fails when it has only some", () => {
   const design = (params: Design["params"]): Design => ({ slug: "t", summary: "", architecture: [], params });
-  const keys = { id: "keypad", lines: [] } as unknown as Bom;
-  const all = runChecks(design({ footHeightMm: 4, screwHeadHeightMm: 2, counterboreDepthMm: 1.5 }), keys);
+  const line = (id: string, role: string, process: Bom["lines"][number]["process"] = "buy") => ({ id, name: id, role, process, qtyPerUnit: 1, spec: {} });
+  // A keypad's tray screwed shut, on feet: the parts feet-clear-heads holds.
+  const keys = [line("sw", "switch"), line("cap", "keycap")];
+  const tray = { slug: "t", units: 1, lines: [...keys, line("bot", "case-bottom", "print"), line("feet", "feet"), line("scr", "fastener-screw")] } as Bom;
+  const all = runChecks(design({ footHeightMm: 4, screwHeadHeightMm: 2, counterboreDepthMm: 1.5, plateCutoutMm: 14, plateThicknessMm: 1.5, plateTopToPcbTopMm: 5 }), tray);
   assert.equal(all.checks.find((c) => c.id === "feet-clear-heads")?.status, "pass");
-  assert.ok(all.skipped?.some((s) => s.id === "mx-plate" && s.missing.join() === "plateCutoutMm,plateThicknessMm,plateTopToPcbTopMm"));
+  // A check doesn't hold a product without a part it names, whatever params it has: a plate check, one with no plate.
+  assert.deepEqual(all.skipped?.find((s) => s.id === "mx-plate"), { id: "mx-plate", title: "Plate matches the MX switch standard", missing: [],
+    why: "bom.json has no line with role case-top or plate" });
   assert.ok(!all.checks.some((c) => c.id === "mx-plate"));
-  const part = runChecks(design({ footHeightMm: 4 }), keys);
+  const part = runChecks(design({ footHeightMm: 4 }), tray);
   const feet = part.checks.find((c) => c.id === "feet-clear-heads")!;
   assert.equal(feet.status, "fail");
   assert.match(feet.detail, /^Can't run: design.json has footHeightMm but not screwHeadHeightMm, counterboreDepthMm\. Add them, or .*\{ id: "feet-clear-heads", off: true \}/);
-  assert.equal(part.failed, 1);
+  // (Its keys make it a keypad, held to a keypad's roles and key grid, which it doesn't give.)
+  assert.deepEqual(part.checks.filter((c) => c.status === "fail").map((c) => c.id), ["bom-roles", "key-count", "feet-clear-heads"]);
   assert.ok(!part.skipped?.some((s) => s.id === "feet-clear-heads"));
-  // A rule of rules.ts itself is deleted there, not turned off (that would give its id twice).
+  // With its parts and none of its params, it fails rather than doesn't run, naming the parts.
+  assert.equal(runChecks(design({}), tray).checks.find((c) => c.id === "feet-clear-heads")!.detail,
+    `Can't run: the parts it holds are there (sw, cap, bot, feet and scr), but design.json has none of its params: footHeightMm, screwHeadHeightMm, counterboreDepthMm. Add them, or if the check doesn't fit this product, drop it in rules.ts with { id: "feet-clear-heads", off: true }`);
+  // Feet, screws and a lid with no keys (the CO2 monitor's lid is at its back; a box's could be a tray): a keypad name
+  // pulls nothing in.
+  for (const role of ["case-back", "case-bottom"]) {
+    const co2 = runChecks(design({ footHeightMm: 4 }), { ...tray, lines: [line("lid", role, "print"), line("feet", "feet"), line("scr", "fastener-screw")] });
+    assert.ok(!co2.checks.some((c) => c.id === "feet-clear-heads"), role);
+    assert.equal(co2.skipped?.find((s) => s.id === "feet-clear-heads")?.why, "bom.json has no keys: no lines with role switch and keycap, and design.json gives no key grid (keyRows with keyCols, or one of them with a switch or keycap)", role);
+  }
+  // A rule of rules.ts that names no parts is skipped with none of its params, and deleted there, not turned off (that
+  // would give its id twice).
   const lamp = { id: "lamp-power", title: "Lamp", needs: ["lampMa", "supplyMa"], run: () => ({ status: "pass" as const, detail: "" }) };
-  assert.match(runChecks(design({ lampMa: 100 }), keys, [lamp]).checks.find((c) => c.id === "lamp-power")!.detail, /or if the check doesn't fit this product, delete it from rules\.ts$/);
+  assert.deepEqual(runChecks(design({}), tray, [lamp]).skipped?.find((s) => s.id === "lamp-power"), { id: "lamp-power", title: "Lamp", missing: ["lampMa", "supplyMa"] });
+  assert.match(runChecks(design({ lampMa: 100 }), tray, [lamp]).checks.find((c) => c.id === "lamp-power")!.detail, /or if the check doesn't fit this product, delete it from rules\.ts$/);
+  // One that names its parts runs where they are, and with none of its params fails, saying which they are.
+  const held = { ...lamp, holds: ["lamp", ["battery", "power-supply"]] };
+  const lit = { ...tray, lines: [line("bulb", "lamp"), line("psu", "power-supply")] };
+  assert.equal(runChecks(design({}), lit, [held]).checks.find((c) => c.id === "lamp-power")!.detail,
+    "Can't run: the parts it holds are there (bulb and psu), but design.json has none of its params: lampMa, supplyMa. Add them, or if the check doesn't fit this product, delete it from rules.ts");
+  assert.equal(runChecks(design({ lampMa: 1, supplyMa: 2 }), { ...lit, lines: [line("bulb", "lamp")] }, [held]).skipped?.find((s) => s.id === "lamp-power")?.why,
+    "bom.json has no line with role battery or power-supply");
+  // A line two of its parts name is named once.
+  assert.match(runChecks(design({}), lit, [{ ...lamp, holds: ["lamp", ["lamp", "battery"]] }]).checks.find((c) => c.id === "lamp-power")!.detail, /^Can't run: the parts it holds are there \(bulb\), /);
+  // A holds that isn't roles, or names none, fails, and the rule is held as one that names no parts.
+  for (const bad of ["lamp", [3], [[]], [""], []]) {
+    const odd = runChecks(design({}), lit, [{ ...lamp, holds: bad } as unknown as typeof lamp]);
+    assert.equal(odd.checks.find((c) => c.id === "rules:lamp-power:holds")?.status, "fail", JSON.stringify(bad));
+    assert.deepEqual(odd.skipped?.find((s) => s.id === "lamp-power")?.missing, ["lampMa", "supplyMa"], JSON.stringify(bad));
+  }
   // A rule turned off in rules.ts is neither run nor counted as skipped.
-  const off = runChecks(design({ footHeightMm: 4 }), keys, [{ id: "feet-clear-heads", off: true }]);
-  assert.equal(off.failed, 0);
+  const off = runChecks(design({ footHeightMm: 4 }), tray, [{ id: "feet-clear-heads", off: true }]);
+  assert.deepEqual(off.checks.filter((c) => c.status === "fail").map((c) => c.id), ["bom-roles", "key-count"]);
   assert.ok(!off.skipped?.some((s) => s.id === "feet-clear-heads"));
 });
 

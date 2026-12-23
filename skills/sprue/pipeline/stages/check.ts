@@ -1,10 +1,15 @@
 // The engineer checks. Each check reads design params and BOM lines and either passes, fails (the thing won't work
 // or won't fit) or flags (needs a human decision), and has a scope: a part on its own, which Design's gate holds, or
 // the parts together, which Inspect's holds.
-// A check whose params the design has none of is skipped (listed in checks.json `skipped`), and so is one whose own
-// reading of the BOM says it doesn't apply (the power and standards checks on a product nothing says is powered),
-// so the same list grows across products on the reference ladder; one with some of its params but not all fails, since that is most
-// often a param left out, and a check that quietly doesn't run is how a fault gets through. A product can add its own rules in
+// A check that names the parts it holds by their BOM roles (`holds`: the keypad's, each a keypad, its keys and its
+// board, controller, case, screws or feet) runs only on a product that has them, and is skipped on any other whatever
+// its params are called, so no param that shares a keypad name pulls one in but design.json's key grid, which makes a
+// keypad (its key count then runs, though the BOM lost its keys); where it runs, a param it needs that the design lacks
+// fails it. One that names none is skipped where the design has none of its params. Either is listed in
+// checks.json `skipped`, and so is one whose own reading of the BOM says it doesn't apply (the power and standards
+// checks on a product nothing says is powered), so the same list grows across products on the reference ladder; one
+// with some of its params but not all fails, since that is most often a param left out, and a check that quietly
+// doesn't run is how a fault gets through. A product can add its own rules in
 // products/<slug>/rules.ts (export const rules: Rule[]), which run after these; a rule there with the id of
 // one of these replaces it, and { id, off: true } drops it.
 
@@ -26,6 +31,11 @@ export type Rule = {
   /** Why the rule doesn't apply to this product, read from bom.json (nothing in it draws power, say), or nothing: a rule
    * skipped so is listed in checks.json `skipped` with this reason, never read as a pass. */
   skip?: (c: Ctx) => string | undefined;
+  /** The parts it holds, each by its BOM role or a list of roles any one of which will do (and for a built-in, a
+   * keypad): it runs only on a product that has each, and is skipped on any other, saying the first it has none of,
+   * whatever params design.json has; where it runs, any of its needs design.json lacks fails it ("Can't run"). A rule
+   * that names none is skipped where design.json has none of its needs. */
+  holds?: Part[];
 };
 
 const n = (c: Ctx, k: string) => Number(c.p[k]);
@@ -327,13 +337,55 @@ function batteryOnly(c: Pick<Ctx, "p" | "bom">): string | undefined {
 }
 /** The standards hold what is in the product: design.json's USB figures alone don't make a bracket electrical. */
 const unpoweredBom = (c: Pick<Ctx, "p" | "bom">) => poweredBy({ p: {}, bom: c.bom }) ? undefined : unpowered(c) ?? NOTHING;
-/** A keypad: it has switches and keycaps, or one of them and the key grid's rows (a lamp's switch, or a set of keycaps
- * sold on its own, doesn't make one). */
+/** A keypad: it has switches and keycaps, or design.json gives its key grid (keyRows with keyCols, or one of them with
+ * a switch or keycap line). A lamp's switch, or a set of keycaps sold on its own, doesn't make one; a key grid does,
+ * though the BOM has lost its keys or calls them otherwise, so its key count runs and says so. */
 const isKeypad = (c: Pick<Ctx, "p" | "bom">) => {
   const has = (r: string) => c.bom.lines.some((l) => l.role === r);
-  return (has("switch") && has("keycap")) || ((has("switch") || has("keycap")) && "keyRows" in c.p);
+  const grid = ["keyRows", "keyCols"].filter((k) => k in c.p).length;
+  return (has("switch") && has("keycap")) || grid === 2 || (grid === 1 && (has("switch") || has("keycap")));
 };
 const KEYPAD_ROLES = ["controller", "switch", "keycap", "pcb", "case-top", "case-bottom", "fastener-screw", "cable"];
+/** A part a rule holds (`holds`): a BOM role, a list of roles any one of which will do (`pcb` is also, where no line has
+ * that role, a line a PCB fab makes that isn't a plate or case, as the scorer reads a board), or KEYPAD, a keypad
+ * (isKeypad), which only a built-in names. */
+const KEYPAD = Symbol("keypad");
+export type Part = string | string[] | typeof KEYPAD;
+const CASE = ["case-top", "case-bottom"];
+/** A keypad with its keys in the BOM: what the keypad's checks hold but its key count, which a key grid alone runs. */
+const KEYS: Part[] = [KEYPAD, ["switch", "keycap"]];
+/** Parts of their own, though a PCB fab may make them (an FR4 plate), not a board. */
+const NOT_BOARD = ["plate", "case-top", "case-bottom"];
+const rolesOf = (part: string | string[]) => (typeof part === "string" ? [part] : part);
+/** The lines of a part: those with its role (or one of its roles), or a keypad's switches and keycaps. */
+const partLines = (c: Pick<Ctx, "p" | "bom">, part: Part): BomLine[] => {
+  if (part === KEYPAD) return c.bom.lines.filter((l) => l.role === "switch" || l.role === "keycap");
+  const roles = rolesOf(part), own = c.bom.lines.filter((l) => roles.includes(l.role));
+  if (!roles.includes("pcb") || c.bom.lines.some((l) => l.role === "pcb")) return own;
+  return [...own, ...c.bom.lines.filter((l) => l.process === "pcb" && !roles.includes(l.role) && !NOT_BOARD.includes(l.role))];
+};
+/** Whether the product has a part: a keypad by isKeypad (its key grid makes one with no key lines), any other by a line. */
+const hasPart = (c: Pick<Ctx, "p" | "bom">, part: Part) => (part === KEYPAD ? isKeypad(c) : partLines(c, part).length > 0);
+/** Why a rule doesn't hold this product: the first of the parts it holds that it has none of, or nothing. */
+function lacks(c: Pick<Ctx, "p" | "bom">, holds: Part[]): string | undefined {
+  const part = holds.find((x) => !hasPart(c, x));
+  if (part === undefined) return undefined;
+  if (part === KEYPAD) return "bom.json has no keys: no lines with role switch and keycap, and design.json gives no key grid (keyRows with keyCols, or one of them with a switch or keycap)";
+  return `bom.json has no line with role ${list(rolesOf(part), "or")}${rolesOf(part).includes("pcb") ? " or process pcb (but a plate or case)" : ""}`;
+}
+/** What a rule holds, as the product has them: each part's lines. */
+const heldParts = (c: Pick<Ctx, "p" | "bom">, holds: Part[]) => [...new Set(holds.flatMap((x) => partLines(c, x).map((l) => l.id)))];
+/** A rules.ts rule's holds as check.ts reads it (rules.ts is not type-checked): a list, not empty, of roles and lists of
+ * roles. */
+const goodHolds = (h: unknown): h is Part[] => Array.isArray(h) && h.length > 0 && h.every((x) => (typeof x === "string" && x !== "") ||
+  (Array.isArray(x) && x.length > 0 && x.every((y) => typeof y === "string" && y !== "")));
+/** The board's screw holes: where a line has role fastener-screw, or design.json places them (holeInsetMm, by which the
+ * board's code drills them, or holeKeepoutMm), whatever the BOM calls its screws. */
+const HOLE_PARAMS = ["holeInsetMm", "holeKeepoutMm"];
+const screwHoles = (c: Pick<Ctx, "p" | "bom">) => partLines(c, "fastener-screw").length > 0 || HOLE_PARAMS.some((k) => k in c.p);
+const NO_HOLES = "the board has no screw holes: bom.json has no line with role fastener-screw, and design.json has no holeInsetMm or holeKeepoutMm";
+/** Heat-set inserts: a line with role fastener, or design.json's insertLengthMm or insertOuterMm. */
+const inserts = (c: Pick<Ctx, "p" | "bom">) => partLines(c, "fastener").length > 0 || ["insertLengthMm", "insertOuterMm"].some((k) => k in c.p);
 /** The margin the power check holds a product's peak draw to: the supply runs at no more than 80% of what it gives. */
 const POWER_MARGIN = 1.25;
 const USB_BUDGETS = "500 for a USB 2.0 device such as a Pico once the host configures it, and no more from a USB 3 port; 900 only for a device that connects at USB 3 SuperSpeed; 1500 or 3000 from a USB-C port only where the source advertises it";
@@ -423,7 +475,8 @@ function standards(c: Ctx): string {
 }
 
 // Each says its scope: "part", one part on its own, held at Design's gate, or "assembly", the parts together, held at
-// Inspect's (a mating stack-up, a fit, a clearance, the power one part draws from another).
+// Inspect's (a mating stack-up, a fit, a clearance, the power one part draws from another). The keypad's say the parts
+// they hold (`holds`), so they run on a product with those parts, whatever its params are called, and on no other.
 const rules: Rule[] = [
   {
     id: "bom-roles",
@@ -451,6 +504,7 @@ const rules: Rule[] = [
     id: "key-count",
     title: "Switches, sockets and keycaps match the key grid",
     scope: "part",
+    holds: [KEYPAD],
     needs: ["keyRows", "keyCols"],
     run: (c) => {
       const keys = n(c, "keyRows") * n(c, "keyCols");
@@ -463,6 +517,7 @@ const rules: Rule[] = [
     id: "gpio",
     title: "Controller has a free GPIO for every directly wired key",
     scope: "part",
+    holds: [...KEYS, "controller"],
     needs: ["keyRows", "keyCols", "controllerFreeGpio"],
     run: (c) => {
       const keys = n(c, "keyRows") * n(c, "keyCols");
@@ -482,6 +537,7 @@ const rules: Rule[] = [
     id: "mx-plate",
     title: "Plate matches the MX switch standard",
     scope: "part",
+    holds: [...KEYS, ["case-top", "plate"]],
     needs: ["plateCutoutMm", "plateThicknessMm", "plateTopToPcbTopMm"],
     run: (c) => {
       const cut = n(c, "plateCutoutMm"), t = n(c, "plateThicknessMm"), drop = n(c, "plateTopToPcbTopMm");
@@ -493,6 +549,7 @@ const rules: Rule[] = [
     id: "keys-on-pcb",
     title: "Key grid fits on the PCB",
     scope: "part",
+    holds: [...KEYS, "pcb"],
     needs: ["keyCols", "keyRows", "keyPitchMm", "pcbWidthMm", "pcbEdgeToKeyMm"],
     run: (c) => {
       // The grid is centred across the board and starts pcbEdgeToKeyMm from its near edge (cad/_params.py).
@@ -508,8 +565,18 @@ const rules: Rule[] = [
     id: "controller-zone",
     title: "Controller fits beside the keys and clear of screw holes",
     scope: "assembly",
-    needs: ["controllerLengthMm", "controllerWidthMm", "controllerCenterXMm", "controllerCenterYMm", "pcbHeightMm"],
+    holds: [...KEYS, "controller", "pcb"],
+    needs: ["controllerLengthMm", "controllerWidthMm", "controllerCenterXMm", "controllerCenterYMm", "pcbHeightMm", "pcbWidthMm",
+      "keyRows", "keyPitchMm", "pcbEdgeToKeyMm"],
     run: (c) => {
+      // The controller keeps clear of the board's screw holes, where it has any.
+      const holes = screwHoles(c), unsaid = HOLE_PARAMS.filter((k) => !(k in c.p));
+      if (holes && unsaid.length) {
+        const screws = partLines(c, "fastener-screw").map((l) => l.id), them = unsaid.length > 1 ? "them" : "it";
+        return { status: "fail", detail: screws.length
+          ? `Can't run: ${list(screws)} ${screws.length > 1 ? "have" : "has"} role fastener-screw, so the board may have screw holes, which the controller keeps clear of, but design.json has no ${list(unsaid)}. Add ${them}, or if the board has no holes, drop the check in rules.ts with { id: "controller-zone", off: true } and hold the controller clear of the keys with a rule of its own`
+          : `Can't run: design.json gives ${list(HOLE_PARAMS.filter((k) => k in c.p))}, so the board has screw holes, which the controller keeps clear of, but not ${list(unsaid)}. Add ${them}, or if the check doesn't fit this product, drop it in rules.ts with { id: "controller-zone", off: true }` };
+      }
       const pitch = n(c, "keyPitchMm"), H = n(c, "pcbHeightMm"), W = n(c, "pcbWidthMm");
       const keysTop = -H / 2 + n(c, "pcbEdgeToKeyMm") + n(c, "keyRows") * pitch;
       const y0 = n(c, "controllerCenterYMm") - n(c, "controllerWidthMm") / 2;
@@ -519,25 +586,29 @@ const rules: Rule[] = [
       const holeY = H / 2 - n(c, "holeInsetMm"), holeX = W / 2 - n(c, "holeInsetMm");
       const keep = n(c, "holeKeepoutMm");
       const clearKeys = y0 >= keysTop;
-      const clearHoles = [-holeX, holeX].every((hx) => {
+      const clearHoles = !holes || [-holeX, holeX].every((hx) => {
         const dx = Math.max(x0 - hx, 0, hx - x1), dy = Math.max(y0 - holeY, 0, holeY - y1);
         return Math.hypot(dx, dy) >= keep;
       });
       const onBoard = x0 >= -W / 2 - 0.01 && x1 <= W / 2 + 0.01 && y1 <= H / 2;
       return ok(clearKeys && clearHoles && onBoard,
         `Controller y ${y0.toFixed(1)}..${y1.toFixed(1)} (keys end at ${keysTop.toFixed(2)}), x ${x0}..${x1}, ` +
-        `holes ${clearHoles ? "clear" : "too close"} (keep-out ${keep} mm)`);
+        (holes ? `holes ${clearHoles ? "clear" : "too close"} (keep-out ${keep} mm)` : "no screw holes (no line with role fastener-screw, and design.json has no holeInsetMm or holeKeepoutMm)"));
     },
   },
   {
     id: "usb-reach",
     title: "USB plug can seat through the case wall",
     scope: "assembly",
-    needs: ["controllerCenterXMm", "controllerLengthMm", "caseClearanceMm", "caseWallMm", "usbMaxRecessMm"],
+    holds: [...KEYS, "pcb", "controller", CASE],
+    needs: ["controllerCenterXMm", "controllerLengthMm", "caseClearanceMm", "caseWallMm", "usbMaxRecessMm", "pcbWidthMm"],
     run: (c) => {
       const edge = n(c, "pcbWidthMm") / 2 - (n(c, "controllerCenterXMm") + n(c, "controllerLengthMm") / 2);
       const recess = edge + n(c, "caseClearanceMm") + n(c, "caseWallMm");
       if (recess <= n(c, "usbMaxRecessMm")) return ok(true, `Port ${recess.toFixed(1)} mm behind the outer wall`);
+      // Deeper than that, the plug's overmold goes into the opening, and the check reads their sizes.
+      const sizes = ["usbOpeningWidthMm", "usbOpeningHeightMm", "usbOvermoldWidthMm", "usbOvermoldHeightMm"].filter((k) => !(k in c.p));
+      if (sizes.length) return { status: "fail", detail: `Can't run: the port is ${recess.toFixed(1)} mm behind the outer wall, more than usbMaxRecessMm, so the plug's overmold must enter the opening, but design.json has no ${list(sizes)}. Add ${sizes.length > 1 ? "them" : "it"}, or if the check doesn't fit this product, drop it in rules.ts with { id: "usb-reach", off: true }` };
       const fits = n(c, "usbOpeningWidthMm") >= n(c, "usbOvermoldWidthMm") && n(c, "usbOpeningHeightMm") >= n(c, "usbOvermoldHeightMm");
       return ok(fits,
         `Port ${recess.toFixed(1)} mm behind the outer wall, so the plug's overmold must enter the opening: ` +
@@ -548,7 +619,8 @@ const rules: Rule[] = [
     id: "lid-headroom",
     title: "Lid clears the controller and its USB connector",
     scope: "assembly",
-    needs: ["plateTopToPcbTopMm", "lidSkinOverControllerMm", "controllerHeightAbovePcbMm"],
+    holds: [...KEYS, "controller", "case-top"],
+    needs: ["plateTopToPcbTopMm", "lidSkinOverControllerMm", "controllerHeightAbovePcbMm", "minClearanceMm"],
     run: (c) => {
       const cavity = n(c, "plateTopToPcbTopMm") - n(c, "lidSkinOverControllerMm");
       const gap = cavity - n(c, "controllerHeightAbovePcbMm");
@@ -559,7 +631,8 @@ const rules: Rule[] = [
     id: "socket-headroom",
     title: "Hot-swap sockets clear the tray floor",
     scope: "assembly",
-    needs: ["standoffHeightMm", "socketHeightMm"],
+    holds: [...KEYS, "switch-socket", "case-bottom"],
+    needs: ["standoffHeightMm", "socketHeightMm", "minClearanceMm"],
     run: (c) => {
       const gap = n(c, "standoffHeightMm") - n(c, "socketHeightMm");
       return ok(gap >= n(c, "minClearanceMm"), `${n(c, "standoffHeightMm")} mm standoffs, ${n(c, "socketHeightMm")} mm sockets: ${gap.toFixed(2)} mm clear`);
@@ -569,7 +642,8 @@ const rules: Rule[] = [
     id: "screw-engagement",
     title: "Screws reach the inserts without bottoming out",
     scope: "assembly",
-    needs: ["screwLengthMm", "trayFloorMm", "standoffHeightMm", "pcbThicknessMm", "insertLengthMm"],
+    holds: [...KEYS, "pcb", "case-bottom", "fastener-screw", "fastener"],
+    needs: ["screwLengthMm", "trayFloorMm", "standoffHeightMm", "pcbThicknessMm", "insertLengthMm", "screwHeadHeightMm", "minThreadEngagementMm"],
     run: (c) => {
       const through = n(c, "trayFloorMm") - n(c, "screwHeadHeightMm") + n(c, "standoffHeightMm") + n(c, "pcbThicknessMm");
       const engage = n(c, "screwLengthMm") - through;
@@ -581,6 +655,7 @@ const rules: Rule[] = [
     id: "insert-depth",
     title: "Heat-set inserts fit inside the bosses with a closed top",
     scope: "assembly",
+    holds: [...KEYS, "fastener", "case-top"],
     needs: ["insertLengthMm", "plateTopToPcbTopMm", "minSkinOverInsertMm"],
     run: (c) => {
       const skin = n(c, "plateTopToPcbTopMm") - n(c, "insertLengthMm");
@@ -591,6 +666,8 @@ const rules: Rule[] = [
     id: "holes-clear-keys",
     title: "Screw bosses clear the switch housings",
     scope: "assembly",
+    holds: [...KEYS, "pcb", "case-top"],
+    skip: (c) => (screwHoles(c) ? undefined : NO_HOLES),
     needs: ["keyRows", "keyCols", "keyPitchMm", "pcbWidthMm", "pcbHeightMm", "pcbEdgeToKeyMm", "holeInsetMm", "plateCutoutMm", "bossOuterMm"],
     run: (c) => {
       // Each boss runs from the PCB up to the plate, beside the switches' lower housings (the plate cutout square).
@@ -613,6 +690,7 @@ const rules: Rule[] = [
     id: "feet-clear-heads",
     title: "Rubber feet keep screw heads off the desk",
     scope: "assembly",
+    holds: [...KEYS, "case-bottom", "feet", "fastener-screw"],
     needs: ["footHeightMm", "screwHeadHeightMm", "counterboreDepthMm"],
     run: (c) => {
       const proud = Math.max(0, n(c, "screwHeadHeightMm") - n(c, "counterboreDepthMm"));
@@ -632,21 +710,31 @@ const rules: Rule[] = [
     run: (c) => printWalls(c, [
       { name: "case walls", from: ["caseWallMm"], mm: n(c, "caseWallMm"), parts: printed(c, "case-top", "case-bottom"), optional: true, many: true },
       // The walls round each screw's hole in the tray's standoffs and round each insert in the lid's bosses.
-      { name: "standoff walls", from: ["standoffOuterMm", "screwClearanceMm"], mm: (n(c, "standoffOuterMm") - n(c, "screwClearanceMm")) / 2, parts: printed(c, "case-bottom"), fastener: true, optional: true, many: true },
-      { name: "boss walls", from: ["bossOuterMm", "insertOuterMm"], mm: (n(c, "bossOuterMm") - n(c, "insertOuterMm")) / 2, parts: printed(c, "case-top"), fastener: true, optional: true, many: true },
+      { name: "standoff walls", from: ["standoffOuterMm", "screwClearanceMm"], mm: (n(c, "standoffOuterMm") - n(c, "screwClearanceMm")) / 2, parts: screwHoles(c) || "screwClearanceMm" in c.p ? printed(c, "case-bottom") : [], fastener: true, optional: true, many: true },
+      { name: "boss walls", from: ["bossOuterMm", "insertOuterMm"], mm: (n(c, "bossOuterMm") - n(c, "insertOuterMm")) / 2, parts: inserts(c) ? printed(c, "case-top") : [], fastener: true, optional: true, many: true },
     ], { id: "print-walls" }),
   },
   {
     id: "print-skins",
     title: "Printed skins are thick enough to print",
     scope: "part",
-    needs: ["plateThicknessMm", "lidSkinOverControllerMm"],
-    run: (c) => printWalls(c, [
-      { name: "the plate", from: ["plateThicknessMm"], mm: n(c, "plateThicknessMm"), parts: printed(c, "case-top") },
-      { name: "the skin over the controller", from: ["lidSkinOverControllerMm"], mm: n(c, "lidSkinOverControllerMm"), parts: printed(c, "case-top") },
-      { name: "the skin over the inserts", from: ["plateTopToPcbTopMm", "insertLengthMm"], mm: n(c, "plateTopToPcbTopMm") - n(c, "insertLengthMm"), parts: printed(c, "case-top"), optional: true },
-      { name: "the tray floor", from: ["trayFloorMm"], mm: n(c, "trayFloorMm"), parts: printed(c, "case-bottom"), optional: true },
-    ], { skins: true, of: c.bom.lines.filter((l) => l.role === "case-top" || l.role === "case-bottom"), none: "No line with role case-top or case-bottom is printed", id: "print-skins" }),
+    holds: [...KEYS, CASE],
+    needs: [],
+    run: (c) => {
+      // A printed lid's plate and skin over the controller, and over its inserts where it has them; the tray's floor
+      // where design.json gives it.
+      const lid = printed(c, "case-top"), unsaid = ["plateThicknessMm", "lidSkinOverControllerMm"].filter((k) => !(k in c.p));
+      if (lid.length && unsaid.length) return {
+        status: "fail", lines: lid.map((l) => l.id),
+        detail: `Can't run: ${list(lid.map((l) => l.id))} ${lid.length > 1 ? "are" : "is"} a printed lid, whose plate and skin over the controller are held here, but design.json has no ${list(unsaid)}. Add ${unsaid.length > 1 ? "them" : "it"}, or if the check doesn't fit this product, drop it in rules.ts with { id: "print-skins", off: true }`,
+      };
+      return printWalls(c, [
+        { name: "the plate", from: ["plateThicknessMm"], mm: n(c, "plateThicknessMm"), parts: lid },
+        { name: "the skin over the controller", from: ["lidSkinOverControllerMm"], mm: n(c, "lidSkinOverControllerMm"), parts: lid },
+        { name: "the skin over the inserts", from: ["plateTopToPcbTopMm", "insertLengthMm"], mm: n(c, "plateTopToPcbTopMm") - n(c, "insertLengthMm"), parts: inserts(c) ? lid : [], optional: true },
+        { name: "the tray floor", from: ["trayFloorMm"], mm: n(c, "trayFloorMm"), parts: printed(c, "case-bottom"), optional: true },
+      ], { skins: true, of: c.bom.lines.filter((l) => l.role === "case-top" || l.role === "case-bottom"), none: "No line with role case-top or case-bottom is printed", id: "print-skins" });
+    },
   },
   {
     id: "standards",
@@ -676,20 +764,30 @@ export function runChecks(design: Design, bom: Bom, extra: LocalRule[] = []): Ch
     const scope = "scope" in r ? r.scope : undefined;
     if (scope !== undefined && scope !== "part" && scope !== "assembly")
       problems.push({ id: `rules:${r.id}:scope`, title: `rules.ts: rule "${r.id}" has scope ${JSON.stringify(scope)}`, status: "fail", detail: 'Give it scope "part" (one part on its own, held at Design\'s gate) or "assembly" (the parts together, held at Inspect\'s).', scope: "part" });
+    // Nor is its holds: one that isn't roles fails, and the rule is held as one that names no parts.
+    const holds = "holds" in r ? r.holds : undefined;
+    if (holds !== undefined && !goodHolds(holds))
+      problems.push({ id: `rules:${r.id}:holds`, title: `rules.ts: rule "${r.id}" has holds ${JSON.stringify(holds)}`, status: "fail", detail: 'Give it holds as a list of the BOM roles of the parts it holds, each a role or a list of roles any one of which will do (as ["lamp", ["battery", "power-supply"]]).', scope: "part" });
   }
   const local = new Map(extra.map((r) => [r.id, r]));
-  const list = [...rules.map((r) => local.get(r.id) ?? r), ...extra.filter((r) => !rules.some((b) => b.id === r.id))]
+  const active = [...rules.map((r) => local.get(r.id) ?? r), ...extra.filter((r) => !rules.some((b) => b.id === r.id))]
     .filter((r): r is Rule => !("off" in r && r.off));
   const missing = (r: Rule) => r.needs.filter((k) => !(k in c.p));
-  // A rule with none of its params doesn't apply; nor does one whose own reading of the BOM says so (`skip`).
-  const skipped: SkippedCheck[] = list.flatMap((r) => {
-    if (r.needs.length && missing(r).length === r.needs.length) return [{ id: r.id, title: r.title, missing: missing(r) }];
+  // A built-in's holds are its own; a rules.ts rule's only where they are roles (a bad one fails above).
+  const holdsOf = (r: Rule) => (!local.has(r.id) || goodHolds(r.holds) ? r.holds : undefined);
+  // A rule doesn't apply where the BOM lacks a part it holds, whatever the params; one that names no parts, where
+  // design.json has none of its params; and neither where its own reading of the BOM says so (`skip`).
+  const skipped: SkippedCheck[] = active.flatMap((r) => {
+    const holds = holdsOf(r);
+    const gone = holds && lacks(c, holds);
+    if (gone) return [{ id: r.id, title: r.title, missing: [], why: gone }];
+    if (!holds && r.needs.length && missing(r).length === r.needs.length) return [{ id: r.id, title: r.title, missing: missing(r) }];
     const why = r.skip?.(c);
     return why ? [{ id: r.id, title: r.title, missing: [], why }] : [];
   });
   const checks: Check[] = [
     ...problems,
-    ...list.filter((r) => !skipped.some((x) => x.id === r.id)).map((r): Check => {
+    ...active.filter((r) => !skipped.some((x) => x.id === r.id)).map((r): Check => {
       const lack = missing(r);
       // A rule that says no scope (or one misspelt, which fails above) holds one part: Design's gate holds it.
       const scope: CheckScope = r.scope === "assembly" ? "assembly" : "part";
@@ -697,9 +795,12 @@ export function runChecks(design: Design, bom: Bom, extra: LocalRule[] = []): Ch
       const has = r.needs.filter((k) => !lack.includes(k));
       // A built-in is dropped with { id, off: true }; a rule of rules.ts by deleting it there.
       const drop = local.has(r.id) ? "delete it from rules.ts" : `drop it in rules.ts with { id: "${r.id}", off: true }`;
+      // With none of its params, it runs for the parts it holds, and says which they are.
+      const what = has.length ? `design.json has ${has.join(", ")} but not ${lack.join(", ")}`
+        : `the parts it holds are there (${list(heldParts(c, holdsOf(r) ?? []))}), but design.json has none of its params: ${lack.join(", ")}`;
       return {
         id: r.id, title: r.title, status: "fail",
-        detail: `Can't run: design.json has ${has.join(", ")} but not ${lack.join(", ")}. Add ${lack.length === 1 ? "it" : "them"}, or if the check doesn't fit this product, ${drop}`,
+        detail: `Can't run: ${what}. Add ${lack.length === 1 ? "it" : "them"}, or if the check doesn't fit this product, ${drop}`,
         scope,
       };
     }),

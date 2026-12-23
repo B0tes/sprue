@@ -136,13 +136,14 @@ If neither works (a remote or headless shell), say so and give the full path and
 printed for the user to open in a browser. Print them either way, so the user sees the product while you deepen
 the detail; they reload the page after each `A figure`.
 
-**Engineer checks.** `A check <slug>` runs the built-in rules (they cover the keypad; on any product `print-walls`
+**Engineer checks.** `A check <slug>` runs the built-in rules (they cover the keypad, each only where the product has the
+parts it holds, by their BOM roles, and is a keypad, which its switches and keycaps or design.json's key grid make; on any product `print-walls`
 names every printed part none of its walls holds, `bom-roles` finds `requiredRoles` in the BOM, and on any product
 something powers `usb-power` holds the lines' `spec.currentMa` to `usbBudgetMa` and `standards` says what selling it
 needs). For anything else, write the
 rules this product needs in `products/<slug>/rules.ts` as `export const rules = [{ id, title, needs, run }]`, where
-`needs` lists the design params a rule reads and `run({ p, bom })` returns `{ status: "pass" | "fail" | "flag",
-detail }` (see `formats.md`; `run` also gets `walls()` and `printed()`, so a rule with the id `print-walls` holds
+`needs` lists the design params a rule reads, `holds` (optional) the BOM roles of the parts it holds, so it runs only
+where they are, and `run({ p, bom })` returns `{ status: "pass" | "fail" | "flag", detail }` (see `formats.md`; `run` also gets `walls()` and `printed()`, so a rule with the id `print-walls` holds
 the product's printed walls as the built-in holds the keypad's). Cover the power budget, voltages, pin counts, mechanical fits and clearances, and the
 standards it falls under. Read numbers from `design.json` and `bom.json`, never hard-code them. Give each rule a
 `scope`: `"part"` when it holds one part on its own (a wall, a pin count, a lens, a standard), `"assembly"` when it
