@@ -2,6 +2,41 @@
 
 Newest entry first. Each run adds one entry; Tobias can reply inline.
 
+## 2026-12-23 (the keypad's checks run only on a product with a keypad's parts)
+**Shipped:** the keypad's 13 other checks, the last of PLAN's built-ins still pulled in by a param's name.
+- Each check now names the parts it holds by their BOM roles: a keypad, its switches or keycaps, and its board,
+  controller, case, screws, inserts or feet. It runs only on a product that has them, whatever its params are
+  called, and is skipped on any other with the first part it lacks in `checks.json`'s `skipped` and `sprue check`'s
+  line. Where it runs, a param it needs that design.json lacks fails "Can't run", naming it. The CO2 run's product,
+  whose `footHeightMm` used to pull in `feet-clear-heads`, now skips all 13 and fails none of them.
+- A keypad is its switches and keycaps, or design.json's key grid (`keyRows` with `keyCols`, or one of them with a
+  switch or keycap). So a keypad whose BOM lost or renamed its keys fails `key-count` ("switches 0, keycaps 0")
+  rather than quietly skipping everything; the other 12 need its keys too, so a grid of other buttons runs none of
+  them. A board is role `pcb` or, without one, a line a PCB fab makes that isn't a plate or case.
+- The board has screw holes where a screw line or design.json's `holeInsetMm`/`holeKeepoutMm` say so, as its code
+  drills them by `holeInsetMm`: `controller-zone` holds the controller clear of them only then, and
+  `holes-clear-keys` is skipped on a board with none. A lid that snaps on is no longer asked for the walls and skin
+  of inserts it doesn't have, and a keypad with a plate of its own still has its printed tray floor held.
+- A product's `rules.ts` rule may give `holds` too; one that isn't a list of roles fails as `rules:<id>:holds`.
+- The keypad itself is unchanged: 17 run, 0 failed, 3 flagged.
+
+**Checked:** the suite has 794 tests, 6 more than yesterday: 789 pass here, and the other 5 are the browser's
+quiet-console checks, which this container's Chromium fails with a GPU-stall warning (CI's browser job passes). Lint (5 old warnings) and build pass. Planted faults: 115 mutants over two rounds
+(a check's part dropped, a key grid not a keypad or one side of it enough, a plate read as the board, the holes read
+from screws or params alone, the inserts' skin always held, a guard or the drop route gone, the first part lacking
+named wrong, and more); the last round's 60 are all caught. `sprue verify macropad` VERIFIED.
+**Review:** three reviewers, each finding checked by a second, then a recheck of the fixes. Twelve confirmed and fixed
+(among them: three checks held only generic roles and failed on any boxed board, a keypad whose keys were renamed
+skipped every check silently, a plate wasn't a plate and the board was read by role only). The recheck confirmed ten
+more, all fixed: a key grid alone ran every keypad check on a button box, a renamed screw line stopped the
+controller's hole check though the board still has its holes, a plate in place of the lid lost the tray floor's
+check, `keyCols` didn't count as `keyRows` did, and two messages offered no way to drop the check.
+**Preview:** https://anatomy-2-git-claude-2026-12-23-keypad-roles-b0tes-projects.vercel.app
+**PR:** #86, stacked on #85
+**Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product
+ok, seeded faults 13 of 13 caught with 0 false alarms. Ponder not yet (its whole-product check), $5,371.43, 27 run, 0
+failed, 10 flagged, 13 skipped.
+
 ## 2026-12-22 (the power, standards and parts-list checks fit any product)
 **Shipped:** the rest of PLAN's item on engineer checks that fit any product, but for the keypad's other rules.
 - `usb-power` now runs on any product the BOM says is powered (a controller, a power source, or a bought part or
