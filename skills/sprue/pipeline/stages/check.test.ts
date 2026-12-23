@@ -32,7 +32,7 @@ function walls(params: Record<string, number | string | undefined> = {}, line: (
   const bom = { ...keypadBom, lines: [...keypadBom.lines.filter((l) => !/^case-/.test(l.role)), ...(lines ? lines(cases) : cases)] };
   const all = runChecks({ ...keypad, params: p }, bom);
   const get = (id: string) => all.checks.find((c) => c.id === id)!;
-  return { walls: get("print-walls"), skins: get("print-skins") };
+  return { walls: get("print-walls"), skins: get("print-skins"), all };
 }
 const walls_ = (...a: Parameters<typeof walls>) => walls(...a);
 /** The case lines this size (spec.bboxMm), and the rest of `also` on them. */
@@ -302,8 +302,14 @@ test("a printed part under other roles is named for a person rather than passing
   // Whatever the roles are called.
   const lidTray = walls({ caseWallMm: 0.5 }, () => ({}), (ls) => [{ ...ls[0], role: "lid" }, { ...ls[1], role: "tray" }]);
   assert.match(`${lidTray.walls.status} ${lidTray.walls.detail}`, /^flag Top \(role lid\) and bot \(role tray\) are printed, but no wall of them is held here: a person checks their walls/);
-  // The keypad's skins are its lid's and tray's alone.
-  assert.equal(walls({ plateThicknessMm: 0.4 }, () => ({}), (ls) => [{ ...ls[0], role: "enclosure" }]).skins.detail, "No line with role case-top or case-bottom is printed");
+  // The keypad's skins are its lid's (the plate and the skins over the controller and the inserts) and its tray's floor:
+  // with its lid called otherwise, the plate's param holds nothing and the tray's floor is still held; with neither
+  // lid nor tray, the check doesn't hold the product; with both machined, it has nothing printed to hold.
+  const enclosure = walls({ plateThicknessMm: 0.4 }, () => ({}), (ls) => [{ ...ls[0], role: "enclosure" }, ls[1]]);
+  assert.match(`${enclosure.skins.status} ${enclosure.skins.detail}`, /^pass The tray floor 2 mm \(trayFloorMm\) is thick enough/);
+  const shell = walls({ plateThicknessMm: 0.4 }, () => ({}), (ls) => [{ ...ls[0], role: "enclosure" }]);
+  assert.deepEqual([shell.skins, shell.all.skipped!.find((x) => x.id === "print-skins")!.why], [undefined, "bom.json has no line with role case-top or case-bottom"]);
+  assert.equal(walls({ plateThicknessMm: 0.4 }, () => ({ process: "cnc" })).skins.detail, "No line with role case-top or case-bottom is printed");
   // Beside walls it holds, a printed line none of them is in is named after them, and makes a pass a flag.
   const knob = walls({ caseWallMm: 2, standoffOuterMm: 7.4 }, () => ({}), (ls) => [...ls, { ...ls[0], id: "knob", role: "knob" }]).walls;
   assert.equal(knob.status, "flag");
@@ -612,8 +618,8 @@ test("a product nothing in which draws power skips the power check and the stand
       assert.ok(!all.checks.some((c) => c.id === id), id);
       assert.match(all.skipped!.find((s) => s.id === id)!.why!, /^bom\.json shows nothing that draws power: no line with role controller, power-supply, power-input or battery, and no bought part or board whose spec gives a current/);
     }
-    // A rule skipped for having none of its params says no why: its missing params are the reason.
-    assert.equal(all.skipped!.find((s) => s.id === "mx-plate")!.why, undefined);
+    // A keypad's check is skipped for want of keys, saying so, whatever params there are.
+    assert.equal(all.skipped!.find((s) => s.id === "mx-plate")!.why, KEYS);
   }
   // Anything that draws, a source of power or an older design's figure is enough to hold it.
   for (const lines of [[line("m", "motor", { stallMa: 900 })], [line("b", "battery", { mAh: 2000 })]]) assert.ok(run({}, lines)("standards"), lines[0].id);
@@ -661,6 +667,9 @@ test("the parts list holds design.json's requiredRoles on any product, a keypad'
   assert.match(roles({}, [line("caps", "keycap", {}, { qtyPerUnit: 9 }), line("puller", "tool")]), /^flag: design\.json has no requiredRoles/);
   // A keypad, by the key grid's rows, missing its switches or its keycaps is still held to a keypad's roles.
   assert.match(roles({ keyRows: 3 }, [line("ctrl", "controller", { currentMa: 50 }), line("caps", "keycap")]), /^fail: Missing: switch, pcb, /);
+  // So is one by its whole key grid, with neither.
+  assert.match(roles({ keyRows: 3, keyCols: 3 }, [line("ctrl", "controller", { currentMa: 50 })]), /^fail: Missing: switch, keycap, pcb, /);
+  assert.match(roles({ keyCols: 3 }, [line("ctrl", "controller", { currentMa: 50 })]), /^flag: design\.json has no requiredRoles/);
   // A product with nothing powered is held too: a missing part isn't an electrical question.
   assert.match(roles({}, [line("br", "bracket")]), /^flag: design\.json has no requiredRoles/);
 });
@@ -678,4 +687,178 @@ test("Ponder's own rules leave the built-in parts list to read its requiredRoles
   // A param named as the keypad names it pulls none of the three in.
   assert.deepEqual(rows({ keyRows: 3 }), own);
   assert.deepEqual(rows({ controllerCurrentMa: 25 }), own);
+});
+
+// The keypad's other checks: each holds a keypad and names the other parts it holds by their BOM roles, and runs on a
+// product with them, whatever its params are called, and on no other.
+const KEYPAD_CHECKS = ["key-count", "gpio", "mx-plate", "keys-on-pcb", "controller-zone", "usb-reach", "lid-headroom", "socket-headroom",
+  "screw-engagement", "insert-depth", "holes-clear-keys", "feet-clear-heads", "print-skins"];
+const KEYS = "bom.json has no keys: no lines with role switch and keycap, and design.json gives no key grid (keyRows with keyCols, or one of them with a switch or keycap)";
+/** The keypad's params without these. */
+const omit = (...keys: string[]) => Object.fromEntries(Object.entries(keypad.params).filter(([k]) => !keys.includes(k)));
+const keypadRun = (params: Design["params"] = keypad.params, lines: Line[] = keypadBom.lines) => runChecks({ ...keypad, params }, { ...keypadBom, lines });
+/** The keypad's checks skipped, each with why. */
+const lacking = (params: Design["params"], lines: Line[]) =>
+  Object.fromEntries((keypadRun(params, lines).skipped ?? []).filter((s) => KEYPAD_CHECKS.includes(s.id)).map((s) => [s.id, s.why]));
+
+test("each of the keypad's checks runs on the keypad, and taking out a part skips the checks that hold it, saying so", () => {
+  const all = keypadRun();
+  assert.deepEqual(all.skipped, []);
+  for (const id of KEYPAD_CHECKS) assert.ok(all.checks.some((c) => c.id === id), id);
+  const without = (...roles: string[]) => lacking(keypad.params, keypadBom.lines.filter((l) => !roles.includes(l.role)));
+  const no = (role: string, ...ids: string[]) => Object.fromEntries(ids.map((id) => [id, `bom.json has no line with role ${role}`]));
+  assert.deepEqual(without("pcb"), no("pcb or process pcb (but a plate or case)", "keys-on-pcb", "controller-zone", "usb-reach", "screw-engagement", "holes-clear-keys"));
+  assert.deepEqual(without("controller"), no("controller", "gpio", "controller-zone", "usb-reach", "lid-headroom"));
+  assert.deepEqual(without("case-top"), { ...no("case-top or plate", "mx-plate"), ...no("case-top", "lid-headroom", "insert-depth", "holes-clear-keys") });
+  assert.deepEqual(without("case-bottom"), no("case-bottom", "socket-headroom", "screw-engagement", "feet-clear-heads"));
+  assert.deepEqual(without("switch-socket"), no("switch-socket", "socket-headroom"));
+  assert.deepEqual(without("fastener"), no("fastener", "screw-engagement", "insert-depth"));
+  // design.json still places the board's holes, so they are held clear of the keys and the controller.
+  assert.deepEqual(without("fastener-screw"), no("fastener-screw", "screw-engagement", "feet-clear-heads"));
+  assert.deepEqual(without("feet"), no("feet", "feet-clear-heads"));
+  // The USB port and the skins need one case line or the other; a plate of its own stands for the lid's.
+  assert.deepEqual(without("case-top", "case-bottom"), { ...no("case-top or case-bottom", "usb-reach", "print-skins"), ...no("case-top or plate", "mx-plate"),
+    ...no("case-top", "lid-headroom", "insert-depth", "holes-clear-keys"), ...no("case-bottom", "socket-headroom", "screw-engagement", "feet-clear-heads") });
+  const plate = keypadBom.lines.map((l) => (l.role === "case-top" ? { ...l, role: "plate" } : l));
+  assert.ok(!("mx-plate" in lacking(keypad.params, plate)));
+  // A board is a line with role pcb or, where none has it, one a PCB fab makes, but a plate or case it makes.
+  assert.deepEqual(lacking(keypad.params, keypadBom.lines.map((l) => (l.role === "pcb" ? { ...l, role: "main-board" } : l))), {});
+  const fr4 = keypadBom.lines.filter((l) => l.role !== "pcb").map((l) => (l.role === "case-top" ? { ...l, role: "plate", process: "pcb" as const } : l));
+  // Beside a line with role pcb, a USB board a PCB fab makes is not the board the key grid sits on.
+  const daughter = keypadRun(omit("keyCols", "keyPitchMm", "pcbWidthMm", "pcbEdgeToKeyMm"), [...keypadBom.lines, { ...keypadBom.lines[4], id: "usbd", role: "usb-board" }]);
+  assert.match(daughter.checks.find((x) => x.id === "keys-on-pcb")!.detail, /^Can't run: design\.json has keyRows but not keyCols, keyPitchMm, pcbWidthMm, pcbEdgeToKeyMm\./);
+  const bare = keypadRun(omit("keyRows", "keyCols", "keyPitchMm", "pcbWidthMm", "pcbEdgeToKeyMm"), [...keypadBom.lines, { ...keypadBom.lines[4], id: "usbd", role: "usb-board" }]);
+  assert.match(bare.checks.find((x) => x.id === "keys-on-pcb")!.detail, /^Can't run: the parts it holds are there \(sw, cap and pcb\)/);
+  assert.deepEqual(lacking(keypad.params, fr4), { ...no("pcb or process pcb (but a plate or case)", "keys-on-pcb", "controller-zone", "usb-reach", "screw-engagement", "holes-clear-keys"),
+    ...no("case-top", "lid-headroom", "insert-depth") });
+});
+
+test("a keypad is its switches and keycaps, or its key grid: one that loses its keys fails the key count, and its other checks hold its keys", () => {
+  const without = (params: Design["params"], ...roles: string[]) => lacking(params, keypadBom.lines.filter((l) => !roles.includes(l.role)));
+  const keyless = Object.fromEntries(KEYPAD_CHECKS.map((id) => [id, KEYS]));
+  const unkeyed = Object.fromEntries(KEYPAD_CHECKS.filter((id) => id !== "key-count").map((id) => [id, "bom.json has no line with role switch or keycap"]));
+  // Its key grid makes it a keypad, so a BOM that lost its switches and keycaps, or calls them otherwise, fails the key
+  // count and the parts list; its other checks hold its keys, and are skipped for want of them.
+  for (const lines of [keypadBom.lines.filter((l) => l.role !== "switch" && l.role !== "keycap"),
+    keypadBom.lines.map((l) => (l.role === "switch" ? { ...l, role: "key-switch" } : l.role === "keycap" ? { ...l, role: "key-cap" } : l))]) {
+    const r = keypadRun(keypad.params, lines);
+    assert.deepEqual(Object.fromEntries((r.skipped ?? []).map((x) => [x.id, x.why])), unkeyed);
+    assert.deepEqual(r.checks.filter((c) => c.id === "key-count").map((c) => `${c.status} ${c.detail}`), ["fail 9 keys; switches 0, keycaps 0, sockets 9"]);
+    assert.match(r.checks.find((c) => c.id === "bom-roles")!.detail, /^Missing: switch, keycap \(a keypad's roles/);
+  }
+  // Its switches and keycaps make one without a key grid; one of them with either side of the grid.
+  assert.deepEqual(without(omit("keyRows", "keyCols")), {});
+  for (const side of ["keyRows", "keyCols"]) for (const role of ["switch", "keycap"]) assert.deepEqual(without(omit(side), role), {}, `${side} ${role}`);
+  // A lamp's switch, a set of keycaps sold on its own, or one side of a grid alone, does not.
+  for (const role of ["switch", "keycap"]) assert.deepEqual(without(omit("keyRows", "keyCols"), role), keyless, role);
+  for (const side of ["keyRows", "keyCols"]) assert.deepEqual(without(omit(side), "switch", "keycap"), keyless, side);
+  // Both sides with no keys bought is a keypad: only its key count runs.
+  assert.deepEqual(without(keypad.params, "switch", "keycap"), unkeyed);
+});
+
+test("a product with every one of the keypad's params but its key grid runs none of its checks, and the CO2 monitor's feet pull none in", () => {
+  // The CO2 monitor as its blind run wrote it, with its lid at its back, its screws, inserts and feet (2026-10-19).
+  const monitor = [...drawn(co2mA), line("lid", "case-back", { material: "PETG", bboxMm: "60 x 40 x 4" }, { process: "print" }),
+    line("ins", "fastener", { thread: "M3" }, { qtyPerUnit: 4 }), line("scr3", "fastener-screw", { thread: "M3" }, { qtyPerUnit: 4 }), line("feet", "feet", { heightMm: 4 }, { qtyPerUnit: 4 })];
+  const roles = "controller,co2-sensor,display";
+  const own = run({ usbBudgetMa: 500, requiredRoles: roles, footHeightMm: 4, minClearanceMm: 0.3, minThreadEngagementMm: 3, usbOvermoldWidthMm: 11 }, monitor);
+  assert.deepEqual([own.all.failed, own.all.checks.map((c) => c.id)], [0, ["bom-roles", "usb-power", "print-walls", "standards"]]);
+  assert.equal(own.all.skipped!.find((s) => s.id === "feet-clear-heads")!.why, KEYS);
+  // Skipped for want of a part, a check lists no params, whichever the design has.
+  assert.deepEqual(own.all.skipped!.find((s) => s.id === "mx-plate"), { id: "mx-plate", title: "Plate matches the MX switch standard", missing: [], why: KEYS });
+  // Nor with a board and a tray and lid, as a sensor box screwed shut on feet would have: none of it is a keypad.
+  const box = [...monitor.filter((l) => l.id !== "lid"), line("board", "pcb", { layers: 2 }, { process: "pcb" }),
+    line("top", "case-top", { material: "PETG", bboxMm: "60 x 40 x 4" }, { process: "print" }), line("bot", "case-bottom", { material: "PETG", bboxMm: "60 x 40 x 20" }, { process: "print" })];
+  for (const lines of [monitor, box]) {
+    const every = run({ ...omit("keyRows", "keyCols"), requiredRoles: roles }, lines);
+    for (const id of KEYPAD_CHECKS) assert.ok(!every(id), id);
+    assert.deepEqual(Object.fromEntries(every.all.skipped!.map((s) => [s.id, s.why])), Object.fromEntries(KEYPAD_CHECKS.map((id) => [id, KEYS])));
+    assert.equal(every.all.failed, 0);
+  }
+  // A key grid says the product has keys: its key checks run, and the count fails with none bought.
+  // Its other checks hold its keys as well, so a grid of buttons that aren't MX keys runs no plate, lid or board check.
+  const grid = run({ ...keypad.params, requiredRoles: roles }, monitor);
+  assert.equal(`${grid("key-count")!.status} ${grid("key-count")!.detail}`, "fail 9 keys; switches 0, keycaps 0, sockets 0");
+  for (const id of KEYPAD_CHECKS.filter((x) => x !== "key-count")) assert.equal(grid.all.skipped!.find((x) => x.id === id)!.why, "bom.json has no line with role switch or keycap", id);
+});
+
+test("a keypad check runs where its parts are, so a param left out fails, naming it, where before the check didn't run or read it as NaN", () => {
+  // A keypad that gives none of its feet's params: the check runs, as its keys, tray, feet and screws are there.
+  const feet = keypadRun(omit("footHeightMm", "screwHeadHeightMm", "counterboreDepthMm")).checks.find((c) => c.id === "feet-clear-heads")!;
+  assert.deepEqual([feet.status, feet.detail], ["fail", `Can't run: the parts it holds are there (sw, cap, bot, feet and scr), but design.json has none of its params: footHeightMm, screwHeadHeightMm, counterboreDepthMm. Add them, or if the check doesn't fit this product, drop it in rules.ts with { id: "feet-clear-heads", off: true }`]);
+  // Dropping any one of the keypad's params changes nothing in a check that doesn't read it, and fails one that does,
+  // naming it, but where the check reads it as optional (a clearance of none, a board with no far edge).
+  const base = keypadRun().checks;
+  const optional: Record<string, string[]> = { "holes-clear-keys": ["minClearanceMm"], "feet-clear-heads": ["minClearanceMm"], "keys-on-pcb": ["pcbHeightMm"] };
+  for (const k of Object.keys(keypad.params)) {
+    const now = keypadRun(omit(k)).checks;
+    for (const c of now) assert.doesNotMatch(c.detail, /NaN|undefined/, `${k}: ${c.id}`);
+    for (const id of KEYPAD_CHECKS.filter((x) => x !== "print-skins")) {
+      const was = base.find((c) => c.id === id)!, is = now.find((c) => c.id === id)!;
+      if (is.status === was.status && is.detail === was.detail) continue;
+      if (optional[id]?.includes(k)) continue;
+      assert.equal(is.status, "fail", `${k}: ${id}`);
+      assert.match(is.detail, new RegExp(`^Can't run: .*(but not|has no) ${k}(\\.|:)`), `${k}: ${id}`);
+    }
+  }
+  // A port set deeper than usbMaxRecessMm, as the keypad's is, reads the opening's and the overmold's sizes: one left
+  // out fails, naming it.
+  const deep = (drop: string[]) => {
+    const p: Design["params"] = { ...keypad.params, usbMaxRecessMm: 0 };
+    for (const k of drop) delete p[k];
+    const c = keypadRun(p).checks.find((x) => x.id === "usb-reach")!;
+    return `${c.status} ${c.detail}`;
+  };
+  assert.equal(deep([]), "pass Port 2.9 mm behind the outer wall, so the plug's overmold must enter the opening: opening 12 x 8.5 mm vs overmold 11 x 8 mm");
+  assert.equal(deep(["usbOpeningWidthMm", "usbOvermoldHeightMm"]), `fail Can't run: the port is 2.9 mm behind the outer wall, more than usbMaxRecessMm, so the plug's overmold must enter the opening, but design.json has no usbOpeningWidthMm and usbOvermoldHeightMm. Add them, or if the check doesn't fit this product, drop it in rules.ts with { id: "usb-reach", off: true }`);
+  assert.match(deep(["usbOvermoldWidthMm"]), /but design\.json has no usbOvermoldWidthMm\. Add it, or if/);
+  // The printed lid's plate and skin over the controller are read wherever it is printed.
+  const lid = keypadRun(omit("plateThicknessMm")).checks.find((x) => x.id === "print-skins")!;
+  assert.deepEqual([lid.status, lid.detail, lid.lines], ["fail", `Can't run: top is a printed lid, whose plate and skin over the controller are held here, but design.json has no plateThicknessMm. Add it, or if the check doesn't fit this product, drop it in rules.ts with { id: "print-skins", off: true }`, ["top"]]);
+});
+
+test("the board's screw holes are where screws are or design.json places them, whatever the screws are called", () => {
+  const zone = (params: Design["params"], lines = keypadBom.lines) => { const c = keypadRun(params, lines).checks.find((x) => x.id === "controller-zone")!; return `${c.status} ${c.detail}`; };
+  // Screws say the board may have holes: the controller can't be placed against them without their params.
+  assert.equal(zone(omit("holeKeepoutMm")), `fail Can't run: scr has role fastener-screw, so the board may have screw holes, which the controller keeps clear of, but design.json has no holeKeepoutMm. Add it, or if the board has no holes, drop the check in rules.ts with { id: "controller-zone", off: true } and hold the controller clear of the keys with a rule of its own`);
+  assert.match(zone(omit("holeInsetMm", "holeKeepoutMm")), /^fail Can't run: scr has role fastener-screw, so the board may have screw holes, .* but design\.json has no holeInsetMm and holeKeepoutMm\. Add them, or if the board has no holes/);
+  // design.json's holes are held with the screws called otherwise, or gone (pcb.mjs drills them from holeInsetMm).
+  const over = { ...keypad.params, controllerCenterXMm: -2, controllerCenterYMm: 33 };
+  const renamed = keypadBom.lines.map((l) => (l.role === "fastener-screw" ? { ...l, role: "screw" } : l));
+  const screwless = keypadBom.lines.filter((l) => l.role !== "fastener-screw");
+  for (const lines of [keypadBom.lines, renamed, screwless]) {
+    assert.match(zone(over, lines), /^fail Controller .*, holes too close \(keep-out 4 mm\)$/);
+    assert.ok(keypadRun(keypad.params, lines).checks.some((x) => x.id === "holes-clear-keys"));
+  }
+  const inset = { ...keypad.params, holeInsetMm: 3.5 };
+  delete inset.holeKeepoutMm;
+  assert.equal(zone(inset, screwless), `fail Can't run: design.json gives holeInsetMm, so the board has screw holes, which the controller keeps clear of, but not holeKeepoutMm. Add it, or if the check doesn't fit this product, drop it in rules.ts with { id: "controller-zone", off: true }`);
+  // With neither, the board has none: the controller is held clear of the keys alone, and the bosses aren't held.
+  const holeless = keypadRun(omit("holeInsetMm", "holeKeepoutMm"), screwless);
+  assert.match(zone(omit("holeInsetMm", "holeKeepoutMm"), screwless), /^pass Controller y .*, no screw holes \(no line with role fastener-screw, and design\.json has no holeInsetMm or holeKeepoutMm\)$/);
+  assert.equal(holeless.skipped!.find((x) => x.id === "holes-clear-keys")!.why, "the board has no screw holes: bom.json has no line with role fastener-screw, and design.json has no holeInsetMm or holeKeepoutMm");
+});
+
+test("a keypad whose lid snaps on, with no screws or inserts, isn't asked for their walls and skins; one with a plate of its own still has its tray floor held", () => {
+  // The keypad without its screws and inserts, or any param of theirs, but its lid's depth and its standoffs.
+  const gone = ["holeInsetMm", "holeKeepoutMm", "screwLengthMm", "screwHeadHeightMm", "insertLengthMm", "insertOuterMm",
+    "minSkinOverInsertMm", "minThreadEngagementMm", "counterboreDepthMm", "counterboreMm", "screwClearanceMm"];
+  const fixings = (l: Line) => l.role === "fastener" || l.role === "fastener-screw";
+  const snap = keypadRun(omit(...gone), keypadBom.lines.filter((l) => !fixings(l)));
+  for (const id of ["print-skins", "print-walls", "controller-zone"]) assert.notEqual(snap.checks.find((x) => x.id === id)!.status, "fail", id);
+  assert.doesNotMatch(snap.checks.find((x) => x.id === "print-skins")!.detail, /inserts/);
+  assert.doesNotMatch(snap.checks.find((x) => x.id === "print-walls")!.detail, /standoff|boss/);
+  // A screw's clearance hole through the standoffs says they have one, so their walls are held.
+  const cleared = keypadRun(omit(...gone.filter((k) => k !== "screwClearanceMm")), keypadBom.lines.filter((l) => !fixings(l)));
+  assert.match(cleared.checks.find((x) => x.id === "print-walls")!.detail, /^Standoff walls 1\.8 mm \(standoffOuterMm, screwClearanceMm\)/);
+  // Its screws and inserts called otherwise, the params that only they have hold their walls and skin.
+  const renamed = keypadRun(keypad.params, keypadBom.lines.map((l) => (fixings(l) ? { ...l, role: "hardware" } : l)));
+  assert.match(renamed.checks.find((x) => x.id === "print-skins")!.detail, /the skin over the inserts 1 mm/);
+  assert.match(renamed.checks.find((x) => x.id === "print-walls")!.detail, /^Standoff walls 1\.8 mm .*boss walls/i);
+  // A plate in place of the lid: the plate's skins aren't the lid's, but the printed tray's floor is still held.
+  const plate = keypadBom.lines.map((l) => (l.role === "case-top" ? { ...l, role: "plate" } : l));
+  const thin = keypadRun({ ...keypad.params, trayFloorMm: 0.4 }, plate).checks.find((x) => x.id === "print-skins")!;
+  assert.deepEqual([thin.status, thin.lines], ["fail", ["bot"]]);
+  assert.match(thin.detail, /^The tray floor 0\.4 mm \(trayFloorMm\) is under the 1 mm/);
+
 });

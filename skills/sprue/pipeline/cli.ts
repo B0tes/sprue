@@ -355,7 +355,7 @@ async function check(): Promise<Checks> {
   const checks = await runAll();
   for (const c of checks.checks) console.log(`  ${mark(c)} ${c.title}: ${c.detail}`);
   const skipped = checks.skipped ?? [];
-  // Grouped by why: none of their params, or what their own reading of the BOM says.
+  // Grouped by why: none of their params, a part they hold that the BOM lacks, or what their own reading of it says.
   const why = new Map<string, string[]>();
   for (const x of skipped) why.set(x.why ?? "design.json has none of their params", [...(why.get(x.why ?? "design.json has none of their params") ?? []), x.id]);
   console.log(`checks: ${checks.checks.length} run, ${checks.failed} failed, ${checks.flagged} flagged` +
