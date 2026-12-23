@@ -205,130 +205,80 @@
     {
       "id": "key-count",
       "title": "Switches, sockets and keycaps match the key grid",
-      "missing": [
-        "keyRows",
-        "keyCols"
-      ]
+      "missing": [],
+      "why": "bom.json has no keys: no lines with role switch and keycap, and design.json gives no key grid (keyRows with keyCols, or one of them with a switch or keycap)"
     },
     {
       "id": "gpio",
       "title": "Controller has a free GPIO for every directly wired key",
-      "missing": [
-        "keyRows",
-        "keyCols",
-        "controllerFreeGpio"
-      ]
+      "missing": [],
+      "why": "bom.json has no keys: no lines with role switch and keycap, and design.json gives no key grid (keyRows with keyCols, or one of them with a switch or keycap)"
     },
     {
       "id": "mx-plate",
       "title": "Plate matches the MX switch standard",
-      "missing": [
-        "plateCutoutMm",
-        "plateThicknessMm",
-        "plateTopToPcbTopMm"
-      ]
+      "missing": [],
+      "why": "bom.json has no keys: no lines with role switch and keycap, and design.json gives no key grid (keyRows with keyCols, or one of them with a switch or keycap)"
     },
     {
       "id": "keys-on-pcb",
       "title": "Key grid fits on the PCB",
-      "missing": [
-        "keyCols",
-        "keyRows",
-        "keyPitchMm",
-        "pcbWidthMm",
-        "pcbEdgeToKeyMm"
-      ]
+      "missing": [],
+      "why": "bom.json has no keys: no lines with role switch and keycap, and design.json gives no key grid (keyRows with keyCols, or one of them with a switch or keycap)"
     },
     {
       "id": "controller-zone",
       "title": "Controller fits beside the keys and clear of screw holes",
-      "missing": [
-        "controllerLengthMm",
-        "controllerWidthMm",
-        "controllerCenterXMm",
-        "controllerCenterYMm",
-        "pcbHeightMm"
-      ]
+      "missing": [],
+      "why": "bom.json has no keys: no lines with role switch and keycap, and design.json gives no key grid (keyRows with keyCols, or one of them with a switch or keycap)"
     },
     {
       "id": "usb-reach",
       "title": "USB plug can seat through the case wall",
-      "missing": [
-        "controllerCenterXMm",
-        "controllerLengthMm",
-        "caseClearanceMm",
-        "caseWallMm",
-        "usbMaxRecessMm"
-      ]
+      "missing": [],
+      "why": "bom.json has no keys: no lines with role switch and keycap, and design.json gives no key grid (keyRows with keyCols, or one of them with a switch or keycap)"
     },
     {
       "id": "lid-headroom",
       "title": "Lid clears the controller and its USB connector",
-      "missing": [
-        "plateTopToPcbTopMm",
-        "lidSkinOverControllerMm",
-        "controllerHeightAbovePcbMm"
-      ]
+      "missing": [],
+      "why": "bom.json has no keys: no lines with role switch and keycap, and design.json gives no key grid (keyRows with keyCols, or one of them with a switch or keycap)"
     },
     {
       "id": "socket-headroom",
       "title": "Hot-swap sockets clear the tray floor",
-      "missing": [
-        "standoffHeightMm",
-        "socketHeightMm"
-      ]
+      "missing": [],
+      "why": "bom.json has no keys: no lines with role switch and keycap, and design.json gives no key grid (keyRows with keyCols, or one of them with a switch or keycap)"
     },
     {
       "id": "screw-engagement",
       "title": "Screws reach the inserts without bottoming out",
-      "missing": [
-        "screwLengthMm",
-        "trayFloorMm",
-        "standoffHeightMm",
-        "pcbThicknessMm",
-        "insertLengthMm"
-      ]
+      "missing": [],
+      "why": "bom.json has no keys: no lines with role switch and keycap, and design.json gives no key grid (keyRows with keyCols, or one of them with a switch or keycap)"
     },
     {
       "id": "insert-depth",
       "title": "Heat-set inserts fit inside the bosses with a closed top",
-      "missing": [
-        "insertLengthMm",
-        "plateTopToPcbTopMm",
-        "minSkinOverInsertMm"
-      ]
+      "missing": [],
+      "why": "bom.json has no keys: no lines with role switch and keycap, and design.json gives no key grid (keyRows with keyCols, or one of them with a switch or keycap)"
     },
     {
       "id": "holes-clear-keys",
       "title": "Screw bosses clear the switch housings",
-      "missing": [
-        "keyRows",
-        "keyCols",
-        "keyPitchMm",
-        "pcbWidthMm",
-        "pcbHeightMm",
-        "pcbEdgeToKeyMm",
-        "holeInsetMm",
-        "plateCutoutMm",
-        "bossOuterMm"
-      ]
+      "missing": [],
+      "why": "bom.json has no keys: no lines with role switch and keycap, and design.json gives no key grid (keyRows with keyCols, or one of them with a switch or keycap)"
     },
     {
       "id": "feet-clear-heads",
       "title": "Rubber feet keep screw heads off the desk",
-      "missing": [
-        "footHeightMm",
-        "screwHeadHeightMm",
-        "counterboreDepthMm"
-      ]
+      "missing": [],
+      "why": "bom.json has no keys: no lines with role switch and keycap, and design.json gives no key grid (keyRows with keyCols, or one of them with a switch or keycap)"
     },
     {
       "id": "print-skins",
       "title": "Printed skins are thick enough to print",
-      "missing": [
-        "plateThicknessMm",
-        "lidSkinOverControllerMm"
-      ]
+      "missing": [],
+      "why": "bom.json has no keys: no lines with role switch and keycap, and design.json gives no key grid (keyRows with keyCols, or one of them with a switch or keycap)"
     }
   ]
 }
