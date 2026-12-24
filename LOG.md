@@ -7,7 +7,7 @@ Newest entry first. Each run adds one entry; Tobias can reply inline.
 - Ponder's `rules.ts` now has its own `print-walls`, built on the `walls()` helper the keypad's checks use. It holds
   30 walls, webs, rings and bosses of all six printed parts (the base's top shell and plate, the head's two shells,
   the lens shutter and the light-bar diffuser), each worked out from the design.json params its CAD file draws it
-  from, where yesterday it named all six for a person. A wall round a heat-set insert is counted from the insert's
+  from, where yesterday the built-in named all six for a person. A wall round a heat-set insert is counted from the insert's
   knurl, as the keypad's are. It flags 19 of them (JLC3DP asks 2 mm of a part this long, and 1.5 mm round fasteners:
   the head's screw wells are 0.8 mm); none is under the print shop's least wall.
 - Walls the CAD draws from numbers of its own (the head's insert holes beside its lap groove, its counterbores, the
