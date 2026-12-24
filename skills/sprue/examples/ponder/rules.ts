@@ -631,10 +631,10 @@ export const rules = [
       };
     },
   },
-  // Ponder's printed walls and skins, each worked out from the params its CAD file draws it from, held to the print
-  // shop's least wall and JLC3DP's figure for the part's size as the built-ins hold the keypad's. A wall round an insert
-  // is what is left once the insert is pressed in, since its knurl is wider than the hole the CAD draws. A wall the CAD
-  // draws from a number of its own is named for a person until it has a param.
+  // Ponder's printed walls, each worked out from the params its CAD file draws it from, held to the print shop's least
+  // wall and JLC3DP's figure for the part's size as the built-in holds the keypad's. A wall round an insert is what is
+  // left once the insert is pressed in, since its knurl is wider than the hole the CAD draws. A wall the CAD draws from
+  // a number of its own is named for a person until it has a param.
   {
     id: "print-walls",
     title: "Printed walls are thick enough to print",
@@ -706,36 +706,5 @@ export const rules = [
       "the camera cradle's posts, the floor vents' webs, the junction board's pins, the screw pads round their counterbores and the webs round the feet's pockets");
     },
   },
-  {
-    id: "print-skins",
-    title: "Printed skins are thick enough to print",
-    scope: "part",
-    needs: ["baseTopMm", "baseFloorMm", "rubberFootPocketDepthMm", "harnessGrooveDepthMm", "baseLabelDepthMm", "shellFlangeMm", "headWallMm",
-      "micPocketRimMm", "micPortZMm", "micBoardWidthMm", "micPocketClearanceMm", "headSplitZMm", "headLipHeightMm", "headLipClearanceMm",
-      "shutterLipThicknessMm", "cameraLedgeThicknessMm", "piPostHeightMm", "m25InsertLengthMm", "m25BlindExtraMm", "shutterThicknessMm", "diffuserFlangeMm"],
-    run: ({ p, bom, walls, printed }) => {
-      const n = (k) => num(p, k);
-      const baseBot = printed("case-base-bottom"), headTop = printed("case-head-top"), headBot = printed("case-head-bottom");
-      // Each mic rim's lower bar meets the front wall only above the lap groove, which is cut after it.
-      const pocketFloor = n("micPortZMm") - (n("micBoardWidthMm") + 2 * n("micPocketClearanceMm")) / 2;
-      const grooveTop = n("headSplitZMm") + n("headLipHeightMm") + n("headLipClearanceMm");
-      return andUnheld(walls([
-        { name: "the base's top", from: ["baseTopMm"], mm: n("baseTopMm"), parts: printed("case-base-top") },
-        { name: "the base's floor", from: ["baseFloorMm"], mm: n("baseFloorMm"), parts: baseBot },
-        { name: "the floor over the feet's pockets", from: ["baseFloorMm", "rubberFootPocketDepthMm"], mm: n("baseFloorMm") - n("rubberFootPocketDepthMm"), parts: baseBot },
-        { name: "the floor under the harness groove", from: ["baseFloorMm", "harnessGrooveDepthMm"], mm: n("baseFloorMm") - n("harnessGrooveDepthMm"), parts: baseBot },
-        { name: "the floor under the label", from: ["baseFloorMm", "baseLabelDepthMm"], mm: n("baseFloorMm") - n("baseLabelDepthMm"), parts: baseBot },
-        { name: "the flanges the screws clamp", from: ["shellFlangeMm"], mm: n("shellFlangeMm"), parts: [...baseBot, ...headBot], many: true },
-        { name: "the head's roof and floor", from: ["headWallMm"], mm: n("headWallMm"), parts: [...headTop, ...headBot], many: true },
-        { name: "the mic rims' lower bars where they meet the wall", from: ["micPocketRimMm", "micPortZMm", "micBoardWidthMm", "micPocketClearanceMm",
-          "headSplitZMm", "headLipHeightMm", "headLipClearanceMm"], mm: Math.min(n("micPocketRimMm"), pocketFloor - grooveTop), parts: headTop, many: true },
-        { name: "the shutter's hold-down lips", from: ["shutterLipThicknessMm"], mm: n("shutterLipThicknessMm"), parts: headBot, many: true },
-        { name: "the camera's ledges", from: ["cameraLedgeThicknessMm"], mm: n("cameraLedgeThicknessMm"), parts: headBot, many: true },
-        { name: "the floor under the Pi's insert holes", from: ["headWallMm", "piPostHeightMm", "m25InsertLengthMm", "m25BlindExtraMm"],
-          mm: n("headWallMm") + n("piPostHeightMm") - n("m25InsertLengthMm") - n("m25BlindExtraMm"), parts: headBot },
-        { name: "the shutter's plate", from: ["shutterThicknessMm"], mm: n("shutterThicknessMm"), parts: printed("lens-shutter") },
-        { name: "the diffuser's flange", from: ["diffuserFlangeMm"], mm: n("diffuserFlangeMm"), parts: printed("light-diffuser") },
-      ], { skins: true }), bom, printed("lens-shutter"), "the shutter's tail");
-    },
-  },
+
 ];

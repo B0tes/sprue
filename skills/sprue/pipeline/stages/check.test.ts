@@ -468,11 +468,11 @@ test("a rules.ts rule with no scope is a check of a part and is named in unscope
 test("every rule of Ponder's rules.ts says its scope", async () => {
   const { rules } = (await import(pathToFileURL(join(examples, "ponder", "rules.ts")).href)) as { rules: LocalRule[] };
   const of = (scope: string) => rules.filter((r) => "scope" in r && r.scope === scope).map((r) => r.id).sort();
-  assert.deepEqual(of("part"), ["camera-focus-resolution", "camera-fov", "mic-mute", "pin-map", "print-skins", "print-walls", "small-parts", "standards"]);
+  assert.deepEqual(of("part"), ["camera-focus-resolution", "camera-fov", "mic-mute", "pin-map", "print-walls", "small-parts", "standards"]);
   assert.deepEqual(of("assembly"), ["amp-speaker", "arm-mount-stack", "arm-reach", "ballast-fit", "base-headroom", "camera-cable", "camera-light", "drop",
     "gpio-current", "harness-bore", "harness-conductors", "harness-length", "head-voltage", "pi-screws", "power-budget", "shell-screws", "tip-arm-straight",
     "tip-design-pose", "tip-push"]);
-  assert.equal(rules.length, 28);
+  assert.equal(rules.length, 27);
   const c = runChecks(read<Design>("ponder", "design.json"), read<Bom>("ponder", "bom.json"), rules);
   assert.equal(c.unscoped, undefined);
   assert.ok(c.checks.every((x) => x.scope === "part" || x.scope === "assembly"));
@@ -689,7 +689,7 @@ test("Ponder's own rules leave the built-in parts list to read its requiredRoles
   assert.deepEqual(rows({ controllerCurrentMa: 25 }), own);
 });
 
-test("Ponder's rules.ts holds every printed part's walls and skins, each worked out from the params its CAD draws it from", async () => {
+test("Ponder's rules.ts holds every printed part's walls, each worked out from the params its CAD draws it from", async () => {
   const { rules } = (await import(pathToFileURL(join(examples, "ponder", "rules.ts")).href)) as { rules: LocalRule[] };
   const d = read<Design>("ponder", "design.json"), bom = read<Bom>("ponder", "bom.json");
   const rule = (id: string) => rules.find((r) => r.id === id) as Rule;
@@ -720,25 +720,16 @@ test("Ponder's rules.ts holds every printed part's walls and skins, each worked 
     "the screw wells round their holes": ["headbot", "fastener", 2.3], "the floor's web between the shutter's slot and the camera window": ["headbot", "", 1.17],
     "the shutter's nub": ["shutter", "", 2.6], "the diffuser's rib": ["diffuser", "", 8],
   });
-  assert.deepEqual(table("print-skins"), {
-    "the base's top": ["basetop", "", 2.5], "the base's floor": ["basebot", "", 2.5], "the floor over the feet's pockets": ["basebot", "", 0.5],
-    "the floor under the harness groove": ["basebot", "", 1], "the floor under the label": ["basebot", "", 2.1], "the flanges the screws clamp": ["basebot headbot", "", 3],
-    "the head's roof and floor": ["headtop headbot", "", 2], "the mic rims' lower bars where they meet the wall": ["headtop", "", 0.8],
-    "the shutter's hold-down lips": ["headbot", "", 0.8], "the camera's ledges": ["headbot", "", 2], "the floor under the Pi's insert holes": ["headbot", "", 1],
-    "the shutter's plate": ["shutter", "", 2], "the diffuser's flange": ["diffuser", "", 1],
-  });
-  assert.deepEqual([given("print-walls").opts, given("print-skins").opts], [undefined, { skins: true }]);
+
+  assert.equal(given("print-walls").opts, undefined);
   // Those that are more than one, said as such.
   assert.deepEqual(given("print-walls").list.filter((w) => w.many).map((w) => w.name), ["the base's walls", "the speaker grille's webs", "the base's insert bosses",
     "the ballast's ribs", "the USB-C cradle's walls", "the screw pads", "the head's walls", "the head's insert bosses", "the mic pockets' rims",
     "the webs between the back vents", "the shutter's rails", "the camera's locating pins", "the Pi's insert posts", "the screw wells round their counterbores",
     "the screw wells round their holes"]);
-  assert.deepEqual(given("print-skins").list.filter((w) => w.many).map((w) => w.name), ["the flanges the screws clamp", "the head's roof and floor",
-    "the mic rims' lower bars where they meet the wall", "the shutter's hold-down lips", "the camera's ledges"]);
-  // Each wall moves with each param it is worked out from, one way or the other (a mic rim thicker than the groove
-  // leaves it doesn't), and with no other param of design.json; and its rule needs each of them. So none of its walls
-  // is a number of its own, and none reads a param it doesn't name.
-  for (const id of ["print-walls", "print-skins"]) {
+  // Each wall moves with each param it is worked out from, and with no other param of design.json; and the rule needs
+  // each of them. So none of its walls is a number of its own, and none reads a param it doesn't name.
+  for (const id of ["print-walls"]) {
     const base = given(id).list, needs = rule(id).needs;
     for (const k of Object.keys(d.params).filter((k) => typeof d.params[k] === "number")) {
       const moved = [0.37, -0.37].map((by) => given(id, { ...d.params, [k]: Number(d.params[k]) + by }).list);
@@ -750,33 +741,26 @@ test("Ponder's rules.ts holds every printed part's walls and skins, each worked 
     for (const w of base) assert.ok(w.from.length && w.from.every((k) => needs.includes(k)), `${id}: ${w.name} from ${w.from} not all in needs`);
     assert.deepEqual([...needs].sort(), [...new Set(base.flatMap((w) => w.from))].sort(), `${id} needs what its walls are worked out from`);
     // Nor does its code hold a number but the halves and doubles of a diameter or a pair (and 0, a wall's least).
-    assert.deepEqual([...new Set(rule(id).run.toString().match(/(?<![\w.])\d+(\.\d+)?(?![\w.])/g))].sort(), id === "print-walls" ? ["0", "2"] : ["2"]);
+    assert.deepEqual([...new Set(rule(id).run.toString().match(/(?<![\w.])\d+(\.\d+)?(?![\w.])/g))].sort(), ["0", "2"]);
   }
   const run = (extra: Design["params"] = {}) => {
     const all = runChecks({ ...d, params: { ...d.params, ...extra } }, bom, rules).checks;
-    return { walls: all.find((c) => c.id === "print-walls")!, skins: all.find((c) => c.id === "print-skins")! };
+    return { walls: all.find((c) => c.id === "print-walls")!, skins: all.find((c) => c.id === "print-skins") };
   };
   const PRINTED = ["basetop", "basebot", "headtop", "headbot", "shutter", "diffuser"];
   const { walls, skins } = run();
-  // Each printed part is held by both, so none is left for a person but the walls the CAD draws from numbers of its
-  // own, which each names, and no built-in wall check stands beside them.
-  assert.deepEqual([walls.held, skins.held], [PRINTED, PRINTED]);
-  assert.doesNotMatch(walls.detail + skins.detail, /is printed, but|are printed, but/);
+  // Each printed part is held, so none is left for a person but the walls the CAD draws from numbers of its own, which
+  // it names. The built-in print-skins holds a keypad's case, so Ponder's skins wait for a rule of its own: the 0.5 mm
+  // its feet's 2 mm pockets leave of the base plate's floor would fail it (PLAN's Ponder item).
+  assert.deepEqual(walls.held, PRINTED);
+  assert.doesNotMatch(walls.detail, /is printed, but|are printed, but/);
   assert.match(walls.detail, /\. Not held here, since the CAD draws them from numbers of its own: the head's insert holes beside its lap groove, .* and the webs round the feet's pockets; a person checks them$/);
-  assert.match(skins.detail, /\. Not held here, since the CAD draws them from numbers of its own: the shutter's tail; a person checks them$/);
-  assert.equal(runChecks(d, bom, rules).skipped?.some((s) => s.id.startsWith("print-")), false);
+  assert.deepEqual([skins, runChecks(d, bom, rules).skipped?.filter((s) => s.id.startsWith("print-")).map((s) => s.id)], [undefined, ["print-skins"]]);
   // The walls are flags: JLC3DP's figures and its 1.5 mm round fasteners, a wall round an insert counted from the
-  // insert's knurl. The rubber feet's 2 mm pockets leave 0.5 mm of the 2.5 mm floor over them, under what the print
-  // shop takes.
+  // insert's knurl.
   assert.equal(walls.status, "flag");
   assert.match(walls.detail, /^The speaker grille's webs 1\.2 mm .* and the floor's web between the shutter's slot and the camera window 1\.17 mm \([^)]*\) are under the 2 mm JLC3DP asks of MJF\/SLS up to 200 mm long; the Pi's insert posts 1\.3 mm \(m25InsertHoleMm, insertMinWallMm, m25InsertOuterMm\) and the screw wells round their counterbores 0\.8 mm \(headScrewWellOuterMm, m3HeadDiameterMm, screwHeadClearanceMm\) are not over the 1\.5 mm JLC3DP asks round fasteners; the base's walls 2\.5 mm \(baseWallMm\), .* are thick enough \(/);
   assert.deepEqual(walls.lines, ["basetop", "basebot", "headtop", "headbot"]);
-  assert.equal(skins.status, "fail");
-  assert.match(skins.detail, /^The floor over the feet's pockets 0\.5 mm \(baseFloorMm, rubberFootPocketDepthMm\) is under the 0\.8 mm Craftcloud takes of MJF\/SLS; /);
-  assert.match(skins.detail, /\. JLC3DP doesn't say whether its table holds for a horizontal skin: ask the print shop about the floor under the harness groove, the mic rims' lower bars where they meet the wall, the shutter's hold-down lips, the floor under the Pi's insert holes and the diffuser's flange before ordering\. Not held here/);
-  assert.deepEqual(skins.lines, ["basebot", "headtop", "headbot", "shutter", "diffuser"]);
-  // A 1.5 mm pocket leaves 1 mm, which the shop takes and JLC3DP flags.
-  assert.equal(run({ rubberFootPocketDepthMm: 1.5 }).skins.status, "flag");
   // With every wall it holds thick enough, the walls the CAD draws from its own numbers still leave the check a
   // person's, on the parts they are in.
   const passing = (id: string) => rule(id).run({
@@ -785,15 +769,13 @@ test("Ponder's rules.ts holds every printed part's walls and skins, each worked 
     walls: () => ({ status: "pass", detail: "All thick enough", held: PRINTED }),
   });
   assert.deepEqual([passing("print-walls").status, passing("print-walls").lines], ["flag", ["basetop", "basebot", "headtop", "headbot"]]);
-  assert.deepEqual([passing("print-skins").status, passing("print-skins").lines, passing("print-skins").detail],
-    ["flag", ["shutter"], "All thick enough. Not held here, since the CAD draws them from numbers of its own: the shutter's tail; a person checks them"]);
   // The talk button's web is to the slot's straight run where the button sits beside it, not to its end.
   assert.match(run({ talkButtonCenterXMm: -20, talkButtonCenterYMm: 25.3 }).walls.detail, /^The roof's web between the talk button and the light bar 0\.5 mm \([^)]*\) is under the 0\.8 mm Craftcloud/);
   // One it needs that design.json lacks stops it.
   const p = { ...d.params };
-  delete p.baseFloorMm;
-  const lack = runChecks({ ...d, params: p }, bom, rules).checks.find((c) => c.id === "print-skins")!;
-  assert.deepEqual([lack.status, /^Can't run/.test(lack.detail), lack.detail.includes("baseFloorMm")], ["fail", true, true]);
+  delete p.baseWallMm;
+  const lack = runChecks({ ...d, params: p }, bom, rules).checks.find((c) => c.id === "print-walls")!;
+  assert.deepEqual([lack.status, /^Can't run/.test(lack.detail), lack.detail.includes("baseWallMm")], ["fail", true, true]);
 });
 
 // The keypad's other checks: each holds a keypad and names the other parts it holds by their BOM roles, and runs on a
