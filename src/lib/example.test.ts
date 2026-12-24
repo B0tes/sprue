@@ -65,7 +65,7 @@ test("Ponder's gate 1 counts the checks of its parts alone, as checks.json sorts
   if (!v) return;
   const g1 = said(v.gates[0]);
   assert.match(g1, /^Part checks: 8 run, 0 failed, 3 flagged for you:$/m);
-  // Its printed parts, which no wall of a built-in check holds, are flagged for a person or its rules.ts.
+  // Its printed walls, which its rules.ts holds, are flagged: JLC3DP asks thicker of most of them.
   assert.match(g1, /^Flagged: Printed walls are thick enough to print$/m);
   // The checks of the parts together are gate 2's.
   assert.doesNotMatch(g1, /Survives a fall from desk height|Camera-on light/);

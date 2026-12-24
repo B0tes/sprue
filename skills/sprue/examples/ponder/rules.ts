@@ -144,6 +144,16 @@ function stability(p, bom, pose) {
   });
 }
 
+// A wall check of Ponder's that also names the walls its CAD draws from numbers of its own, which no rule can work out
+// from design.json until they have params: a person checks those, so the check never passes with them left.
+function andUnheld(check, bom, parts, what) {
+  const ids = new Set([...(check.lines ?? []), ...parts.map((l) => l.id)]);
+  return {
+    ...check, status: check.status === "pass" ? "flag" : check.status, lines: bom.lines.map((l) => l.id).filter((id) => ids.has(id)),
+    detail: `${check.detail}. Not held here, since the CAD draws them from numbers of its own: ${what}; a person checks them`,
+  };
+}
+
 export const rules = [
   // The built-in bom-roles holds design.json's requiredRoles. The built-in usb-power doesn't fit: power-budget holds
   // every 5 V load against the supply and the USB-C input, and head-voltage the drop up the arm.
@@ -621,4 +631,80 @@ export const rules = [
       };
     },
   },
+  // Ponder's printed walls, each worked out from the params its CAD file draws it from, held to the print shop's least
+  // wall and JLC3DP's figure for the part's size as the built-in holds the keypad's. A wall round an insert is what is
+  // left once the insert is pressed in, since its knurl is wider than the hole the CAD draws. A wall the CAD draws from
+  // a number of its own is named for a person until it has a param.
+  {
+    id: "print-walls",
+    title: "Printed walls are thick enough to print",
+    scope: "part",
+    needs: ["baseWallMm", "grillePitchMm", "grilleHoleMm", "armCollarWallMm", "usbPlatformMm", "usbConnectorAboveBoardMm",
+      "usbOpeningHeightMm", "speakerRingWallMm", "ledFrameWallMm", "talkButtonCenterXMm", "talkButtonCenterYMm", "talkButtonHoleMm",
+      "ledStickCenterXMm", "ledStickCenterYMm", "diffuserRibLengthMm", "diffuserClearanceMm", "baseBossDiameterMm", "m3InsertOuterMm",
+      "columnOuterMm", "armHoleMm",
+      "plateLipWidthMm", "ballastRingWallMm", "usbCradleWallMm", "ballastRibWidthMm", "basePadDiameterMm", "m3ClearanceHoleMm",
+      "headWallMm", "headLipWidthMm", "headLipClearanceMm", "m3BossDiameterMm", "micPocketRimMm", "muteLabelDepthMm", "ledSpacingMm",
+      "ledHoleMm", "headVentPitchMm", "headVentWidthMm", "shutterRailWidthMm", "cameraPinDiameterMm", "m25InsertHoleMm",
+      "insertMinWallMm", "m25InsertOuterMm", "headScrewWellOuterMm", "m3HeadDiameterMm", "screwHeadClearanceMm", "cameraWindowMm",
+      "cameraWindowOuterMm", "shutterOverlapMm", "shutterTailLengthMm", "shutterTailOffsetYMm", "shutterNubLengthMm",
+      "shutterNubWidthMm", "shutterClearanceMm", "diffuserRibWidthMm"],
+    run: ({ p, bom, walls, printed }) => {
+      const n = (k) => num(p, k);
+      const baseTop = printed("case-base-top"), baseBot = printed("case-base-bottom");
+      const headTop = printed("case-head-top"), headBot = printed("case-head-bottom");
+      const cbore = n("m3HeadDiameterMm") + 2 * n("screwHeadClearanceMm");
+      // The roof's web between the talk button's hole and the light bar's slot, a stadium round a line along x.
+      const alongSlot = Math.max(0, Math.abs(n("talkButtonCenterXMm") - n("ledStickCenterXMm")) - (n("diffuserRibLengthMm") - n("diffuserRibWidthMm")) / 2);
+      const talkWeb = Math.hypot(alongSlot, n("ledStickCenterYMm") - n("talkButtonCenterYMm"))
+        - n("talkButtonHoleMm") / 2 - (n("diffuserRibWidthMm") / 2 + n("diffuserClearanceMm"));
+      // The floor's web between the shutter nub's slot and the camera window's outer edge, on the bottom face.
+      const slotEnd = n("cameraWindowMm") / 2 + n("shutterOverlapMm") + n("shutterTailLengthMm") / 2 - (n("shutterNubLengthMm") - n("shutterNubWidthMm")) / 2;
+      const slotWeb = Math.hypot(slotEnd, n("shutterTailOffsetYMm")) - (n("shutterNubWidthMm") + 2 * n("shutterClearanceMm")) / 2 - n("cameraWindowOuterMm") / 2;
+      return andUnheld(walls([
+        // The base's top shell (base-top.py).
+        { name: "the base's walls", from: ["baseWallMm"], mm: n("baseWallMm"), parts: baseTop, many: true },
+        { name: "the speaker grille's webs", from: ["grillePitchMm", "grilleHoleMm"], mm: n("grillePitchMm") - n("grilleHoleMm"), parts: baseTop, many: true },
+        { name: "the arm coupling's collar", from: ["armCollarWallMm"], mm: n("armCollarWallMm"), parts: baseTop },
+        { name: "the wall under the USB-C opening", from: ["usbPlatformMm", "usbConnectorAboveBoardMm", "usbOpeningHeightMm"],
+          mm: n("usbPlatformMm") + n("usbConnectorAboveBoardMm") - n("usbOpeningHeightMm") / 2, parts: baseTop },
+        { name: "the speaker's ring", from: ["speakerRingWallMm"], mm: n("speakerRingWallMm"), parts: baseTop },
+        { name: "the light bar's frame", from: ["ledFrameWallMm"], mm: n("ledFrameWallMm"), parts: baseTop },
+        { name: "the roof's web between the talk button and the light bar", from: ["talkButtonCenterXMm", "ledStickCenterXMm", "diffuserRibLengthMm",
+          "diffuserRibWidthMm", "ledStickCenterYMm", "talkButtonCenterYMm", "talkButtonHoleMm", "diffuserClearanceMm"], mm: talkWeb, parts: baseTop },
+        { name: "the base's insert bosses", from: ["baseBossDiameterMm", "m3InsertOuterMm"], mm: (n("baseBossDiameterMm") - n("m3InsertOuterMm")) / 2, parts: baseTop, fastener: true, many: true },
+        { name: "the arm's clamp column", from: ["columnOuterMm", "armHoleMm"], mm: (n("columnOuterMm") - n("armHoleMm")) / 2, parts: baseTop, fastener: true },
+        // The base's bottom plate (base-bottom.py).
+        { name: "the plate's lip", from: ["plateLipWidthMm"], mm: n("plateLipWidthMm"), parts: baseBot },
+        { name: "the ballast's ring", from: ["ballastRingWallMm"], mm: n("ballastRingWallMm"), parts: baseBot },
+        { name: "the ballast's ribs", from: ["ballastRibWidthMm"], mm: n("ballastRibWidthMm"), parts: baseBot, many: true },
+        { name: "the USB-C cradle's walls", from: ["usbCradleWallMm"], mm: n("usbCradleWallMm"), parts: baseBot, many: true },
+        { name: "the screw pads", from: ["basePadDiameterMm", "m3ClearanceHoleMm"], mm: (n("basePadDiameterMm") - n("m3ClearanceHoleMm")) / 2, parts: baseBot, fastener: true, many: true },
+        // The head's two shells (head-upper.py, head-lower.py).
+        { name: "the head's walls", from: ["headWallMm"], mm: n("headWallMm"), parts: [...headTop, ...headBot], many: true },
+        { name: "the skirt outside the head's lap groove", from: ["headWallMm", "headLipWidthMm", "headLipClearanceMm"],
+          mm: n("headWallMm") - (n("headLipWidthMm") + n("headLipClearanceMm")), parts: headTop },
+        { name: "the head's insert bosses", from: ["m3BossDiameterMm", "m3InsertOuterMm"], mm: (n("m3BossDiameterMm") - n("m3InsertOuterMm")) / 2, parts: headTop, fastener: true, many: true },
+        { name: "the mic pockets' rims", from: ["micPocketRimMm"], mm: n("micPocketRimMm"), parts: headTop, many: true },
+        { name: "the end wall behind the MUTE label", from: ["headWallMm", "muteLabelDepthMm"], mm: n("headWallMm") - n("muteLabelDepthMm"), parts: headTop },
+        { name: "the web between the light holes", from: ["ledSpacingMm", "ledHoleMm"], mm: n("ledSpacingMm") - n("ledHoleMm"), parts: headTop },
+        { name: "the webs between the back vents", from: ["headVentPitchMm", "headVentWidthMm"], mm: n("headVentPitchMm") - n("headVentWidthMm"), parts: headTop, many: true },
+        { name: "the head's lap lip", from: ["headLipWidthMm"], mm: n("headLipWidthMm"), parts: headBot },
+        { name: "the shutter's rails", from: ["shutterRailWidthMm"], mm: n("shutterRailWidthMm"), parts: headBot, many: true },
+        { name: "the camera's locating pins", from: ["cameraPinDiameterMm"], mm: n("cameraPinDiameterMm"), parts: headBot, many: true },
+        { name: "the Pi's insert posts", from: ["m25InsertHoleMm", "insertMinWallMm", "m25InsertOuterMm"],
+          mm: (n("m25InsertHoleMm") + 2 * n("insertMinWallMm") - n("m25InsertOuterMm")) / 2, parts: headBot, fastener: true, many: true },
+        { name: "the screw wells round their counterbores", from: ["headScrewWellOuterMm", "m3HeadDiameterMm", "screwHeadClearanceMm"], mm: (n("headScrewWellOuterMm") - cbore) / 2, parts: headBot, fastener: true, many: true },
+        { name: "the screw wells round their holes", from: ["headScrewWellOuterMm", "m3ClearanceHoleMm"], mm: (n("headScrewWellOuterMm") - n("m3ClearanceHoleMm")) / 2, parts: headBot, fastener: true, many: true },
+        { name: "the floor's web between the shutter's slot and the camera window", from: ["cameraWindowMm", "shutterOverlapMm", "shutterTailLengthMm",
+          "shutterNubLengthMm", "shutterNubWidthMm", "shutterTailOffsetYMm", "shutterClearanceMm", "cameraWindowOuterMm"], mm: slotWeb, parts: headBot },
+        // The shutter's nub and the diffuser's rib, each by its width.
+        { name: "the shutter's nub", from: ["shutterNubWidthMm"], mm: n("shutterNubWidthMm"), parts: printed("lens-shutter") },
+        { name: "the diffuser's rib", from: ["diffuserRibWidthMm"], mm: n("diffuserRibWidthMm"), parts: printed("light-diffuser") },
+      ]), bom, [...baseTop, ...baseBot, ...headTop, ...headBot],
+      "the head's insert holes beside its lap groove, its counterbores beside its bottom fillet, the MUTE label beside the lap groove, " +
+      "the camera cradle's posts, the floor vents' webs, the junction board's pins, the screw pads round their counterbores and the webs round the feet's pockets");
+    },
+  },
+
 ];

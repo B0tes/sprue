@@ -13,7 +13,7 @@ import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { names } from "../faults.ts";
 import type { Bom, Design } from "../types.ts";
-import { PRINT_WALLS, PROCESSES, printProcess, runChecks, type LocalRule } from "./check.ts";
+import { FASTENER_WALL_MM, PRINT_WALLS, PROCESSES, printProcess, runChecks, type LocalRule, type Rule, type Wall, type WallOpts } from "./check.ts";
 
 const examples = join(import.meta.dirname, "..", "..", "examples");
 const read = <T>(slug: string, file: string) => JSON.parse(readFileSync(join(examples, slug, file), "utf8")) as T;
@@ -468,11 +468,11 @@ test("a rules.ts rule with no scope is a check of a part and is named in unscope
 test("every rule of Ponder's rules.ts says its scope", async () => {
   const { rules } = (await import(pathToFileURL(join(examples, "ponder", "rules.ts")).href)) as { rules: LocalRule[] };
   const of = (scope: string) => rules.filter((r) => "scope" in r && r.scope === scope).map((r) => r.id).sort();
-  assert.deepEqual(of("part"), ["camera-focus-resolution", "camera-fov", "mic-mute", "pin-map", "small-parts", "standards"]);
+  assert.deepEqual(of("part"), ["camera-focus-resolution", "camera-fov", "mic-mute", "pin-map", "print-walls", "small-parts", "standards"]);
   assert.deepEqual(of("assembly"), ["amp-speaker", "arm-mount-stack", "arm-reach", "ballast-fit", "base-headroom", "camera-cable", "camera-light", "drop",
     "gpio-current", "harness-bore", "harness-conductors", "harness-length", "head-voltage", "pi-screws", "power-budget", "shell-screws", "tip-arm-straight",
     "tip-design-pose", "tip-push"]);
-  assert.equal(rules.length, 26);
+  assert.equal(rules.length, 27);
   const c = runChecks(read<Design>("ponder", "design.json"), read<Bom>("ponder", "bom.json"), rules);
   assert.equal(c.unscoped, undefined);
   assert.ok(c.checks.every((x) => x.scope === "part" || x.scope === "assembly"));
@@ -687,6 +687,95 @@ test("Ponder's own rules leave the built-in parts list to read its requiredRoles
   // A param named as the keypad names it pulls none of the three in.
   assert.deepEqual(rows({ keyRows: 3 }), own);
   assert.deepEqual(rows({ controllerCurrentMa: 25 }), own);
+});
+
+test("Ponder's rules.ts holds every printed part's walls, each worked out from the params its CAD draws it from", async () => {
+  const { rules } = (await import(pathToFileURL(join(examples, "ponder", "rules.ts")).href)) as { rules: LocalRule[] };
+  const d = read<Design>("ponder", "design.json"), bom = read<Bom>("ponder", "bom.json");
+  const rule = (id: string) => rules.find((r) => r.id === id) as Rule;
+  // Each rule's walls as it hands them to walls(), by name: the parts they are in, whether each is round a fastener,
+  // and its thickness.
+  const given = (id: string, params: Design["params"] = d.params) => {
+    let got: { list: Wall[]; opts?: WallOpts } | undefined;
+    rule(id).run({
+      p: params, bom, PRINT_WALLS, FASTENER_WALL_MM, printProcess,
+      printed: (...roles) => bom.lines.filter((l) => l.process === "print" && roles.includes(l.role)),
+      walls: (list, opts) => { got = { list, opts }; return { status: "pass", detail: "" }; },
+    });
+    return got!;
+  };
+  const table = (id: string) => Object.fromEntries(given(id).list.map((w) => [w.name, [w.parts.map((l) => l.id).join(" "), w.fastener ? "fastener" : "", Math.round(w.mm * 100) / 100]]));
+  assert.deepEqual(table("print-walls"), {
+    "the base's walls": ["basetop", "", 2.5], "the speaker grille's webs": ["basetop", "", 1.2], "the arm coupling's collar": ["basetop", "", 1.6],
+    "the wall under the USB-C opening": ["basetop", "", 1.6], "the speaker's ring": ["basetop", "", 1.6], "the light bar's frame": ["basetop", "", 1.6],
+    "the roof's web between the talk button and the light bar": ["basetop", "", 6.3], "the base's insert bosses": ["basetop", "fastener", 2.4],
+    "the arm's clamp column": ["basetop", "fastener", 3.5],
+    "the plate's lip": ["basebot", "", 1.2], "the ballast's ring": ["basebot", "", 1.5], "the ballast's ribs": ["basebot", "", 3],
+    "the USB-C cradle's walls": ["basebot", "", 1.4], "the screw pads": ["basebot", "fastener", 2.1],
+    "the head's walls": ["headtop headbot", "", 2], "the skirt outside the head's lap groove": ["headtop", "", 0.85],
+    "the head's insert bosses": ["headtop", "fastener", 1.7], "the mic pockets' rims": ["headtop", "", 1], "the end wall behind the MUTE label": ["headtop", "", 1.6],
+    "the web between the light holes": ["headtop", "", 1.5], "the webs between the back vents": ["headtop", "", 3],
+    "the head's lap lip": ["headbot", "", 1], "the shutter's rails": ["headbot", "", 1.4], "the camera's locating pins": ["headbot", "", 1.9],
+    "the Pi's insert posts": ["headbot", "fastener", 1.3], "the screw wells round their counterbores": ["headbot", "fastener", 0.8],
+    "the screw wells round their holes": ["headbot", "fastener", 2.3], "the floor's web between the shutter's slot and the camera window": ["headbot", "", 1.17],
+    "the shutter's nub": ["shutter", "", 2.6], "the diffuser's rib": ["diffuser", "", 8],
+  });
+
+  assert.equal(given("print-walls").opts, undefined);
+  // Those that are more than one, said as such.
+  assert.deepEqual(given("print-walls").list.filter((w) => w.many).map((w) => w.name), ["the base's walls", "the speaker grille's webs", "the base's insert bosses",
+    "the ballast's ribs", "the USB-C cradle's walls", "the screw pads", "the head's walls", "the head's insert bosses", "the mic pockets' rims",
+    "the webs between the back vents", "the shutter's rails", "the camera's locating pins", "the Pi's insert posts", "the screw wells round their counterbores",
+    "the screw wells round their holes"]);
+  // Each wall moves with each param it is worked out from, and with no other param of design.json; and the rule needs
+  // each of them. So none of its walls is a number of its own, and none reads a param it doesn't name.
+  for (const id of ["print-walls"]) {
+    const base = given(id).list, needs = rule(id).needs;
+    for (const k of Object.keys(d.params).filter((k) => typeof d.params[k] === "number")) {
+      const moved = [0.37, -0.37].map((by) => given(id, { ...d.params, [k]: Number(d.params[k]) + by }).list);
+      for (const [i, w] of base.entries()) {
+        const moves = moved.some((l) => l[i].mm !== w.mm);
+        assert.equal(moves, w.from.includes(k), `${id}: ${w.name} ${moves ? "moves with" : "doesn't move with"} ${k}`);
+      }
+    }
+    for (const w of base) assert.ok(w.from.length && w.from.every((k) => needs.includes(k)), `${id}: ${w.name} from ${w.from} not all in needs`);
+    assert.deepEqual([...needs].sort(), [...new Set(base.flatMap((w) => w.from))].sort(), `${id} needs what its walls are worked out from`);
+    // Nor does its code hold a number but the halves and doubles of a diameter or a pair (and 0, a wall's least).
+    assert.deepEqual([...new Set(rule(id).run.toString().match(/(?<![\w.])\d+(\.\d+)?(?![\w.])/g))].sort(), ["0", "2"]);
+  }
+  const run = (extra: Design["params"] = {}) => {
+    const all = runChecks({ ...d, params: { ...d.params, ...extra } }, bom, rules).checks;
+    return { walls: all.find((c) => c.id === "print-walls")!, skins: all.find((c) => c.id === "print-skins") };
+  };
+  const PRINTED = ["basetop", "basebot", "headtop", "headbot", "shutter", "diffuser"];
+  const { walls, skins } = run();
+  // Each printed part is held, so none is left for a person but the walls the CAD draws from numbers of its own, which
+  // it names. The built-in print-skins holds a keypad's case, so Ponder's skins wait for a rule of its own: the 0.5 mm
+  // its feet's 2 mm pockets leave of the base plate's floor would fail it (PLAN's Ponder item).
+  assert.deepEqual(walls.held, PRINTED);
+  assert.doesNotMatch(walls.detail, /is printed, but|are printed, but/);
+  assert.match(walls.detail, /\. Not held here, since the CAD draws them from numbers of its own: the head's insert holes beside its lap groove, .* and the webs round the feet's pockets; a person checks them$/);
+  assert.deepEqual([skins, runChecks(d, bom, rules).skipped?.filter((s) => s.id.startsWith("print-")).map((s) => s.id)], [undefined, ["print-skins"]]);
+  // The walls are flags: JLC3DP's figures and its 1.5 mm round fasteners, a wall round an insert counted from the
+  // insert's knurl.
+  assert.equal(walls.status, "flag");
+  assert.match(walls.detail, /^The speaker grille's webs 1\.2 mm .* and the floor's web between the shutter's slot and the camera window 1\.17 mm \([^)]*\) are under the 2 mm JLC3DP asks of MJF\/SLS up to 200 mm long; the Pi's insert posts 1\.3 mm \(m25InsertHoleMm, insertMinWallMm, m25InsertOuterMm\) and the screw wells round their counterbores 0\.8 mm \(headScrewWellOuterMm, m3HeadDiameterMm, screwHeadClearanceMm\) are not over the 1\.5 mm JLC3DP asks round fasteners; the base's walls 2\.5 mm \(baseWallMm\), .* are thick enough \(/);
+  assert.deepEqual(walls.lines, ["basetop", "basebot", "headtop", "headbot"]);
+  // With every wall it holds thick enough, the walls the CAD draws from its own numbers still leave the check a
+  // person's, on the parts they are in.
+  const passing = (id: string) => rule(id).run({
+    p: d.params, bom, PRINT_WALLS, FASTENER_WALL_MM, printProcess,
+    printed: (...roles) => bom.lines.filter((l) => l.process === "print" && roles.includes(l.role)),
+    walls: () => ({ status: "pass", detail: "All thick enough", held: PRINTED }),
+  });
+  assert.deepEqual([passing("print-walls").status, passing("print-walls").lines], ["flag", ["basetop", "basebot", "headtop", "headbot"]]);
+  // The talk button's web is to the slot's straight run where the button sits beside it, not to its end.
+  assert.match(run({ talkButtonCenterXMm: -20, talkButtonCenterYMm: 25.3 }).walls.detail, /^The roof's web between the talk button and the light bar 0\.5 mm \([^)]*\) is under the 0\.8 mm Craftcloud/);
+  // One it needs that design.json lacks stops it.
+  const p = { ...d.params };
+  delete p.baseWallMm;
+  const lack = runChecks({ ...d, params: p }, bom, rules).checks.find((c) => c.id === "print-walls")!;
+  assert.deepEqual([lack.status, /^Can't run/.test(lack.detail), lack.detail.includes("baseWallMm")], ["fail", true, true]);
 });
 
 // The keypad's other checks: each holds a keypad and names the other parts it holds by their BOM roles, and runs on a

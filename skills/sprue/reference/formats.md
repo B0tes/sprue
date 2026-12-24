@@ -237,7 +237,11 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   `PRINT_WALLS`, `FASTENER_WALL_MM` and `printProcess(line)` are the tables and the read of a line's process they
   use. A rule with the id `print-walls` that holds the product's walls this way replaces the built-in, and with it
   the keypad's walls, so a keypad's rule names those too; one under another id leaves the built-in's flag for the
-  parts it doesn't hold. `scope` says which gate holds the rule:
+  parts it doesn't hold. One with the id `print-skins` holds floors, roofs and plates with `{ skins: true }`. Ponder's
+  `rules.ts` holds all six of its printed parts' walls this way: each wall, web, ring and boss its CAD draws from
+  params, worked out from those params, and in its detail, for a person, the walls its CAD draws from numbers of its
+  own, which no rule can hold until they have params.
+  `scope` says which gate holds the rule:
   `"part"` for one part on its own (a wall, a pin count, a lens, a standard), which the design gate holds, and
   `"assembly"` for the parts together (a stack-up, a fit, a gap, the current one part draws from another, the product
   tipping), which the inspect gate holds; every gate from Inspect's on holds both. A rule with no `scope` is read as
