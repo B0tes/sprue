@@ -12,14 +12,20 @@
       "id": "print-walls",
       "title": "Printed walls are thick enough to print",
       "status": "flag",
-      "detail": "Basetop (role case-base-top), basebot (role case-base-bottom), headtop (role case-head-top), headbot (role case-head-bottom), shutter (role lens-shutter) and diffuser (role light-diffuser) are printed, but no wall of them is held here: a person checks their walls, or a rule with the id print-walls in the product's rules.ts holds them with walls()",
-      "lines": [
+      "detail": "The speaker grille's webs 1.2 mm (grillePitchMm, grilleHoleMm), the arm coupling's collar 1.6 mm (armCollarWallMm), the wall under the USB-C opening 1.6 mm (usbPlatformMm, usbConnectorAboveBoardMm, usbOpeningHeightMm), the speaker's ring 1.6 mm (speakerRingWallMm), the light bar's frame 1.6 mm (ledFrameWallMm), the plate's lip 1.2 mm (plateLipWidthMm), the ballast's ring 1.5 mm (ballastRingWallMm), the USB-C cradle's walls 1.4 mm (usbCradleWallMm), the skirt outside the head's lap groove 0.85 mm (headWallMm, headLipWidthMm, headLipClearanceMm), the head's insert bosses 1.7 mm (m3BossDiameterMm, m3InsertOuterMm), the mic pockets' rims 1 mm (micPocketRimMm), the end wall behind the MUTE label 1.6 mm (headWallMm, muteLabelDepthMm), the web between the light holes 1.5 mm (ledSpacingMm, ledHoleMm), the head's lap lip 1 mm (headLipWidthMm), the shutter's rails 1.4 mm (shutterRailWidthMm), the camera's locating pins 1.9 mm (cameraPinDiameterMm) and the floor's web between the shutter's slot and the camera window 1.17 mm (cameraWindowMm, shutterOverlapMm, shutterTailLengthMm, shutterNubLengthMm, shutterNubWidthMm, shutterTailOffsetYMm, shutterClearanceMm, cameraWindowOuterMm) are under the 2 mm JLC3DP asks of MJF/SLS up to 200 mm long; the Pi's insert posts 1.3 mm (m25InsertHoleMm, insertMinWallMm, m25InsertOuterMm) and the screw wells round their counterbores 0.8 mm (headScrewWellOuterMm, m3HeadDiameterMm, screwHeadClearanceMm) are not over the 1.5 mm JLC3DP asks round fasteners; the base's walls 2.5 mm (baseWallMm), the roof's web between the talk button and the light bar 6.3 mm (talkButtonCenterXMm, ledStickCenterXMm, diffuserRibLengthMm, diffuserRibWidthMm, ledStickCenterYMm, talkButtonCenterYMm, talkButtonHoleMm, diffuserClearanceMm), the base's insert bosses 2.4 mm (baseBossDiameterMm, m3InsertOuterMm), the arm's clamp column 3.5 mm (columnOuterMm, armHoleMm), the ballast's ribs 3 mm (ballastRibWidthMm), the screw pads 2.1 mm (basePadDiameterMm, m3ClearanceHoleMm), the head's walls 2 mm (headWallMm), the webs between the back vents 3 mm (headVentPitchMm, headVentWidthMm), the screw wells round their holes 2.3 mm (headScrewWellOuterMm, m3ClearanceHoleMm), the shutter's nub 2.6 mm (shutterNubWidthMm) and the diffuser's rib 8 mm (diffuserRibWidthMm) are thick enough (printed MJF/SLS and FDM; basetop and basebot are 150 mm long, headtop and headbot are 116 mm long, shutter is 23.6 mm long, diffuser is 60 mm long): ask the print shop before ordering. Not held here, since the CAD draws them from numbers of its own: the head's insert holes beside its lap groove, its counterbores beside its bottom fillet, the MUTE label beside the lap groove, the camera cradle's posts, the floor vents' webs, the junction board's pins, the screw pads round their counterbores and the webs round the feet's pockets; a person checks them",
+      "held": [
         "basetop",
         "basebot",
         "headtop",
         "headbot",
         "shutter",
         "diffuser"
+      ],
+      "lines": [
+        "basetop",
+        "basebot",
+        "headtop",
+        "headbot"
       ],
       "scope": "part"
     },
