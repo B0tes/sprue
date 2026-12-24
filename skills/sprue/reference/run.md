@@ -144,7 +144,9 @@ needs). For anything else, write the
 rules this product needs in `products/<slug>/rules.ts` as `export const rules = [{ id, title, needs, run }]`, where
 `needs` lists the design params a rule reads, `holds` (optional) the BOM roles of the parts it holds, so it runs only
 where they are, and `run({ p, bom })` returns `{ status: "pass" | "fail" | "flag", detail }` (see `formats.md`; `run` also gets `walls()` and `printed()`, so a rule with the id `print-walls` holds
-the product's printed walls as the built-in holds the keypad's). Cover the power budget, voltages, pin counts, mechanical fits and clearances, and the
+the product's printed walls as the built-in holds the keypad's, and one with the id `print-skins` its floors and roofs, as
+Ponder's do: work each out from the params the part's CAD file draws it from; a wall the CAD draws from a number of its
+own needs a param before a rule can hold it, so until then name it in the check's detail for a person). Cover the power budget, voltages, pin counts, mechanical fits and clearances, and the
 standards it falls under. Read numbers from `design.json` and `bom.json`, never hard-code them. Give each rule a
 `scope`: `"part"` when it holds one part on its own (a wall, a pin count, a lens, a standard), `"assembly"` when it
 holds parts together (a stack-up, a fit, a gap, the current one part draws from another, the product tipping). A
