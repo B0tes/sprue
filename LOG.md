@@ -2,6 +2,41 @@
 
 Newest entry first. Each run adds one entry; Tobias can reply inline.
 
+## 2026-12-24 (Ponder's printed walls held by its own rule)
+**Shipped:** the Ponder walls part of PLAN's item on engineer checks that fit any product.
+- Ponder's `rules.ts` now has its own `print-walls`, built on the `walls()` helper the keypad's checks use. It holds
+  30 walls, webs, rings and bosses of all six printed parts (the base's top shell and plate, the head's two shells,
+  the lens shutter and the light-bar diffuser), each worked out from the design.json params its CAD file draws it
+  from, where yesterday it named all six for a person. A wall round a heat-set insert is counted from the insert's
+  knurl, as the keypad's are. It flags 19 of them (JLC3DP asks 2 mm of a part this long, and 1.5 mm round fasteners:
+  the head's screw wells are 0.8 mm); none is under the print shop's least wall.
+- Walls the CAD draws from numbers of its own (the head's insert holes beside its lap groove, its counterbores, the
+  MUTE label beside the groove, the camera cradle's posts, the floor vents, the junction pins) are named in the
+  check's detail for a person, so it can't pass while they are left. They are a Ponder item in PLAN, with what the
+  map and the reviewers measured: the head's corner insert holes are 0.68 mm from the lap groove, and the MUTE label
+  about 0.6 mm from it, both under the 0.8 mm the shop takes.
+- A `print-skins` of Ponder's own (13 skins) is written but held back: the rubber feet's 2 mm pockets leave 0.5 mm of
+  the base plate's 2.5 mm floor, under that 0.8 mm, so it would fail and stop Ponder's Design gate, and the site's
+  worked example, at gate 1. It lands with the fix of the pockets, which moves the plate's volume and so its quote
+  (`/mnt/project-files/anatomy-2/ponder-print-skins-2026-12-24.md` and PLAN).
+- `formats.md` and `run.md` say how a product's rule holds its walls this way.
+
+**Checked:** the suite has 795 tests, one more than yesterday: 790 pass here, and the other 5 are the browser's
+quiet-console checks, which this container's Chromium fails with a GPU-stall warning (CI's browser job passes). Lint (5 old warnings) and build pass. The new test pins each of the 30 walls' parts, fastener
+flag and thickness, and that each moves with the params it names and no other; 14 planted faults in the rule (a wall
+on the wrong part, a sign, a dropped wall or flag, a literal, the talk button measured to the slot's end) are all
+caught. The keypad is unchanged: 17 run, 0 failed, 3 flagged.
+**Review:** a map of every printed feature from four readers and a critic, then three reviewers, each checked by a
+second. Confirmed and fixed: a 0.45 mm wall between the MUTE label and the groove that the CAD doesn't make (it is
+0.61 mm, and its height is the font's, so it is named for a person now), the talk button's web measured to the
+slot's end where it can sit beside the slot, and a test that couldn't catch a wall on the wrong part or of a number
+of its own. A claimed feather edge at the camera window was refuted (a blunt edge, not a thin wall).
+**Preview:** https://anatomy-2-git-claude-2026-12-24-ponder-walls-b0tes-projects.vercel.app
+**PR:** #87, stacked on #86
+**Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product
+ok, seeded faults 13 of 13 caught with 0 false alarms. Ponder not yet (its whole-product check), $5,371.43, 27 run, 0
+failed, 10 flagged, 13 skipped.
+
 ## 2026-12-23 (the keypad's checks run only on a product with a keypad's parts)
 **Shipped:** the keypad's 13 other checks, the last of PLAN's built-ins still pulled in by a param's name.
 - Each check now names the parts it holds by their BOM roles: a keypad, its switches or keycaps, and its board,
