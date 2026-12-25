@@ -7,7 +7,7 @@ model does the thinking. 20 units for a school pilot, US, wall power. No budget 
 talk button, a status light bar and the power input. A 15 in lamp gooseneck rises from it and holds a head pod
 (116 x 45 x 34 mm) with its lens about 220 mm above the desk and 120 mm in front of the arm root, nose down 15 deg.
 The head holds the computer, the camera, two microphones, the amplifier, the mute switch and the two privacy lights.
-The whole unit weighs about 1,075 g. Every number lives in `design.json` → `params`; the CAD and the checks read
+The whole unit weighs about 1,076 g. Every number lives in `design.json` → `params`; the CAD and the checks read
 them from there.
 
 ## Reference designs
@@ -121,7 +121,7 @@ plan asks the school's IT staff first.
 
 ## Handling and stability
 
-At 1,075 g the unit stands with the head over the page (26 mm inside the front feet). It is easy to tip on purpose:
+At 1,076 g the unit stands with the head over the page (26 mm inside the front feet). It is easy to tip on purpose:
 pressing down on the head tips it at about 3.7 N, and a push at head height at 1.2 to 2.4 N. Bending a gooseneck
 takes more force than that, so the base must be held with the other hand while the arm is adjusted. With the arm
 pulled straight out the unit falls over. More steel does not fit under the junction board; a wider or deeper base,
@@ -147,13 +147,13 @@ told. The first unit gets a tip test and a drop test before the other units are 
 
 ## Cost
 
-As one order, the quote is **$5,371.43 for 20 units, $268.57 each**, spares included. That is about $2,948 of
-electronics, $786 of arm, ballast and fasteners, $1,349 of prints and $287 of shipping, 16.1 % above the middle of the
+As one order, the quote is **$5,372.09 for 20 units, $268.60 each**, spares included. That is about $2,948 of
+electronics, $786 of arm, ballast and fasteners, $1,350 of prints and $287 of shipping, 16.2 % above the middle of the
 reference band ($4,250 to $5,000). The biggest lines are the cameras ($700), the base-top prints ($546), the Pi kits
 ($460), the SD cards ($419) and the goosenecks ($383).
 
-The build plan orders in two phases instead: **order A ($822.65)** builds 2 units to measure, and **order B
-($4,699.52)** buys the rest and the spares once they pass. Together that is $5,522.17, $150.74 more than one order,
+The build plan orders in two phases instead: **order A ($822.72)** builds 2 units to measure, and **order B
+($4,700.11)** buys the rest and the spares once they pass. Together that is $5,522.83, $150.74 more than one order,
 mostly a second round of shipping. Order A buys all 20 speakers, because Master Electronics sells them in twenties.
 
 Not in either total:

@@ -8,7 +8,7 @@
 **Not in this total:**
 - Import duty on the Raspberry Pi kits. Seeed ships them from China under DAP terms, so the carrier collects US duty before delivery. Seeed's customs page cites a 45% base tariff on dev boards: about $207 on the $459.90 of kits if it applies.
 - Tariffs Mouser may add. A reviewer read 'a tariff of 8% may be applied if shipping to the United States' on the Camera Module 3 Wide page (about $56 on $700); Mouser pages would not load here, so this and the other Mouser lines are not confirmed. Mouser's shipping insurance (about $7.20 on $875) is extra too.
-- The print prices ($1,349.41 at Craftcloud) come from an unverified rate of $0.30/cm3 with a $6 minimum a part, not a quote. Upload the six STLs to Craftcloud's quote tool (PA12 MJF and PETG) before ordering.
+- The print prices ($1,350.07 at Craftcloud) come from an unverified rate of $0.30/cm3 with a $6 minimum a part, not a quote. Upload the six STLs to Craftcloud's quote tool (PA12 MJF and PETG) before ordering.
 - Shipping is an estimate for every shop except LightingSupply.com and SparkFun over $100, and the lead days are the shops' own; the Seeed order also needs DHL transit (2 to 5 working days) and customs. Jameco adds a $5 fee to orders under $10, which order A is.
 - Consumables and tools (assembly steps 2 and 3), sales tax, and the second round of shipping if you order in two phases (see Order in two phases, under Build).
 
@@ -277,4 +277,4 @@ In production/ these sit next to this plan; in the product folder they are at th
 - Lens shutter slider: `shutter.stl` (`fab/shutter.stl`)
 - Light-bar diffuser: `diffuser.stl` (`fab/diffuser.stl`)
 
-<!-- sprue: written from quotes.json b3a05145b966f4abf7dfab218b75739b23b5766cd2a396f1a078b288a88c5f72, design.json df2eae8bdedabf5907e13ed3c09c7c692d53d54a7381f8fcf2607c9f8e033085 -->
+<!-- sprue: written from quotes.json b3a05145b966f4abf7dfab218b75739b23b5766cd2a396f1a078b288a88c5f72, design.json 079e03a3724a982db8e4883b1b706c03b75cb0a4a5caef7a6aa46f772fef7291 -->
