@@ -2,6 +2,36 @@
 
 Newest entry first. Each run adds one entry; Tobias can reply inline.
 
+## 2026-12-25 (Ponder's feet pockets fixed, and its skins held by its own rule)
+**Shipped:** the Ponder skins part of PLAN's item on engineer checks that fit any product, with the design fix it waited on.
+- Ponder's rubber feet sit in 1.5 mm pockets, not 2 mm. The 2 mm pockets left 0.5 mm of the base plate's 2.5 mm floor
+  over each foot, under the 0.8 mm Craftcloud takes for MJF, so the plate couldn't be printed as drawn. Now 1 mm is
+  left, and the 4 mm feet stand 2.5 mm proud. The plate is 43.93 cm3 (was 43.82), so the quote is $5,372.09 for 20
+  units, $0.66 more; the whole product weighs 1089.8 g and tips as it did, to a tenth of a degree. `design.md`, the cost note and
+  the build plan's first-article step give the new numbers.
+- Ponder's `rules.ts` now has its own `print-skins`, the rule written and held back yesterday. It holds 13 floors,
+  roofs, plates, lips and ledges of all six printed parts, each worked out from the design.json params its CAD file
+  draws it from. It flags 6 of them (JLC3DP asks 2 mm of a part this long; the shutter's lips and the mic rims' bars
+  are 0.8 mm), and names the shutter's tail, which the CAD draws from a number of its own, for a person. None is
+  under the print shop's least wall, so Ponder still has no failed check: 28 run, 11 flagged.
+- `formats.md` and `run.md` say Ponder's rules hold its walls and skins with the two rules.
+
+**Checked:** the suite's 795 tests: 790 pass here, and the other 5 are the browser's quiet-console checks, which
+this container's Chromium fails with a GPU-stall warning (CI's browser job passes). Lint (5 old warnings) and build pass. The test pins each skin's parts, fastener flag and
+thickness, that each moves with the params it names and no other, and that 2 mm pockets fail; 25 faults planted in
+the rule and in design.json (a skin on the wrong part, a sign, a dropped skin or flag, a literal, the pockets back at
+2 mm or at 1.7 mm) are all caught. The whole-product check fails only as it did (its clearance and radio problems),
+with the head 0.5 mm lower over the base. The keypad is unchanged.
+**Review:** three reviewers (the skins against the CAD, ray-cast through every exported part; the fix and every place
+that names its numbers; the tests and docs), each finding checked by a fourth. Confirmed and fixed: `design.md` and
+the cost note still gave yesterday's quote and weight. Refuted: a feather edge at the camera window (the edge of a
+flared hole, drawn from params, refuted yesterday too), and two wording points.
+**Preview:** https://anatomy-2-git-claude-2026-12-25-ponder-skins-b0tes-projects.vercel.app
+**PR:** #88, stacked on #87
+**Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product
+ok, seeded faults 13 of 13 caught with 0 false alarms. Ponder not yet (its whole-product check), $5,372.09 (+16.2%),
+28 run, 0 failed, 11 flagged, 12 skipped.
+
 ## 2026-12-24 (Ponder's printed walls held by its own rule)
 **Shipped:** the Ponder walls part of PLAN's item on engineer checks that fit any product.
 - Ponder's `rules.ts` now has its own `print-walls`, built on the `walls()` helper the keypad's checks use. It holds
