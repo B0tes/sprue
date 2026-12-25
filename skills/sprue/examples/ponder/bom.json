@@ -576,7 +576,7 @@
         "diameterMm": 8,
         "heightMm": 4,
         "accessibleDimsMm": "8 x 8 x 4",
-        "retention": "adhesive, in 2 mm pockets"
+        "retention": "adhesive, in 1.5 mm pockets"
       },
       "mpn": "Adafruit 550",
       "notes": "Sold as a pack of 4: one pack per unit. Adafruit says the style may vary by supplier."
@@ -628,7 +628,7 @@
         "material": "PA12",
         "process": "MJF",
         "color": "grey (as printed)",
-        "volumeCm3": 43.82,
+        "volumeCm3": 43.93,
         "assembly": "base",
         "bboxMm": "150.0 x 100.0 x 13.5",
         "features": "4 radial ballast ribs (8 mm) and a locating ring for the discs, nut space, harness relief and groove (1 mm floor) under the nipple, USB-C breakout cradle, locating lip, 6 counterbored M3 holes on 3 mm pads, 4 foot pockets, engraved supply warning and unit-number field underneath"

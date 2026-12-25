@@ -330,7 +330,7 @@ test("which problems are marked, why the rest aren't, and what the Mass line say
   assert.equal(massTextOf(keypad), "On the desk: 149.3 g, 98.1 g of it estimated (66%) · centre of mass at (5.6, -0.5, 4.2) mm · tilted past 58.7° it tips over");
   // Ponder's arm and harness are weighed as points, so its parts sum to less than it weighs.
   const drawn = ponder.items.reduce((t, i) => t + (i.massG ?? 0), 0);
-  assert.equal(massTextOf(ponder), `As built, head over the page: 1089.7 g, 385.1 g of it estimated (35%), ${Number((1089.7 - drawn).toFixed(1))} g of it with no part in the model (the check weighs it as points) · centre of mass at (18.3, 13, 99.6) mm · tilted past 15.9° it tips over`);
+  assert.equal(massTextOf(ponder), `As built, head over the page: 1089.8 g, 385.1 g of it estimated (35%), ${Number((1089.8 - drawn).toFixed(1))} g of it with no part in the model (the check weighs it as points) · centre of mass at (18.3, 13, 99.5) mm · tilted past 15.8° it tips over`);
   const s = keypad.stability!;
   assert.equal(massTextOf(variant(earlierOf(keypad), (v) => { v.stability = { ...s, tiltDeg: null, estimatedG: 0, pose: "" }; })), "149.3 g · centre of mass at (5.6, -0.5, 4.2) mm");
   assert.match(massTextOf(variant(earlierOf(keypad), (v) => { v.stability = { ...s, tiltDeg: -3 }; }))!, / · its centre of mass is outside what it stands on, so it tips over$/);
@@ -446,13 +446,13 @@ test("the poses: what each draws and weighs, which marks show in it, and what th
   const drawn = ponder.items.reduce((t, i) => t + (i.massG ?? 0), 0);
   const off = (g: number) => `${Number(g.toFixed(1))} g of it with no part in the model (the check weighs it as points)`;
   assert.equal(massTextOf(ponder, 0), massTextOf(ponder));
-  assert.equal(massTextOf(ponder, 1), `Arm pulled straight out forward: 1089.7 g, 385.1 g of it estimated (35%), ${off(1089.7 - drawn)} · centre of mass at (19.8, 92.7, 34.5) mm · its centre of mass is outside what it stands on, so it tips over`);
-  assert.equal(massTextOf(ponder, 4), `Arm pulled straight out left: 1089.7 g, 385.1 g of it estimated (35%), ${off(1089.7 - drawn)} · centre of mass at (-77.6, -4.6, 34.5) mm · its centre of mass is outside what it stands on, so it tips over`);
+  assert.equal(massTextOf(ponder, 1), `Arm pulled straight out forward: 1089.8 g, 385.1 g of it estimated (35%), ${off(1089.8 - drawn)} · centre of mass at (19.8, 92.7, 34.5) mm · its centre of mass is outside what it stands on, so it tips over`);
+  assert.equal(massTextOf(ponder, 4), `Arm pulled straight out left: 1089.8 g, 385.1 g of it estimated (35%), ${off(1089.8 - drawn)} · centre of mass at (-77.6, -4.6, 34.5) mm · its centre of mass is outside what it stands on, so it tips over`);
   // The gooseneck the pose draws weighs what the pose weighs it at; parts it doesn't draw have no part in the model.
-  assert.match(massTextOf(variant(ponder, (v) => { v.poses[1].drawn[0].massG = 300; }), 1)!, new RegExp(`, ${off(1089.7 - drawn + 20).replace(/[()]/g, "\\$&")} · `));
+  assert.match(massTextOf(variant(ponder, (v) => { v.poses[1].drawn[0].massG = 300; }), 1)!, new RegExp(`, ${off(1089.8 - drawn + 20).replace(/[()]/g, "\\$&")} · `));
   const head = ponder.items.filter((i) => ponder.poses[1].drop.includes(i.id)).reduce((t, i) => t + (i.massG ?? 0), 0);
   assert.ok(head > 100);
-  assert.match(massTextOf(unmoved, 1)!, new RegExp(`, ${off(1089.7 - drawn + head).replace(/[()]/g, "\\$&")} · `));
+  assert.match(massTextOf(unmoved, 1)!, new RegExp(`, ${off(1089.8 - drawn + head).replace(/[()]/g, "\\$&")} · `));
   assert.equal(massTextOf(variant(ponder, (v) => { v.poses[2].mass = null; }), 2), null, "a pose the gate didn't weigh");
   assert.equal(massTextOf(ponder, 5), null);
   assert.equal(massTextOf(variant(ponder, (v) => { v.poses[0].mass = null; }), 0), null, "the frame's is its pose's own");

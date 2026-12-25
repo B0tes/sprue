@@ -44,8 +44,8 @@
   },
   "checks": {
     "failed": 0,
-    "flagged": 10,
-    "ran": 27,
+    "flagged": 11,
+    "ran": 28,
     "skipped": [
       "key-count",
       "gpio",
@@ -58,14 +58,13 @@
       "screw-engagement",
       "insert-depth",
       "holes-clear-keys",
-      "feet-clear-heads",
-      "print-skins"
+      "feet-clear-heads"
     ]
   },
   "cost": {
-    "batchUsd": 5371.43,
+    "batchUsd": 5372.09,
     "referenceMidUsd": 4625,
-    "deltaPct": 16.1,
+    "deltaPct": 16.2,
     "withinBand": true,
     "unpriced": []
   },
@@ -78,7 +77,7 @@
     {
       "name": "fab/base-bottom.stl",
       "ok": true,
-      "detail": "one closed body of 43.8 cm3, each edge shared by two faces"
+      "detail": "one closed body of 43.9 cm3, each edge shared by two faces"
     },
     {
       "name": "fab/head-upper.stl",
@@ -103,7 +102,7 @@
   ],
   "system": {
     "ok": false,
-    "detail": "the whole product fails clearance, function: base-top is 0.15 mm from junction beside where they touch, at (34.6, 24.8, 24.5); head-upper is 0.15 mm from head-lower beside where they touch, at (-53.6, 125.7, 230.3); head-upper is 0.09 mm from ledmute beside where they touch, at (39.0, 128.7, 242.4); head-upper is 0.07 mm from mute beside where they touch, at (61.4, 109.7, 234.1); head-lower is 0.10 mm from sd; head-lower is 0.15 mm from cam beside where they touch, at (57.9, 122.0, 228.7)",
+    "detail": "the whole product fails clearance, function: base-top is 0.15 mm from junction beside where they touch, at (34.6, 24.8, 24.5); head-upper is 0.15 mm from head-lower beside where they touch, at (-53.6, 125.7, 229.8); head-upper is 0.09 mm from ledmute beside where they touch, at (39.0, 128.7, 241.9); head-upper is 0.07 mm from mute beside where they touch, at (61.4, 109.7, 233.6); head-lower is 0.10 mm from sd; head-lower is 0.15 mm from cam beside where they touch, at (57.9, 122.0, 228.2)",
     "failed": [
       "clearance",
       "function"

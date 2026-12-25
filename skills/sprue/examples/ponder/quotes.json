@@ -392,9 +392,9 @@
       "mode": "estimate",
       "needQty": 20,
       "orderQty": 20,
-      "orderUsd": 262.92,
+      "orderUsd": 263.58,
       "leadDays": 10,
-      "basis": "unverified rate, not a quote: 43.82 cm3 x $0.3/cm3 (min $6/part), shipping counted once per order (https://craftcloud3d.com, 2026-10-13, unverified)"
+      "basis": "unverified rate, not a quote: 43.93 cm3 x $0.3/cm3 (min $6/part), shipping counted once per order (https://craftcloud3d.com, 2026-10-13, unverified)"
     },
     {
       "lineId": "headtop",
@@ -551,8 +551,8 @@
       "basis": "the print service's shipping in pipeline/rates.json (an estimate)"
     }
   ],
-  "batchUsd": 5371.43,
-  "perUnitUsd": 268.57,
+  "batchUsd": 5372.09,
+  "perUnitUsd": 268.6,
   "longestLeadDays": 10,
   "unquoted": [],
   "phases": [
@@ -950,9 +950,9 @@
           "mode": "estimate",
           "needQty": 2,
           "orderQty": 2,
-          "orderUsd": 26.29,
+          "orderUsd": 26.36,
           "leadDays": 10,
-          "basis": "unverified rate, not a quote: 43.82 cm3 x $0.3/cm3 (min $6/part), shipping counted once per order (https://craftcloud3d.com, 2026-10-13, unverified)"
+          "basis": "unverified rate, not a quote: 43.93 cm3 x $0.3/cm3 (min $6/part), shipping counted once per order (https://craftcloud3d.com, 2026-10-13, unverified)"
         },
         {
           "lineId": "headtop",
@@ -1109,7 +1109,7 @@
           "basis": "the print service's shipping in pipeline/rates.json (an estimate)"
         }
       ],
-      "batchUsd": 822.65,
+      "batchUsd": 822.72,
       "longestLeadDays": 10,
       "unquoted": []
     },
@@ -1445,9 +1445,9 @@
           "mode": "estimate",
           "needQty": 18,
           "orderQty": 18,
-          "orderUsd": 236.63,
+          "orderUsd": 237.22,
           "leadDays": 10,
-          "basis": "unverified rate, not a quote: 43.82 cm3 x $0.3/cm3 (min $6/part), shipping counted once per order (https://craftcloud3d.com, 2026-10-13, unverified)"
+          "basis": "unverified rate, not a quote: 43.93 cm3 x $0.3/cm3 (min $6/part), shipping counted once per order (https://craftcloud3d.com, 2026-10-13, unverified)"
         },
         {
           "lineId": "headtop",
@@ -1584,13 +1584,13 @@
           "basis": "the print service's shipping in pipeline/rates.json (an estimate)"
         }
       ],
-      "batchUsd": 4699.52,
+      "batchUsd": 4700.11,
       "longestLeadDays": 10,
       "unquoted": []
     }
   ],
   "inputs": {
-    "bom.json": "b0d6bc90f88a87a05f18b4c92d36cec89f18e875e77db66b102d6c5d68cb1dde",
+    "bom.json": "24b5d0b9ffa44e35b3d8ce19a7028754dcfdf4e17f4307fb36b9fa1ed546cb3f",
     "catalog.json": "07be7ede7717ff59b6bba26353cd23be02c4569cedcf64578011100e32928dac",
     "sprue:rates.json": "1d2a863e944599e12efcfd4a42a4505fc3c37c904773af8fcb95ce61e18b7863",
     "design.json's firstArticleUnits": "2"
