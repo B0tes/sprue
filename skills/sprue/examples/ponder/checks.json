@@ -30,6 +30,28 @@
       "scope": "part"
     },
     {
+      "id": "print-skins",
+      "title": "Printed skins are thick enough to print",
+      "status": "flag",
+      "detail": "The floor over the feet's pockets 1 mm (baseFloorMm, rubberFootPocketDepthMm), the floor under the harness groove 1 mm (baseFloorMm, harnessGrooveDepthMm), the mic rims' lower bars where they meet the wall 0.8 mm (micPocketRimMm, micPortZMm, micBoardWidthMm, micPocketClearanceMm, headSplitZMm, headLipHeightMm, headLipClearanceMm), the shutter's hold-down lips 0.8 mm (shutterLipThicknessMm) and the floor under the Pi's insert holes 1 mm (headWallMm, piPostHeightMm, m25InsertLengthMm, m25BlindExtraMm) are under the 2 mm JLC3DP asks of MJF/SLS up to 200 mm long; the diffuser's flange 1 mm (diffuserFlangeMm) is under the 2 mm JLC3DP asks of FDM up to 100 mm long; the base's top 2.5 mm (baseTopMm), the base's floor 2.5 mm (baseFloorMm), the floor under the label 2.1 mm (baseFloorMm, baseLabelDepthMm), the flanges the screws clamp 3 mm (shellFlangeMm), the head's roof and floor 2 mm (headWallMm), the camera's ledges 2 mm (cameraLedgeThicknessMm) and the shutter's plate 2 mm (shutterThicknessMm) are thick enough (printed MJF/SLS and FDM; basetop and basebot are 150 mm long, headtop and headbot are 116 mm long, shutter is 23.6 mm long, diffuser is 60 mm long). JLC3DP doesn't say whether its table holds for a horizontal skin: ask the print shop before ordering. Not held here, since the CAD draws them from numbers of its own: the shutter's tail; a person checks them",
+      "held": [
+        "basetop",
+        "basebot",
+        "headtop",
+        "headbot",
+        "shutter",
+        "diffuser"
+      ],
+      "lines": [
+        "basebot",
+        "headtop",
+        "headbot",
+        "shutter",
+        "diffuser"
+      ],
+      "scope": "part"
+    },
+    {
       "id": "standards",
       "title": "Children's product and radio rules",
       "status": "flag",
@@ -68,28 +90,28 @@
       "id": "tip-design-pose",
       "title": "Does not tip with the head reaching over the page",
       "status": "pass",
-      "detail": "Mass 1075 g (base 218 + ballast 425 + arm 320 + head 112). Centre of mass at x 19.9, y 13.9 mm; tipping lines at the feet x +/-65, y +/-40 mm: 26.1 mm inside (need 15)",
+      "detail": "Mass 1076 g (base 219 + ballast 425 + arm 320 + head 112). Centre of mass at x 19.9, y 13.9 mm; tipping lines at the feet x +/-65, y +/-40 mm: 26.1 mm inside (need 15)",
       "scope": "assembly"
     },
     {
       "id": "tip-arm-straight",
       "title": "Stays up if a child pulls the gooseneck straight out",
       "status": "flag",
-      "detail": "Arm (381 mm) pulled straight out tips the unit forward, backward, right, left: worst backward puts the centre of mass 63.3 mm outside the feet. About 2003 g more ballast at the arm root would hold it; arm mass 320 g is an estimate (weigh the real gooseneck). Accepted for the pilot: the unit falls over on the desk rather than off it, and there is no room for that much steel. Say so to teachers, and check it in the first-unit tip test.",
+      "detail": "Arm (381 mm) pulled straight out tips the unit forward, backward, right, left: worst backward puts the centre of mass 63.3 mm outside the feet. About 2002 g more ballast at the arm root would hold it; arm mass 320 g is an estimate (weigh the real gooseneck). Accepted for the pilot: the unit falls over on the desk rather than off it, and there is no room for that much steel. Say so to teachers, and check it in the first-unit tip test.",
       "scope": "assembly"
     },
     {
       "id": "tip-push",
       "title": "Does not tip when someone presses or pushes the head",
       "status": "flag",
-      "detail": "1075 g with its centre of mass 26.1 mm inside the front feet. Pressing down on the head (74.0 mm past the front feet) tips it at 3.7 N; a push at head height (234 mm) tips it at 1.2 N forward, 2.4 N backward, 2.0 N sideways. Design loads: 5 N down, 2 N sideways. Bending a gooseneck takes more force than this, so the base must be held with the other hand while the arm is adjusted (the build plan and the teacher notes in design.md say so). More steel does not fit under the junction board; a wider or deeper base, or the arm root further back, would fix it in the next version.",
+      "detail": "1076 g with its centre of mass 26.1 mm inside the front feet. Pressing down on the head (74.0 mm past the front feet) tips it at 3.7 N; a push at head height (234 mm) tips it at 1.2 N forward, 2.4 N backward, 2.0 N sideways. Design loads: 5 N down, 2 N sideways. Bending a gooseneck takes more force than this, so the base must be held with the other hand while the arm is adjusted (the build plan and the teacher notes in design.md say so). More steel does not fit under the junction board; a wider or deeper base, or the arm root further back, would fix it in the next version.",
       "scope": "assembly"
     },
     {
       "id": "drop",
       "title": "Survives a fall from desk height",
       "status": "flag",
-      "detail": "No check here can show it. A 1075 g unit falling 760 mm lands with about 8.0 J. Weak points: the 2 mm head top that the arm nipple clamps (nut inside, coupling outside), the camera held by hot glue on its pins, the junction board on two staked pins, and the PA12 base corners. Test the first unit: drop it from desk height onto the head, then onto a base corner, then run the unit test sheet. Record the result in the build log before building the other units.",
+      "detail": "No check here can show it. A 1076 g unit falling 760 mm lands with about 8.0 J. Weak points: the 2 mm head top that the arm nipple clamps (nut inside, coupling outside), the camera held by hot glue on its pins, the junction board on two staked pins, and the PA12 base corners. Test the first unit: drop it from desk height onto the head, then onto a base corner, then run the unit test sheet. Record the result in the build log before building the other units.",
       "scope": "assembly"
     },
     {
@@ -201,12 +223,12 @@
       "id": "small-parts",
       "title": "No small parts a child can detach",
       "status": "flag",
-      "detail": "Could come off and fit the 31.7 mm test cylinder: Little rubber bumper feet (adhesive, in 2 mm pockets). Small but captive or fixed: sd, talk, mute, ledcam, ledmute, coupling, shutter. The 16 CFR 1501 ban covers under-3s only, so it does not apply at ages 6+, but younger siblings will be near it.",
+      "detail": "Could come off and fit the 31.7 mm test cylinder: Little rubber bumper feet (adhesive, in 1.5 mm pockets). Small but captive or fixed: sd, talk, mute, ledcam, ledmute, coupling, shutter. The 16 CFR 1501 ban covers under-3s only, so it does not apply at ages 6+, but younger siblings will be near it.",
       "scope": "part"
     }
   ],
   "failed": 0,
-  "flagged": 10,
+  "flagged": 11,
   "skipped": [
     {
       "id": "key-count",
@@ -277,12 +299,6 @@
     {
       "id": "feet-clear-heads",
       "title": "Rubber feet keep screw heads off the desk",
-      "missing": [],
-      "why": "bom.json has no keys: no lines with role switch and keycap, and design.json gives no key grid (keyRows with keyCols, or one of them with a switch or keycap)"
-    },
-    {
-      "id": "print-skins",
-      "title": "Printed skins are thick enough to print",
       "missing": [],
       "why": "bom.json has no keys: no lines with role switch and keycap, and design.json gives no key grid (keyRows with keyCols, or one of them with a switch or keycap)"
     }

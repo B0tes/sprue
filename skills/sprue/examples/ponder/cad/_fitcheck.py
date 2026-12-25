@@ -89,7 +89,8 @@ usb = box(USB_X - 10.2, USB_X + 10.2, USB_Y_BACK + 0.3, USB_Y_FRONT + 0.3 + 0.05
 # Board with 1.5 mm of trimmed leads below and up to 4.5 mm of parts above (the light-bar frame is over part of it).
 jb = box(JB_X - 25.4, JB_X + 25.4, JB_Y - 21.5, JB_Y + 21.5, JB_Z - 1.5, JB_TOP + 4.5)
 for x, y in JB_HOLES: jb = jb - cyl(n("junctionPostMm") / 2 + 0.01, JB_TOP - 0.01, 50, x, y) - cyl(1.6, 0, 50, x, y)
-feet = union([cyl(4, -2, n("rubberFootPocketDepthMm") - 0.01, x, y) for x, y in FEET])
+feet = union([cyl(n("rubberFootDiameterMm") / 2, n("rubberFootPocketDepthMm") - n("rubberFootHeightMm"), n("rubberFootPocketDepthMm") - 0.01, x, y)
+              for x, y in FEET])
 screws = union([cyl(1.5, BASE_CBORE_DEPTH + 0.01, BASE_CBORE_DEPTH + 8, x, y) + cyl(2.8, BASE_CBORE_DEPTH - M3_HEAD_H, BASE_CBORE_DEPTH, x, y) for x, y in BASE_BOSSES])
 base = ["base-top", "base-bottom", "diffuser"]
 for nm, e in [("discs", discs), ("nut", nut_b), ("nipple", nip_b), ("coupling", coup_b), ("speaker", spk),

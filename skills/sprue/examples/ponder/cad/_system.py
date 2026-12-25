@@ -58,7 +58,7 @@ def tube(r_out, r_in, z0, z1, x=0.0, y=0.0):
 
 # ---- sizes that are not params -------------------------------------------------------------------------------------
 
-DESK_Z = -(n("rubberFootHeightMm") - n("rubberFootPocketDepthMm"))  # the feet stand 2 mm proud of the plate
+DESK_Z = -(n("rubberFootHeightMm") - n("rubberFootPocketDepthMm"))  # the feet stand 2.5 mm proud of the plate
 PAGE_Y0 = n("baseDepthMm") / 2 + n("pageGapFromBaseMm")  # the page's near edge, as rules.ts' camera() has it
 PIPE_R = n("pipeThreadOdMm") / 2
 # The nipples are "hollow" with no published bore: NPS 1/8 schedule 40's 0.269 in, from the same Nominal Pipe Size

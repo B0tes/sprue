@@ -1,7 +1,7 @@
 // Ponder, drawn for the person who will buy its parts and build it.
 // Two frames, the same as cad/_params.py. The base frame: millimetres, origin at the base centre, x right, y forward
-// toward the page and the child, z up, z = 0 on the underside of the bottom plate (the rubber feet stand 2 mm proud,
-// so the desk is at z = -2). The head frame: origin at the head centre in plan, z = 0 on its bottom face, x along it,
+// toward the page and the child, z up, z = 0 on the underside of the bottom plate (the rubber feet stand 2.5 mm proud,
+// so the desk is at z = -2.5). The head frame: origin at the head centre in plan, z = 0 on its bottom face, x along it,
 // y toward the child. The head hangs nose-down by cameraTiltDeg with its nipple over the arm root and its lens
 // headReachMm in front of the root and cameraHeightMm above the desk, the pose of assembly step 32, and H() carries a
 // head-frame point into the base frame. Every size comes from design.json params or a BOM line's spec; the few the
@@ -81,7 +81,7 @@ export default function draw({ k, G, T, fig, params: p, bom, spec }) {
   const B_TOP_IN = BH - BTOP;
   const CASE = { x: -BW / 2, y: -BD / 2, w: BW, d: BD, r: p.baseCornerRadiusMm };
   const INNER = k.insetPlan(CASE, BWALL);
-  const Z_DESK = BFLOOR - (FOOT.heightMm - p.rubberFootPocketDepthMm) - BFLOOR; // the feet stand 2 mm proud
+  const Z_DESK = BFLOOR - (FOOT.heightMm - p.rubberFootPocketDepthMm) - BFLOOR; // the feet stand 2.5 mm proud
   const ARM = [p.armRootXMm, p.armRootYMm];
   const DISC_R = DISC.diameterMm / 2, DISC_T = DISC.thicknessMm, DISC_HOLE = DISC.holeMm / 2;
   const RIB_TOP = BFLOOR + p.ballastStandoffMm;

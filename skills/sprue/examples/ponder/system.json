@@ -1,7 +1,7 @@
 {
   "slug": "ponder",
   "ok": false,
-  "generatedAt": "2026-12-20T08:19:05+00:00",
+  "generatedAt": "2026-12-25T08:04:09+00:00",
   "parts": 62,
   "envelopes": 56,
   "minClearanceMm": 0.2,
@@ -30,8 +30,8 @@
       "model": "cad",
       "material": "PA12",
       "tags": [],
-      "massG": 44.26,
-      "massNote": "43.82 cm3 of PA12 at 1.01 g/cm3",
+      "massG": 44.37,
+      "massNote": "43.93 cm3 of PA12 at 1.01 g/cm3",
       "estimated": false,
       "bbox": [
         -75.0,
@@ -478,10 +478,10 @@
       "bbox": [
         -69.0,
         -44.0,
-        -2.0,
+        -2.5,
         -61.0,
         -36.0,
-        2.0
+        1.5
       ]
     },
     {
@@ -498,10 +498,10 @@
       "bbox": [
         -69.0,
         36.0,
-        -2.0,
+        -2.5,
         -61.0,
         44.0,
-        2.0
+        1.5
       ]
     },
     {
@@ -518,10 +518,10 @@
       "bbox": [
         61.0,
         -44.0,
-        -2.0,
+        -2.5,
         69.0,
         -36.0,
-        2.0
+        1.5
       ]
     },
     {
@@ -538,10 +538,10 @@
       "bbox": [
         61.0,
         36.0,
-        -2.0,
+        -2.5,
         69.0,
         44.0,
-        2.0
+        1.5
       ]
     },
     {
@@ -556,10 +556,10 @@
       "bbox": [
         -54.569,
         85.712,
-        220.677,
+        220.177,
         61.431,
         133.456,
-        250.743
+        250.243
       ]
     },
     {
@@ -574,10 +574,10 @@
       "bbox": [
         -54.569,
         89.989,
-        207.828,
+        207.328,
         61.431,
         136.405,
-        233.514
+        233.014
       ]
     },
     {
@@ -592,10 +592,10 @@
       "bbox": [
         16.669,
         104.651,
-        209.801,
+        209.301,
         40.269,
         124.487,
-        219.429
+        218.929
       ]
     },
     {
@@ -610,10 +610,10 @@
       "bbox": [
         -50.069,
         93.122,
-        214.588,
+        214.088,
         14.931,
         123.29,
-        234.082
+        233.582
       ]
     },
     {
@@ -628,10 +628,10 @@
       "bbox": [
         -52.469,
         102.816,
-        218.592,
+        218.092,
         -37.469,
         113.7,
-        222.405
+        221.905
       ]
     },
     {
@@ -646,10 +646,10 @@
       "bbox": [
         -50.119,
         90.666,
-        226.553,
+        226.053,
         14.981,
         120.129,
-        235.792
+        235.292
       ]
     },
     {
@@ -664,10 +664,10 @@
       "bbox": [
         -27.269,
         95.571,
-        230.24,
+        229.74,
         -7.869,
         113.541,
-        238.064
+        237.564
       ]
     },
     {
@@ -682,10 +682,10 @@
       "bbox": [
         35.069,
         98.717,
-        216.602,
+        216.102,
         58.931,
         123.926,
-        233.213
+        232.713
       ]
     },
     {
@@ -700,10 +700,10 @@
       "bbox": [
         14.931,
         100.676,
-        217.883,
+        217.383,
         35.069,
         121.003,
-        230.503
+        230.003
       ]
     },
     {
@@ -718,10 +718,10 @@
       "bbox": [
         -38.919,
         125.812,
-        233.9,
+        233.4,
         -22.219,
         130.838,
-        246.633
+        246.133
       ]
     },
     {
@@ -736,10 +736,10 @@
       "bbox": [
         21.081,
         125.812,
-        233.9,
+        233.4,
         37.781,
         130.838,
-        246.633
+        246.133
       ]
     },
     {
@@ -754,10 +754,10 @@
       "bbox": [
         45.569,
         126.96,
-        239.371,
+        238.871,
         51.369,
         134.154,
-        246.14
+        245.64
       ]
     },
     {
@@ -772,10 +772,10 @@
       "bbox": [
         39.069,
         126.96,
-        239.371,
+        238.871,
         44.869,
         134.154,
-        246.14
+        245.64
       ]
     },
     {
@@ -790,10 +790,10 @@
       "bbox": [
         42.731,
         100.792,
-        229.042,
+        228.542,
         75.247,
         116.959,
-        245.209
+        244.709
       ]
     },
     {
@@ -808,10 +808,10 @@
       "bbox": [
         15.82,
         97.453,
-        236.714,
+        236.214,
         34.18,
         114.043,
-        245.427
+        244.927
       ]
     },
     {
@@ -826,10 +826,10 @@
       "bbox": [
         19.855,
         98.107,
-        237.44,
+        236.94,
         30.145,
         111.333,
-        252.37
+        251.87
       ]
     },
     {
@@ -846,10 +846,10 @@
       "bbox": [
         17.05,
         92.82,
-        243.243,
+        242.743,
         32.95,
         112.293,
-        262.717
+        262.217
       ]
     },
     {
@@ -864,10 +864,10 @@
       "bbox": [
         -51.069,
         124.886,
-        230.305,
+        229.805,
         -46.869,
         129.978,
-        235.256
+        234.756
       ]
     },
     {
@@ -882,10 +882,10 @@
       "bbox": [
         -51.769,
         125.207,
-        224.908,
+        224.408,
         -46.169,
         132.052,
-        236.066
+        235.566
       ]
     },
     {
@@ -900,10 +900,10 @@
       "bbox": [
         17.531,
         92.238,
-        221.557,
+        221.057,
         21.731,
         97.33,
-        226.507
+        226.007
       ]
     },
     {
@@ -918,10 +918,10 @@
       "bbox": [
         16.831,
         92.559,
-        216.16,
+        215.66,
         22.431,
         99.404,
-        227.318
+        226.818
       ]
     },
     {
@@ -936,10 +936,10 @@
       "bbox": [
         53.731,
         124.886,
-        230.305,
+        229.805,
         57.931,
         129.978,
-        235.256
+        234.756
       ]
     },
     {
@@ -954,10 +954,10 @@
       "bbox": [
         53.031,
         125.207,
-        224.908,
+        224.408,
         58.631,
         132.052,
-        236.066
+        235.566
       ]
     },
     {
@@ -972,10 +972,10 @@
       "bbox": [
         53.731,
         92.431,
-        221.608,
+        221.108,
         57.931,
         97.523,
-        226.559
+        226.059
       ]
     },
     {
@@ -990,10 +990,10 @@
       "bbox": [
         53.031,
         92.752,
-        216.211,
+        215.711,
         58.631,
         99.597,
-        227.37
+        226.87
       ]
     },
     {
@@ -1010,10 +1010,10 @@
       "bbox": [
         -48.869,
         95.471,
-        211.035,
+        210.535,
         -44.269,
         100.95,
-        216.089
+        215.589
       ]
     },
     {
@@ -1030,10 +1030,10 @@
       "bbox": [
         -49.069,
         94.463,
-        210.727,
+        210.227,
         -44.069,
         100.091,
-        219.184
+        218.684
       ]
     },
     {
@@ -1050,10 +1050,10 @@
       "bbox": [
         -48.869,
         117.688,
-        216.988,
+        216.488,
         -44.269,
         123.166,
-        222.042
+        221.542
       ]
     },
     {
@@ -1070,10 +1070,10 @@
       "bbox": [
         -49.069,
         116.679,
-        216.68,
+        216.18,
         -44.069,
         122.307,
-        225.137
+        224.637
       ]
     },
     {
@@ -1090,10 +1090,10 @@
       "bbox": [
         9.131,
         95.471,
-        211.035,
+        210.535,
         13.731,
         100.95,
-        216.089
+        215.589
       ]
     },
     {
@@ -1110,10 +1110,10 @@
       "bbox": [
         8.931,
         94.463,
-        210.727,
+        210.227,
         13.931,
         100.091,
-        219.184
+        218.684
       ]
     },
     {
@@ -1130,10 +1130,10 @@
       "bbox": [
         9.131,
         117.688,
-        216.988,
+        216.488,
         13.731,
         123.166,
-        222.042
+        221.542
       ]
     },
     {
@@ -1150,10 +1150,10 @@
       "bbox": [
         8.931,
         116.679,
-        216.68,
+        216.18,
         13.931,
         122.307,
-        225.137
+        224.637
       ]
     },
     {
@@ -1171,7 +1171,7 @@
         49.4,
         31.35,
         109.21,
-        316.695
+        316.463
       ],
       "why": "the route the design pose bends it to (arm_solve, as figure.mjs draws it), armOuterDiameterMm across (an estimate); it bends to each pose, so the stability gate weighs it as a PointMass in each (armMassG, an estimate), placed counts it for its BOM line, and no other gate sees it"
     }
@@ -2244,13 +2244,13 @@
           0.0,
           0.965925826,
           0.258819045,
-          230.961903971
+          231.091313493
         ],
         [
           0.0,
           -0.258819045,
           0.965925826,
-          -135.566458989
+          -135.083496076
         ],
         [
           0.0,
@@ -2330,13 +2330,13 @@
           0.0,
           -0.965925826,
           -0.258819045,
-          -242.961903971
+          -243.091313493
         ],
         [
           0.0,
           -0.258819045,
           0.965925826,
-          -135.566458989
+          -135.083496076
         ],
         [
           0.0,
@@ -2410,7 +2410,7 @@
           0.0,
           0.965925826,
           0.258819045,
-          261.961903971
+          262.091313493
         ],
         [
           -1.0,
@@ -2422,7 +2422,7 @@
           0.0,
           -0.258819045,
           0.965925826,
-          -135.566458989
+          -135.083496076
         ],
         [
           0.0,
@@ -2496,7 +2496,7 @@
           0.0,
           -0.965925826,
           -0.258819045,
-          -211.961903971
+          -212.091313493
         ],
         [
           1.0,
@@ -2508,7 +2508,7 @@
           0.0,
           -0.258819045,
           0.965925826,
-          -135.566458989
+          -135.083496076
         ],
         [
           0.0,
@@ -2543,7 +2543,7 @@
   ],
   "model": {
     "file": "previews/system.glb",
-    "inputs": "bf4fcb83cfd61a3b26451ebf2cbaeaf731c008d6c54ef9e66f3332c36de79549",
+    "inputs": "a52e8731e341cc5ab51f9c61ea50e06585e893a8c8849430e9757e556a78d21c",
     "triangles": 50646
   },
   "gates": [
@@ -2572,15 +2572,15 @@
       "id": "clearance",
       "title": "Every other pair is at least 0.2 mm apart",
       "status": "fail",
-      "detail": "base-top is 0.15 mm from junction beside where they touch, at (34.6, 24.8, 24.5); head-upper is 0.15 mm from head-lower beside where they touch, at (-53.6, 125.7, 230.3); head-upper is 0.09 mm from ledmute beside where they touch, at (39.0, 128.7, 242.4); head-upper is 0.07 mm from mute beside where they touch, at (61.4, 109.7, 234.1); head-lower is 0.10 mm from sd; head-lower is 0.15 mm from cam beside where they touch, at (57.9, 122.0, 228.7)",
+      "detail": "base-top is 0.15 mm from junction beside where they touch, at (34.6, 24.8, 24.5); head-upper is 0.15 mm from head-lower beside where they touch, at (-53.6, 125.7, 229.8); head-upper is 0.09 mm from ledmute beside where they touch, at (39.0, 128.7, 241.9); head-upper is 0.07 mm from mute beside where they touch, at (61.4, 109.7, 233.6); head-lower is 0.10 mm from sd; head-lower is 0.15 mm from cam beside where they touch, at (57.9, 122.0, 228.2)",
       "problems": 6,
       "list": [
         "base-top is 0.15 mm from junction beside where they touch, at (34.6, 24.8, 24.5)",
-        "head-upper is 0.15 mm from head-lower beside where they touch, at (-53.6, 125.7, 230.3)",
-        "head-upper is 0.09 mm from ledmute beside where they touch, at (39.0, 128.7, 242.4)",
-        "head-upper is 0.07 mm from mute beside where they touch, at (61.4, 109.7, 234.1)",
+        "head-upper is 0.15 mm from head-lower beside where they touch, at (-53.6, 125.7, 229.8)",
+        "head-upper is 0.09 mm from ledmute beside where they touch, at (39.0, 128.7, 241.9)",
+        "head-upper is 0.07 mm from mute beside where they touch, at (61.4, 109.7, 233.6)",
         "head-lower is 0.10 mm from sd",
-        "head-lower is 0.15 mm from cam beside where they touch, at (57.9, 122.0, 228.7)"
+        "head-lower is 0.15 mm from cam beside where they touch, at (57.9, 122.0, 228.2)"
       ],
       "where": [
         {
@@ -2602,7 +2602,7 @@
           "at": [
             -53.569,
             125.728,
-            230.253
+            229.753
           ]
         },
         {
@@ -2613,7 +2613,7 @@
           "at": [
             38.981,
             128.677,
-            242.431
+            241.931
           ]
         },
         {
@@ -2624,7 +2624,7 @@
           "at": [
             61.431,
             109.697,
-            234.059
+            233.559
           ]
         },
         {
@@ -2635,7 +2635,7 @@
           "at": [
             -52.519,
             102.816,
-            219.558
+            219.058
           ]
         },
         {
@@ -2646,7 +2646,7 @@
           "at": [
             57.881,
             121.994,
-            228.735
+            228.235
           ]
         }
       ]
@@ -2662,14 +2662,14 @@
       "id": "stability",
       "title": "It stands, tilted 10 deg and pushed",
       "status": "pass",
-      "detail": "as built, head over the page: 1089.7 g, tips at 15.9 deg, 5 N down on the head at 4.79 N, 2 N forward at head height at 1.34 N, 2 N backward at head height at 2.54 N, 2 N to the right at head height at 2.25 N, 2 N to the left at head height at 3.94 N; arm pulled straight out forward: 1089.7 g, tips at -54.3 deg; arm pulled straight out backward: 1089.7 g, tips at -58.7 deg; arm pulled straight out right: 1089.7 g, tips at -54 deg; arm pulled straight out left: 1089.7 g, tips at -16.2 deg; 6 accepted by the design: as built, head over the page: 5 N down on the head tips it at 4.79 N, under the 5 N it must stand (accepted: the gooseneck takes more force to bend than tips the unit, so the base is held with the other hand while the arm is adjusted (rules.ts tip-push; the build plan and teacher notes say so)); as built, head over the page: 2 N forward at head height tips it at 1.34 N, under the 2 N it must stand (accepted: the gooseneck takes more force to bend than tips the unit, so the base is held with the other hand while the arm is adjusted (rules.ts tip-push; the build plan and teacher notes say so)); arm pulled straight out forward: the centre of mass (19.8, 92.7) is outside what it stands on (accepted: the unit falls over on the desk rather than off it, and there is no room for the steel that would hold it (rules.ts tip-arm-straight; check it in the first-unit tip test)); arm pulled straight out backward: the centre of mass (19.8, -102.0) is outside what it stands on (accepted: the unit falls over on the desk rather than off it, and there is no room for the steel that would hold it (rules.ts tip-arm-straight; check it in the first-unit tip test)); ...",
+      "detail": "as built, head over the page: 1089.8 g, tips at 15.8 deg, 5 N down on the head at 4.8 N, 2 N forward at head height at 1.34 N, 2 N backward at head height at 2.54 N, 2 N to the right at head height at 2.25 N, 2 N to the left at head height at 3.94 N; arm pulled straight out forward: 1089.8 g, tips at -53.9 deg; arm pulled straight out backward: 1089.8 g, tips at -58.4 deg; arm pulled straight out right: 1089.8 g, tips at -53.6 deg; arm pulled straight out left: 1089.8 g, tips at -16 deg; 6 accepted by the design: as built, head over the page: 5 N down on the head tips it at 4.80 N, under the 5 N it must stand (accepted: the gooseneck takes more force to bend than tips the unit, so the base is held with the other hand while the arm is adjusted (rules.ts tip-push; the build plan and teacher notes say so)); as built, head over the page: 2 N forward at head height tips it at 1.34 N, under the 2 N it must stand (accepted: the gooseneck takes more force to bend than tips the unit, so the base is held with the other hand while the arm is adjusted (rules.ts tip-push; the build plan and teacher notes say so)); arm pulled straight out forward: the centre of mass (19.8, 92.7) is outside what it stands on (accepted: the unit falls over on the desk rather than off it, and there is no room for the steel that would hold it (rules.ts tip-arm-straight; check it in the first-unit tip test)); arm pulled straight out backward: the centre of mass (19.8, -102.0) is outside what it stands on (accepted: the unit falls over on the desk rather than off it, and there is no room for the steel that would hold it (rules.ts tip-arm-straight; check it in the first-unit tip test)); ...",
       "problems": 0,
       "flags": [
-        "as built, head over the page: 5 N down on the head tips it at 4.79 N, under the 5 N it must stand (accepted: the gooseneck takes more force to bend than tips the unit, so the base is held with the other hand while the arm is adjusted (rules.ts tip-push; the build plan and teacher notes say so))",
+        "as built, head over the page: 5 N down on the head tips it at 4.80 N, under the 5 N it must stand (accepted: the gooseneck takes more force to bend than tips the unit, so the base is held with the other hand while the arm is adjusted (rules.ts tip-push; the build plan and teacher notes say so))",
         "as built, head over the page: 2 N forward at head height tips it at 1.34 N, under the 2 N it must stand (accepted: the gooseneck takes more force to bend than tips the unit, so the base is held with the other hand while the arm is adjusted (rules.ts tip-push; the build plan and teacher notes say so))",
         "arm pulled straight out forward: the centre of mass (19.8, 92.7) is outside what it stands on (accepted: the unit falls over on the desk rather than off it, and there is no room for the steel that would hold it (rules.ts tip-arm-straight; check it in the first-unit tip test))",
         "arm pulled straight out backward: the centre of mass (19.8, -102.0) is outside what it stands on (accepted: the unit falls over on the desk rather than off it, and there is no room for the steel that would hold it (rules.ts tip-arm-straight; check it in the first-unit tip test))",
-        "arm pulled straight out right: the centre of mass (117.2, -4.6) is outside what it stands on (accepted: the unit falls over on the desk rather than off it, and there is no room for the steel that would hold it (rules.ts tip-arm-straight; check it in the first-unit tip test))",
+        "arm pulled straight out right: the centre of mass (117.1, -4.6) is outside what it stands on (accepted: the unit falls over on the desk rather than off it, and there is no room for the steel that would hold it (rules.ts tip-arm-straight; check it in the first-unit tip test))",
         "arm pulled straight out left: the centre of mass (-77.6, -4.6) is outside what it stands on (accepted: the unit falls over on the desk rather than off it, and there is no room for the steel that would hold it (rules.ts tip-arm-straight; check it in the first-unit tip test))"
       ],
       "flagsWhere": [
@@ -2678,7 +2678,7 @@
           "at": [
             3.431,
             106.546,
-            245.819
+            245.319
           ]
         },
         {
@@ -2686,39 +2686,39 @@
           "at": [
             3.431,
             110.946,
-            229.398
+            228.898
           ]
         },
         {
           "parts": [],
           "at": [
-            19.78,
-            92.749,
-            34.48
+            19.778,
+            92.739,
+            34.476
           ]
         },
         {
           "parts": [],
           "at": [
-            19.78,
-            -101.998,
-            34.48
+            19.778,
+            -101.988,
+            34.476
           ]
         },
         {
           "parts": [],
           "at": [
-            117.154,
-            -4.625,
-            34.48
+            117.142,
+            -4.624,
+            34.476
           ]
         },
         {
           "parts": [],
           "at": [
-            -77.593,
-            -4.625,
-            34.48
+            -77.585,
+            -4.624,
+            34.476
           ]
         }
       ]
@@ -2746,7 +2746,7 @@
           "at": [
             9.24,
             118.073,
-            223.646
+            223.146
           ]
         },
         {
@@ -2756,7 +2756,7 @@
           "at": [
             9.416,
             118.839,
-            221.16
+            220.66
           ]
         },
         {
@@ -2766,7 +2766,7 @@
           "at": [
             9.619,
             98.683,
-            218.451
+            217.951
           ]
         },
         {
@@ -2776,7 +2776,7 @@
           "at": [
             9.764,
             99.223,
-            215.904
+            215.404
           ]
         }
       ]
@@ -2785,13 +2785,13 @@
   "stability": [
     {
       "pose": "as built, head over the page",
-      "massG": 1089.7,
+      "massG": 1089.8,
       "com": [
         18.3,
         13.0,
-        99.6
+        99.5
       ],
-      "tiltDeg": 15.9,
+      "tiltDeg": 15.8,
       "tipsToward": [
         0.0,
         1.0
@@ -2800,7 +2800,7 @@
       "pushes": [
         {
           "name": "5 N down on the head",
-          "tipN": 4.79,
+          "tipN": 4.8,
           "needN": 5.0
         },
         {
@@ -2827,13 +2827,13 @@
     },
     {
       "pose": "arm pulled straight out forward",
-      "massG": 1089.7,
+      "massG": 1089.8,
       "com": [
         19.8,
         92.7,
         34.5
       ],
-      "tiltDeg": -54.3,
+      "tiltDeg": -53.9,
       "tipsToward": [
         0.0,
         1.0
@@ -2843,13 +2843,13 @@
     },
     {
       "pose": "arm pulled straight out backward",
-      "massG": 1089.7,
+      "massG": 1089.8,
       "com": [
         19.8,
         -102.0,
         34.5
       ],
-      "tiltDeg": -58.7,
+      "tiltDeg": -58.4,
       "tipsToward": [
         0.0,
         -1.0
@@ -2859,13 +2859,13 @@
     },
     {
       "pose": "arm pulled straight out right",
-      "massG": 1089.7,
+      "massG": 1089.8,
       "com": [
-        117.2,
+        117.1,
         -4.6,
         34.5
       ],
-      "tiltDeg": -54.0,
+      "tiltDeg": -53.6,
       "tipsToward": [
         1.0,
         -0.0
@@ -2875,13 +2875,13 @@
     },
     {
       "pose": "arm pulled straight out left",
-      "massG": 1089.7,
+      "massG": 1089.8,
       "com": [
         -77.6,
         -4.6,
         34.5
       ],
-      "tiltDeg": -16.2,
+      "tiltDeg": -16.0,
       "tipsToward": [
         -1.0,
         -0.0
@@ -2930,7 +2930,7 @@
       "center": [
         -30.569,
         129.195,
-        240.499
+        239.999
       ],
       "normal": [
         0.0,
@@ -2954,7 +2954,7 @@
       "center": [
         29.431,
         129.195,
-        240.499
+        239.999
       ],
       "normal": [
         0.0,
@@ -2980,7 +2980,7 @@
       "origin": [
         49.469,
         114.0,
-        218.0
+        217.5
       ],
       "axis": [
         0.0,
@@ -2997,10 +2997,10 @@
       "targetBox": [
         -58.531,
         60.0,
-        -2.1,
+        -2.6,
         157.469,
         357.0,
-        -2.0
+        -2.5
       ],
       "why": "Camera Module 3 Wide, 102 x 67 deg less fovMarginDeg each side, the long side along the page (y); the shutter open; the whole page in the image with nothing in front of it",
       "accept": "",
@@ -3038,7 +3038,7 @@
       "id": "pixel8",
       "kind": "light",
       "ok": true,
-      "share": 0.767,
+      "share": 0.765,
       "need": 0.7,
       "blockedBy": [
         "base-top",
@@ -3071,7 +3071,7 @@
       "origin": [
         48.469,
         128.677,
-        242.431
+        241.931
       ],
       "axis": [
         0.0,
@@ -3093,7 +3093,7 @@
       "origin": [
         41.969,
         128.677,
-        242.431
+        241.931
       ],
       "axis": [
         0.0,
@@ -3133,10 +3133,10 @@
       "region": [
         -7.569,
         106.196,
-        217.953,
+        217.453,
         1.431,
         114.597,
-        222.535
+        222.035
       ],
       "why": "the Zero 2 W's radio (figPiRadio*, an estimate: Raspberry Pi's brief and drawing don't locate the antenna); Espressif's hardware design guidelines ask for 15 mm of clearance round an antenna inside the housing, in all directions, and give no number for metal: we apply the 15 mm to metal",
       "accept": ""
@@ -3165,7 +3165,7 @@
       },
       {
         "gate": "overlap",
-        "fault": "lifted ins3-base1 259.1 mm, out of its fit with base-top",
+        "fault": "lifted ins3-base1 258.6 mm, out of its fit with base-top",
         "caught": true,
         "detail": "ins3-base1 is meant to fit base-top (each insert pressed hot into its 4.0 mm hole in a boss) but shares no volume with it"
       },
@@ -3191,7 +3191,7 @@
         "gate": "stability",
         "fault": "put 10 kg one product-width beyond the feet",
         "caught": true,
-        "detail": "as built, head over the page: the centre of mass (242.3, 1.3) is outside what it stands on"
+        "detail": "as built, head over the page: the centre of mass (242.2, 1.3) is outside what it stands on"
       },
       {
         "gate": "stability",
@@ -3263,9 +3263,9 @@
     "untested": []
   },
   "inputs": {
-    "cad/_fitcheck.py": "96d5ef4fa075880e9ece37fc4644f15b7f957940e5da37239b9cf4c099a4f214",
+    "cad/_fitcheck.py": "9e55170d177ecf2313e431ce23c8ff0fcff063e1c643caf1af3081acd87bd9c8",
     "cad/_params.py": "1b794d6f137cbf4a3ac2ca986c35b546b1299bec1ac836916df62215b1534722",
-    "cad/_system.py": "600d059650bff3139afceb77ca9dde46a180b68b96b9091a56ead56b93b8a949",
+    "cad/_system.py": "08e2fa05cd5eb6b812ec34833a74914a1f4b86d0c6d281750094a5730c29700b",
     "cad/base-bottom.py": "bc76e1ca7b6dfc1b1f59779549c8f929016af4a3e61808deaa87137d05cfae18",
     "cad/base-top.py": "3501bfd1d106d97855e648a08fae0a6b0ada98700a2bc49060af3eb0f60f5cfb",
     "cad/diffuser.py": "4eb4340d88e2a20a5b223ee5fdf32ec2b50c1db3dfeb35a799ee622c32a461aa",
@@ -3273,8 +3273,8 @@
     "cad/head-upper.py": "ce0980aee9c07951b9241306877abf4558ecb8c858a7e5bbfa44c6b8b2894fe9",
     "cad/shutter.py": "bd0285380bd87d4c16c9a0ac4ce0201f7bcf3a2f9e8db46ad66ea9d117d73fa5",
     "sprue:cad/system.py": "8f12840839e250e4f938595c51b13a0ab4feffaf457bfd2b7d974fd14e403b93",
-    "design.json params": "ca19404aa4e798182e9fe9dc654b8951d35b508a867f709a1db2d0b01c1390ec",
-    "bom.json for one unit": "fbc6fd1548ee23984c87e70e03fa6fc71083b65c2360139be33cb7d86bf47043"
+    "design.json params": "66260661f9229a6f2772a019e138bf15bc74bb1a91956931d49dc167a55add35",
+    "bom.json for one unit": "80afcc07383d6fdd679c0e33b0266d826b1059709e6ebadc834e06b94390c891"
   },
-  "seconds": 78.9
+  "seconds": 100.7
 }
