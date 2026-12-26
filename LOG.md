@@ -2,6 +2,37 @@
 
 Newest entry first. Each run adds one entry; Tobias can reply inline.
 
+## 2026-12-26 (the keypad's Pico gives its own current)
+**Shipped:** the keypad current part of PLAN's item on engineer checks that fit any product.
+- The keypad's Pico line now gives `spec.currentMa` 96, from the Pico datasheet (section 3.1, table 2): the most
+  current it measures from VBUS at 5 V on one board is 95.6 mA, running a video demo with power saving off and a VGA
+  board counted in. The datasheet calls these typical figures, not guaranteed maxima, and the keypad drives no
+  screen, so it likely draws less. The line's `notes` cite it. Before, design.json's `controllerCurrentMa` gave a
+  typical 25 mA, which the check doubled to 50 mA for a peak. The keypad still passes: 96 mA, 120 mA with the 1.25
+  margin, within its 500 mA USB budget.
+- design.json drops `controllerCurrentMa`, and `usb-power` reads only the BOM's lines: the old param no longer stands
+  in for a controller or makes a product count as powered. Where a design still gives it, the check says to take it
+  out, and a controller that gives no current of its own fails, named.
+- A 14th seeded fault takes the Pico's current out of its line; `usb-power` catches it. `README.md`, `run.md` and
+  `formats.md` say so.
+
+**Checked:** the suite's 795 tests (790 pass here; the other 5 are the browser's quiet-console checks, which this
+container's Chromium fails with a GPU-stall warning, and CI's browser job passes). Lint (5 old warnings) and build
+pass. The keypad's CAD, board proof (VERIFIED) and whole-product check ran again with the same results. 16 faults
+planted in the check and the keypad's data (the hint dropped or always on, the old fallback back, the peak doubled,
+the controller excused, the Pico at 25 or 50 mA, its figure as text or gone, the citation dropped or wrong, the old
+param back) are all caught.
+**Review:** three reviewers (the check's logic and messages; the keypad's data and its citation; the tests and docs),
+each finding checked by a fourth. Confirmed and fixed: the hint on a passing check said every line gave its own
+current right after naming seven that give none, and the citation gave table 2's highest mean (95.5 mA) as its most,
+where one board reached 95.6 mA. Refuted: the hint missing from the no-drawing-lines failure and naming only the
+first of two controllers (both still name what to fix), and PLAN not yet updated (done after the work commits).
+**Preview:** https://anatomy-2-git-claude-2026-12-26-keypad-current-b0tes-projects.vercel.app
+**PR:** #89, stacked on #88
+**Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product
+ok, seeded faults 14 of 14 caught with 0 false alarms. Ponder not yet (its whole-product check), $5,372.09 (+16.2%),
+28 run, 0 failed, 11 flagged, 12 skipped.
+
 ## 2026-12-25 (Ponder's feet pockets fixed, and its skins held by its own rule)
 **Shipped:** the Ponder skins part of PLAN's item on engineer checks that fit any product, with the design fix it waited on.
 - Ponder's rubber feet sit in 1.5 mm pockets, not 2 mm. The 2 mm pockets left 0.5 mm of the base plate's 2.5 mm floor
