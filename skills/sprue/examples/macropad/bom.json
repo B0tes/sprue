@@ -13,6 +13,7 @@
         "mcu": "RP2040",
         "usb": "micro-B",
         "gpio": 26,
+        "currentMa": 96,
         "lengthMm": 51,
         "widthMm": 21,
         "mount": "castellated, soldered flat",
@@ -29,7 +30,8 @@
       "mpn": "SC0915",
       "alternates": [
         "Raspberry Pi Pico H (SC0917, headers fitted; needs a socket, raises height)"
-      ]
+      ],
+      "notes": "currentMa 96: the Pico datasheet (Raspberry Pi, release 22, section 3.1, table 2) measures up to 95.6 mA from VBUS at 5 V on one board, running a video demo with power saving off and a VGA board on it, which it counts in; its figures are typical, not guaranteed maxima, and the keypad drives no screen, so it likely draws less"
     },
     {
       "id": "sw",

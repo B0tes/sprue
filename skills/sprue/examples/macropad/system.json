@@ -1,7 +1,7 @@
 {
   "slug": "macropad",
   "ok": true,
-  "generatedAt": "2026-12-20T08:17:44+00:00",
+  "generatedAt": "2026-12-26T08:02:41+00:00",
   "parts": 44,
   "envelopes": 41,
   "minClearanceMm": 0.2,
@@ -1281,7 +1281,7 @@
   ],
   "model": {
     "file": "previews/system.glb",
-    "inputs": "280a6747f7d0819009b19806a26ed0cc1c3ab34d2584debad3cf5403865a29ed",
+    "inputs": "32d8ae156acee9e39d4f388fdf10d235864c5591ea52aec0aba6791f79ef7bd1",
     "triangles": 11888
   },
   "gates": [
@@ -1491,8 +1491,8 @@
     "cad/top.py": "5f7ac555c2a920b5d884dab529bbfc80ecab024117b176d5410603ac3e9ae710",
     "pcb/macropad-gerbers.zip": "ac403dcf475732be498a36759f56e93ecb0ab2b8a0422ad280d26d6742838ed5",
     "sprue:cad/system.py": "8f12840839e250e4f938595c51b13a0ab4feffaf457bfd2b7d974fd14e403b93",
-    "design.json params": "9ffab6ca94bcaf3f2c2a8c8c0d7a2ee4ebee0d17b53b0988a9fb6126e7653bd3",
-    "bom.json for one unit": "85f79dbd66dd2e433c035322ae5719430d37f97d6429d802501151de626d69a0"
+    "design.json params": "98973948652ca7ba1360108601b4b011681901a0fdb8a3f4d0fb7610839a0a49",
+    "bom.json for one unit": "c91dc47d6663dcf6e41fc00a81a34c0e736349fe15246d424c1c71e17457298b"
   },
-  "seconds": 25.6
+  "seconds": 27.7
 }

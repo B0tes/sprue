@@ -315,15 +315,14 @@ function loads(bom: Bom): { l: BomLine; why: string }[] {
       (l.qtyPerUnit > 0 || l.role === "controller" || givesCurrent(l)))
     .map((l) => ({ l, why: l.role === "controller" ? "role controller" : said(l) })).filter((x) => x.why);
 }
-/** What says the product is powered, or nothing: a controller, a source of power, a line that draws current, or, in
- * an older design, design.json's USB figures. A bare board (process pcb) is not, since nothing on it is said to draw. */
+/** What says the product is powered, or nothing: a controller, a source of power, a line that draws current, or
+ * design.json's usbBudgetMa. A bare board (process pcb) is not, since nothing on it is said to draw. */
 function poweredBy(c: Pick<Ctx, "p" | "bom">): string | undefined {
   const line = c.bom.lines.find((l) => l.role === "controller") ?? c.bom.lines.find((l) => SOURCE_ROLES.includes(l.role));
   if (line) return `${line.id} has role ${line.role}`;
   const load = loads(c.bom)[0];
   if (load) return `${load.l.id}'s spec gives ${list(electric(load.l))}`;
-  const old = ["usbBudgetMa", "controllerCurrentMa"].find((k) => k in c.p);
-  return old && `design.json gives ${old}`;
+  return "usbBudgetMa" in c.p ? "design.json gives usbBudgetMa" : undefined;
 }
 const NOTHING = "bom.json shows nothing that draws power: no line with role controller, power-supply, power-input or battery, and no bought part or board whose spec gives a current, a voltage, a power or how it is wired (currentMa, supplyV, mcu, connector and the like)";
 const unpowered = (c: Pick<Ctx, "p" | "bom">) => poweredBy(c) ? undefined : `${NOTHING}, and design.json has no usbBudgetMa`;
@@ -335,7 +334,7 @@ function batteryOnly(c: Pick<Ctx, "p" | "bom">): string | undefined {
   if (!cell || "usbBudgetMa" in c.p || c.bom.lines.some(usb)) return undefined;
   return `${cell.id} has role battery, and nothing says a USB port powers the product: no line with role power-supply or power-input, none that names USB, and design.json has no usbBudgetMa (give it, if a USB port does)`;
 }
-/** The standards hold what is in the product: design.json's USB figures alone don't make a bracket electrical. */
+/** The standards hold what is in the product: design.json's usbBudgetMa alone doesn't make a bracket electrical. */
 const unpoweredBom = (c: Pick<Ctx, "p" | "bom">) => poweredBy({ p: {}, bom: c.bom }) ? undefined : unpowered(c) ?? NOTHING;
 /** A keypad: it has switches and keycaps, or design.json gives its key grid (keyRows with keyCols, or one of them with
  * a switch or keycap line). A lamp's switch, or a set of keycaps sold on its own, doesn't make one; a key grid does,
@@ -392,8 +391,8 @@ const USB_BUDGETS = "500 for a USB 2.0 device such as a Pico once the host confi
 
 /** The peak draw of every line that draws current, summed at the supply, held to design.json's usbBudgetMa. Each line
  * says its own in spec.currentMa (per piece, its datasheet's maximum or peak); a line that draws current by its role
- * or its spec but doesn't say how much fails, rather than counting as none. An older design's controllerCurrentMa is
- * read as its controller's typical draw, doubled to stand for its peak. */
+ * or its spec but doesn't say how much fails, rather than counting as none. design.json's controllerCurrentMa, a
+ * typical figure an older keypad gave for its controller, is not read: the check says where its figure goes. */
 function usbPower(c: Ctx): Omit<Check, "id" | "title" | "scope"> {
   if (!("usbBudgetMa" in c.p)) return {
     status: "fail",
@@ -401,20 +400,10 @@ function usbPower(c: Ctx): Omit<Check, "id" | "title" | "scope"> {
   };
   const budget = num(c.p.usbBudgetMa);
   if (!(budget > 0)) return { status: "fail", detail: `design.json's usbBudgetMa is ${JSON.stringify(c.p.usbBudgetMa)}, not a number of mA over 0` };
-  const all = loads(c.bom), ctrls = c.bom.lines.filter((l) => l.role === "controller");
+  const all = loads(c.bom);
   const says = (l: BomLine) => l.spec.currentMa !== undefined && l.spec.currentMa !== "";
-  // An older design's figure stands for its one controller where that line gives none.
-  let old: BomLine | undefined, note = "";
-  if ("controllerCurrentMa" in c.p) {
-    const typ = num(c.p.controllerCurrentMa), was = `design.json gives controllerCurrentMa ${JSON.stringify(c.p.controllerCurrentMa)}`;
-    if (!ctrls.length) return { status: "fail", detail: `${was}, but no bom.json line has role controller: give the controller's line role controller and spec.currentMa, and take controllerCurrentMa out` };
-    const unsaid = ctrls.filter((l) => !says(l));
-    if (unsaid.length && ctrls.length > 1) return { status: "fail", detail: `Can't tell which of ${list(ctrls.map((l) => l.id))} design.json's controllerCurrentMa is: give each its spec.currentMa`, lines: unsaid.map((l) => l.id) };
-    if (unsaid.length) {
-      if (!(typ >= 0)) return { status: "fail", detail: `${was}, not a number of mA`, lines: [ctrls[0].id] };
-      old = ctrls[0];
-    } else note = `. design.json's controllerCurrentMa is not read, since ${list(ctrls.map((l) => l.id))} ${ctrls.length > 1 ? "give" : "gives"} spec.currentMa: take it out`;
-  }
+  // An older keypad's typical figure for its controller, which the check once doubled for its peak, is read no more.
+  const stale = "controllerCurrentMa" in c.p;
   // A line bought by the batch has no pieces in a unit to count its draw by.
   const batch = all.filter((x) => !(x.l.qtyPerUnit > 0));
   if (batch.length) return {
@@ -422,13 +411,15 @@ function usbPower(c: Ctx): Omit<Check, "id" | "title" | "scope"> {
     detail: `${list(batch.map((x) => `${x.l.id} (${x.why})`))} ${batch.length > 1 ? "are" : "is"} bought by the batch (qtyPerUnit 0), but ${batch.length > 1 ? "draw" : "draws"} current: give ${batch.length > 1 ? "each its" : "it its"} qtyPerUnit, the pieces in one unit, so the check can count ${batch.length > 1 ? "their" : "its"} draw`,
     lines: batch.map((x) => x.l.id),
   };
-  const unsaid = all.filter((x) => x.l !== old && !says(x.l));
+  const unsaid = all.filter((x) => !says(x.l));
+  const ctrl = unsaid.find((x) => x.l.role === "controller");
   if (unsaid.length) return {
     status: "fail",
-    detail: `${list(unsaid.map((x) => `${x.l.id} (${x.why})`))} ${unsaid.length > 1 ? "draw" : "draws"} current or ${unsaid.length > 1 ? "are" : "is"} wired in, but ${unsaid.length > 1 ? "give" : "gives"} no spec.currentMa: give ${unsaid.length > 1 ? "each" : "it"} the most one piece draws, in mA (its datasheet's maximum or peak), or 0 for one that draws nothing of its own; a line that gives the product its power takes role power-supply, power-input or battery`,
+    detail: `${list(unsaid.map((x) => `${x.l.id} (${x.why})`))} ${unsaid.length > 1 ? "draw" : "draws"} current or ${unsaid.length > 1 ? "are" : "is"} wired in, but ${unsaid.length > 1 ? "give" : "gives"} no spec.currentMa: give ${unsaid.length > 1 ? "each" : "it"} the most one piece draws, in mA (its datasheet's maximum or peak), or 0 for one that draws nothing of its own; a line that gives the product its power takes role power-supply, power-input or battery` +
+      (stale ? `. design.json's controllerCurrentMa is not read${ctrl ? `, as a typical figure is not ${ctrl.l.id}'s peak` : ""}: take it out` : ""),
     lines: unsaid.map((x) => x.l.id),
   };
-  const bad = all.filter((x) => x.l !== old && !(num(x.l.spec.currentMa) >= 0));
+  const bad = all.filter((x) => !(num(x.l.spec.currentMa) >= 0));
   if (bad.length) return {
     status: "fail",
     detail: `${list(bad.map((x) => `${x.l.id}'s spec.currentMa ${JSON.stringify(x.l.spec.currentMa)}`))} ${bad.length > 1 ? "are not bare numbers" : "is not a bare number"} of mA, 0 or more (as 205, not "205 mA")`,
@@ -437,10 +428,9 @@ function usbPower(c: Ctx): Omit<Check, "id" | "title" | "scope"> {
   const by = poweredBy(c)!;
   if (!all.length) return { status: "fail", detail: `The product is powered (${by}), but no line says it draws current: give spec.currentMa on each line that draws it` +
     (by.startsWith("design.json") ? `, or if nothing in it draws power, take ${by.slice("design.json gives ".length)} out of design.json` : "") };
-  const each = all.map(({ l }) => ({ l, mA: l === old ? 2 * num(c.p.controllerCurrentMa) : num(l.spec.currentMa) }));
+  const each = all.map(({ l }) => ({ l, mA: num(l.spec.currentMa) }));
   const total = each.reduce((s, x) => s + x.mA * x.l.qtyPerUnit, 0), need = total * POWER_MARGIN;
-  const items = list(each.map(({ l, mA }) => `${l.id} ${l.qtyPerUnit !== 1 ? `${typeof l.qtyPerUnit === "number" ? fmt(l.qtyPerUnit) : l.qtyPerUnit} x ` : ""}${fmt(mA)} mA` +
-    (l === old ? ` (design.json controllerCurrentMa ${fmt(mA / 2)}, a typical figure, doubled for its peak)` : "")));
+  const items = list(each.map(({ l, mA }) => `${l.id} ${l.qtyPerUnit !== 1 ? `${typeof l.qtyPerUnit === "number" ? fmt(l.qtyPerUnit) : l.qtyPerUnit} x ` : ""}${fmt(mA)} mA`));
   const of = `the ${fmt(budget)} mA of design.json's usbBudgetMa`;
   const verdict = need <= budget + 1e-9 ? { status: "pass" as const, said: `${fmt(need, budget)} mA with the ${POWER_MARGIN} margin, within ${of}` }
     : total <= budget + 1e-9 ? { status: "flag" as const, said: `fits ${of}, but not with the ${POWER_MARGIN} margin (${fmt(need, budget)} mA): measure the first unit at its heaviest use, or design for a port that gives more` }
@@ -450,7 +440,8 @@ function usbPower(c: Ctx): Omit<Check, "id" | "title" | "scope"> {
   return {
     status: verdict.status,
     detail: `${items}: ${fmt(total, budget)} mA, ${verdict.said}` +
-      (none.length ? `. Counted as drawing none, as nothing in ${none.length > 1 ? "their" : "its"} spec says ${none.length > 1 ? "they draw" : "it draws"} current: ${list(none)}` : "") + note,
+      (none.length ? `. Counted as drawing none, as nothing in ${none.length > 1 ? "their" : "its"} spec says ${none.length > 1 ? "they draw" : "it draws"} current: ${list(none)}` : "") +
+      (stale ? `. design.json's controllerCurrentMa is not read, as ${list(each.map((x) => x.l.id))} ${each.length > 1 ? "give their" : "gives its"} own spec.currentMa: take it out` : ""),
     // What the problem is about: the lines that draw, not one that gives 0.
     ...(verdict.status === "pass" ? {} : { lines: each.filter((x) => x.mA > 0).map((x) => x.l.id) }),
   };

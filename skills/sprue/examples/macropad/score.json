@@ -56,9 +56,9 @@
   },
   "faults": {
     "ok": true,
-    "detail": "13 of 13 seeded faults caught (100%), 0 false alarms on the clean design",
-    "ran": 13,
-    "caught": 13,
+    "detail": "14 of 14 seeded faults caught (100%), 0 false alarms on the clean design",
+    "ran": 14,
+    "caught": 14,
     "pct": 100,
     "missed": [],
     "falseAlarms": 0
