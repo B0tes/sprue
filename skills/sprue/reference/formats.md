@@ -273,10 +273,9 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   `mx-plate`, `keys-on-pcb`, `print-walls`, `print-skins` and `standards`, and of scope assembly `controller-zone`,
   `usb-reach`, `lid-headroom`, `socket-headroom`, `screw-engagement`, `insert-depth`, `holes-clear-keys`,
   `feet-clear-heads` and `usb-power`. A product is powered when a line has role `controller`, `power-supply`,
-  `power-input` or `battery`, or draws current as `spec.currentMa` above says, or design.json gives `usbBudgetMa`
-  (or the keypad's `controllerCurrentMa`);
+  `power-input` or `battery`, or draws current as `spec.currentMa` above says, or design.json gives `usbBudgetMa`;
   `usb-power` and `standards` are skipped on any other product, with that reason in `skipped` (`standards` too on a
-  product whose only sign of power is design.json's figures, since they don't make a bracket electrical). `usb-power`
+  product whose only sign of power is `usbBudgetMa`, since it doesn't make a bracket electrical). `usb-power`
   is skipped too on a product a battery powers where nothing says a USB port does (no line with role `power-supply`
   or `power-input`, none whose role, name or `spec.connector` names USB, and no `usbBudgetMa`). `usb-power` sums the
   lines' `spec.currentMa` and holds the total, with a 1.25 margin, to `usbBudgetMa`: it passes within the margin,
@@ -285,8 +284,9 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   as drawing none, and on a flag or a fail its `lines` are those that draw (over 0 mA). A product whose supply one
   USB figure doesn't hold (a battery, a barrel jack, a USB-C adapter whose rails a rule of its own holds) drops it
   (`{ id: "usb-power", off: true }`) and checks its supply with a rule of its own, as Ponder's `power-budget` holds
-  its 5.1 V 3 A adapter. The keypad's `controllerCurrentMa`, a typical figure the check doubles,
-  stands for its controller's `spec.currentMa` while that line gives none, doubled for its peak. `standards` flags what selling the
+  its 5.1 V 3 A adapter. The keypad's Pico gives its own, 96 mA from its datasheet, cited in the line's `notes`;
+  design.json's `controllerCurrentMa`, a typical figure an older keypad gave and the check once doubled, is not
+  read, and the check says to take it out. `standards` flags what selling the
   product needs: each transmitter's FCC ID and the radio directive for a line with `spec.radio`, a USB keyboard's,
   a digital device's with a controller (a line with role `controller`, or whose spec gives `mcu` or `soc`), or what
   may apply with none. `bom-roles` finds `requiredRoles` in the BOM, holds a keypad that gives none to a keypad's

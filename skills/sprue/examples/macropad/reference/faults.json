@@ -92,6 +92,13 @@
       "expect": ["switches", "sw"]
     },
     {
+      "id": "current-unsaid",
+      "area": "bom",
+      "fault": "the Pico's line loses its spec.currentMa, so the USB budget would count the board that draws the most as drawing none",
+      "edit": [{ "file": "bom.json", "delete": ["lines[id=ctrl].spec.currentMa"] }],
+      "expect": ["ctrl", "currentMa"]
+    },
+    {
       "id": "feet-undrawn",
       "area": "figure",
       "fault": "the figure leaves out the rubber feet the BOM buys, neither drawing them nor saying why they are hidden (only the figure reads what it draws)",

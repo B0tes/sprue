@@ -26,7 +26,6 @@
     "controllerLengthMm": 51,
     "controllerWidthMm": 21,
     "controllerFreeGpio": 26,
-    "controllerCurrentMa": 25,
     "controllerHeightAbovePcbMm": 3.8,
     "controllerCenterXMm": 5.0,
     "controllerCenterYMm": 26.5,

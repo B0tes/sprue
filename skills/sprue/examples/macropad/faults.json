@@ -1,9 +1,9 @@
 {
   "slug": "macropad",
   "ok": true,
-  "generatedAt": "2026-12-23T09:02:51Z",
-  "ran": 13,
-  "caught": 13,
+  "generatedAt": "2026-12-26T08:31:33Z",
+  "ran": 14,
+  "caught": 14,
   "pct": 100,
   "missed": [],
   "falseAlarms": 0,
@@ -318,6 +318,24 @@
       "stale": []
     },
     {
+      "id": "current-unsaid",
+      "area": "bom",
+      "fault": "the Pico's line loses its spec.currentMa, so the USB budget would count the board that draws the most as drawing none",
+      "ran": true,
+      "caught": true,
+      "by": [
+        "checks"
+      ],
+      "got": "checks: usb-power: ctrl (role controller) draws current or is wired in, but gives no spec.currentMa: give it the most one piece draws, in mA (its datasheet's maximum or peak), or 0 for one that draws nothing of its own; a line that gives the product its power takes role power-supply, power-input or battery",
+      "new": [
+        {
+          "gate": "checks",
+          "text": "usb-power: ctrl (role controller) draws current or is wired in, but gives no spec.currentMa: give it the most one piece draws, in mA (its datasheet's maximum or peak), or 0 for one that draws nothing of its own; a line that gives the product its power takes role power-supply, power-input or battery"
+        }
+      ],
+      "stale": []
+    },
+    {
       "id": "feet-undrawn",
       "area": "figure",
       "fault": "the figure leaves out the rubber feet the BOM buys, neither drawing them nor saying why they are hidden (only the figure reads what it draws)",
@@ -355,20 +373,20 @@
     }
   ],
   "inputs": {
-    "bom.json": "847399ca53b868de9796572cabea32e99a8e6f97fa7f8f302e196dbfdd86a52e",
+    "bom.json": "a95c5d5925790cf263c16a6d551146e6619c1d2a083f38d169f8466a35a2a732",
     "cad/_params.py": "9373bfafd9394f8107c4fda9fd5a4cdd0998562fdebac702365665b9dc9503b2",
     "cad/_system.py": "1e16476f394ebaa73502e9544e9249abf135f7a17ee7f53824c55171382e1cbd",
     "cad/bottom.py": "a9fcd5fcaeb3bfbc2fe99d0a446f7454229150a7be640f9820cd9d38156d6dc3",
     "cad/pcb.mjs": "8883e03553939047f16036b91a6b37fb7cbef3fa0c95b3216e031d0fa2a682d0",
     "cad/top.py": "5f7ac555c2a920b5d884dab529bbfc80ecab024117b176d5410603ac3e9ae710",
     "catalog.json": "b4cac6fb138900f1070000d139fc7d4cecfaf97b1c33c925727b45f487e3e520",
-    "design.json": "6b665a334ead1b2447b9bd13e3779e63d4b07eea6bebcfc9b3b297a3f53af839",
+    "design.json": "c0d9570d1feaa12bf618e1dd9ccf943607bc2e861d86226992d464db3abc4310",
     "design.md": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "figure.mjs": "76879ecbefba8c21042e8aa65e490658d87e5746655eac76ae20d153666eb10f",
-    "reference/faults.json": "21875289f247cedf3c428fb0e2f75546f7d92284df1f0144a2f1795e5a47d2e1",
+    "reference/faults.json": "80eb3a544c1d2e78670daed2575f5f1ce348faa2e0ea4aad4ebf1419a1105969",
     "reference/reference.json": "68d5e87b29745fb215e66556f075c52d2361d455a299278cd10dcbb7a001c1c5",
     "request.json": "6b8e430c526298374e74c9c278eaaf7a75281cc28d78f616c1b08393ffabbf32",
-    "sprue:gates": "deadd1f3695b80d70b367949ad25a1ae75c5b354ca66915b5b747a554765cc26"
+    "sprue:gates": "f02ebd673f0458750fad9b61f7ffdcc70a8dbcb57639b2235f5834c3089df5b5"
   },
-  "seconds": 846.3
+  "seconds": 421.3
 }
