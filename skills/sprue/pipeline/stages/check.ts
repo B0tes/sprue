@@ -389,17 +389,53 @@ const inserts = (c: Pick<Ctx, "p" | "bom">) => partLines(c, "fastener").length >
 const POWER_MARGIN = 1.25;
 const USB_BUDGETS = "500 for a USB 2.0 device such as a Pico once the host configures it, and no more from a USB 3 port; 900 only for a device that connects at USB 3 SuperSpeed; 1500 or 3000 from a USB-C port only where the source advertises it";
 
-/** The peak draw of every line that draws current, summed at the supply, held to design.json's usbBudgetMa. Each line
- * says its own in spec.currentMa (per piece, its datasheet's maximum or peak); a line that draws current by its role
- * or its spec but doesn't say how much fails, rather than counting as none. design.json's controllerCurrentMa, a
- * typical figure an older keypad gave for its controller, is not read: the check says where its figure goes. */
-function usbPower(c: Ctx): Omit<Check, "id" | "title" | "scope"> {
-  if (!("usbBudgetMa" in c.p)) return {
-    status: "fail",
-    detail: `Can't run: ${poweredBy(c)}, so the product is powered, but design.json has no usbBudgetMa, the mA its USB port gives (${USB_BUDGETS}). Add it, or if one USB figure doesn't hold its supply (a battery, a barrel jack, a USB-C adapter whose rails a rule of its own holds), drop the check in rules.ts with { id: "usb-power", off: true } and check its supply with a rule of its own, as Ponder's power-budget holds its 5.1 V 3 A adapter`,
+/** The keys a supply says what it puts out by, per piece: in amps, or in mA. */
+const OUTPUT_KEYS = [["outputA", 1000, "A", "3"], ["outputMa", 1, "mA", "3000"]] as const;
+/** What the product's supply puts out, in mA, as its line (role power-supply) gives it in spec.outputA or spec.outputMa,
+ * or why that can't be read: no figure, one that isn't a bare number over 0, both keys, more supplies than one, which
+ * the check can't tell the rails of, or a line that isn't one supply to a unit. Nothing where no line has role
+ * power-supply, or where a battery is beside it, which may give the peaks the supply doesn't and charges from it. */
+function supplyOutput(c: Ctx): { mA: number; l: BomLine; key: string } | { fail: string; lines: string[] } | undefined {
+  const psus = c.bom.lines.filter((l) => l.role === "power-supply");
+  if (!psus.length || c.bom.lines.some((l) => l.role === "battery")) return undefined;
+  const ids = psus.map((l) => l.id), q = psus[0].qtyPerUnit;
+  if (psus.length > 1 || (typeof q === "number" && q > 1)) return {
+    fail: `Can't run: ${psus.length > 1 ? `${list(ids)} have role power-supply` : `${ids[0]} (role power-supply) is ${q} to a unit (qtyPerUnit)`}, but the check holds the draw to one supply and can't tell which lines each feeds. Give one supply line, qtyPerUnit 1, or hold each rail with a rule of its own and drop the check in rules.ts with { id: "usb-power", off: true }`,
+    lines: ids,
   };
-  const budget = num(c.p.usbBudgetMa);
-  if (!(budget > 0)) return { status: "fail", detail: `design.json's usbBudgetMa is ${JSON.stringify(c.p.usbBudgetMa)}, not a number of mA over 0` };
+  if (q !== 1) return {
+    fail: `Can't run: ${ids[0]} (role power-supply) is ${JSON.stringify(q)} to a unit (qtyPerUnit), but the check holds each unit's draw to a supply of its own: give it qtyPerUnit 1`,
+    lines: ids,
+  };
+  const l = psus[0], given = OUTPUT_KEYS.filter(([k]) => l.spec[k] !== undefined && l.spec[k] !== "");
+  if (!given.length) return {
+    fail: `${l.id} has role power-supply, but gives no spec.outputA: give the most one piece puts out, in A (its rating, as 3 for a 5 V 3 A adapter, or spec.outputMa in mA), so the check can hold the draw to it`,
+    lines: [l.id],
+  };
+  if (given.length > 1) return { fail: `${l.id} gives both spec.outputA and spec.outputMa: give one`, lines: [l.id] };
+  const [key, scale, unit, eg] = given[0], v = num(l.spec[key]);
+  if (!(v > 0)) return { fail: `${l.id}'s spec.${key} ${JSON.stringify(l.spec[key])} is not a bare number of ${unit} over 0 (as ${eg}, not "${eg} ${unit}")`, lines: [l.id] };
+  return { mA: Number((v * scale).toFixed(6)), l, key };
+}
+
+/** The peak draw of every line that draws current, summed at the supply, held to what powers the product: its supply's
+ * output (spec.outputA of the line with role power-supply), design.json's usbBudgetMa, or the lower of the two. Each
+ * line says its own draw in spec.currentMa (per piece, its datasheet's maximum or peak); a line that draws current by
+ * its role or its spec but doesn't say how much fails, rather than counting as none. design.json's
+ * controllerCurrentMa, a typical figure an older keypad gave for its controller, is not read: the check says where
+ * its figure goes. */
+function usbPower(c: Ctx): Omit<Check, "id" | "title" | "scope"> {
+  const supply = supplyOutput(c);
+  if (supply && "fail" in supply) return { status: "fail", detail: supply.fail, lines: supply.lines };
+  // A supply beside a battery is not read: the cell may give the peaks the supply doesn't, and charges from it.
+  const psus = c.bom.lines.filter((l) => l.role === "power-supply").map((l) => l.id), cell = c.bom.lines.find((l) => l.role === "battery");
+  const unread = cell && psus.length ? `the output of ${list(psus)} is not read beside ${cell.id} (role battery), which may give the peaks ${psus.length > 1 ? "they don't" : "it doesn't"} and charges from ${psus.length > 1 ? "them" : "it"}` : "";
+  if (!supply && !("usbBudgetMa" in c.p)) return {
+    status: "fail",
+    detail: `Can't run: ${poweredBy(c)}, so the product is powered, but design.json has no usbBudgetMa, the mA its USB port gives (${USB_BUDGETS}), and ${unread ? `${unread}. Add usbBudgetMa if a USB port powers it too, or drop the check in rules.ts with { id: "usb-power", off: true } and hold the battery and its supply with a rule of its own` : `no line has role power-supply. Add usbBudgetMa, or give the line of the supply that powers it role power-supply and spec.outputA, the amps it puts out; or if one figure doesn't hold its supply (a battery, a USB-C power delivery contract, several rails), drop the check in rules.ts with { id: "usb-power", off: true } and check its supply with a rule of its own, as Ponder's power-budget holds its 5.1 V 3 A adapter and its USB-C input`}`,
+  };
+  const usb = "usbBudgetMa" in c.p ? num(c.p.usbBudgetMa) : undefined;
+  if (usb !== undefined && !(usb > 0)) return { status: "fail", detail: `design.json's usbBudgetMa is ${JSON.stringify(c.p.usbBudgetMa)}, not a number of mA over 0` };
   const all = loads(c.bom);
   const says = (l: BomLine) => l.spec.currentMa !== undefined && l.spec.currentMa !== "";
   // An older keypad's typical figure for its controller, which the check once doubled for its peak, is read no more.
@@ -431,17 +467,33 @@ function usbPower(c: Ctx): Omit<Check, "id" | "title" | "scope"> {
   const each = all.map(({ l }) => ({ l, mA: num(l.spec.currentMa) }));
   const total = each.reduce((s, x) => s + x.mA * x.l.qtyPerUnit, 0), need = total * POWER_MARGIN;
   const items = list(each.map(({ l, mA }) => `${l.id} ${l.qtyPerUnit !== 1 ? `${typeof l.qtyPerUnit === "number" ? fmt(l.qtyPerUnit) : l.qtyPerUnit} x ` : ""}${fmt(mA)} mA`));
-  const of = `the ${fmt(budget)} mA of design.json's usbBudgetMa`;
+  // What holds the draw: the supply where it gives less than the USB port (or there is no port), else the port; where
+  // both give the same, both.
+  const bySupply = supply !== undefined && (usb === undefined || supply.mA < usb), budget = bySupply ? supply.mA : usb!;
+  const tie = supply !== undefined && supply.mA === usb;
+  const volts = supply ? num(supply.l.spec.outputV) : NaN, at = volts > 0 ? ` at its ${String(supply!.l.spec.outputV).trim()} V` : "";
+  const given = supply && `spec.${supply.key} ${String(supply.l.spec[supply.key]).trim()}`;
+  const ofSupply = supply && `the ${fmt(supply.mA)} mA ${supply.l.id} gives${at} (${given})`;
+  const ofUsb = usb !== undefined && `the ${fmt(usb)} mA of design.json's usbBudgetMa`;
+  const of = tie ? `${ofUsb}, which ${supply.l.id} gives too${at} (${given})`
+    : bySupply ? ofSupply + (ofUsb ? `, under ${ofUsb}` : "") : ofUsb + (ofSupply ? `, under ${ofSupply}` : "");
+  // What to change: what the draw is over, the supply, the port or both; the lines read as drawn at the supply's side.
+  const other = supply === undefined || usb === undefined ? undefined : bySupply ? usb : supply.mA;
+  const overBoth = (x: number) => tie || (other !== undefined && x > other + 1e-9);
+  const more = (x: number) => overBoth(x) ? "use a supply and a port that give more" : bySupply ? "use a supply that gives more" : "design for a port that gives more";
+  const set = (x: number) => overBoth(x) ? `its spec.${supply!.key} and usbBudgetMa to them` : bySupply ? `its spec.${supply.key} to it` : "usbBudgetMa to it";
+  const side = bySupply || tie ? ` (each line's spec.currentMa is read as drawn from ${supply!.l.id}${at}: give a part behind a regulator the current at its input)` : "";
   const verdict = need <= budget + 1e-9 ? { status: "pass" as const, said: `${fmt(need, budget)} mA with the ${POWER_MARGIN} margin, within ${of}` }
-    : total <= budget + 1e-9 ? { status: "flag" as const, said: `fits ${of}, but not with the ${POWER_MARGIN} margin (${fmt(need, budget)} mA): measure the first unit at its heaviest use, or design for a port that gives more` }
-    : { status: "fail" as const, said: `over ${of}: draw less, or design for a port that gives more and set usbBudgetMa to it` };
+    : total <= budget + 1e-9 ? { status: "flag" as const, said: `fits ${of}, but not with the ${POWER_MARGIN} margin (${fmt(need, budget)} mA): measure the first unit at its heaviest use, or ${more(need)}${side}` }
+    : { status: "fail" as const, said: `over ${of}: draw less, or ${more(total)} and set ${set(total)}${side}` };
   // The bought lines that give no current: nothing electric in their spec, or, bought by the batch, a rating alone.
   const none = c.bom.lines.filter((l) => l.process === "buy" && !SOURCE_ROLES.includes(l.role) && !all.some((x) => x.l === l)).map((l) => l.id);
   return {
     status: verdict.status,
     detail: `${items}: ${fmt(total, budget)} mA, ${verdict.said}` +
       (none.length ? `. Counted as drawing none, as nothing in ${none.length > 1 ? "their" : "its"} spec says ${none.length > 1 ? "they draw" : "it draws"} current: ${list(none)}` : "") +
-      (stale ? `. design.json's controllerCurrentMa is not read, as ${list(each.map((x) => x.l.id))} ${each.length > 1 ? "give their" : "gives its"} own spec.currentMa: take it out` : ""),
+      (stale ? `. design.json's controllerCurrentMa is not read, as ${list(each.map((x) => x.l.id))} ${each.length > 1 ? "give their" : "gives its"} own spec.currentMa: take it out` : "") +
+      (unread ? `. T${unread.slice(1)}` : ""),
     // What the problem is about: the lines that draw, not one that gives 0.
     ...(verdict.status === "pass" ? {} : { lines: each.filter((x) => x.mA > 0).map((x) => x.l.id) }),
   };
@@ -517,7 +569,7 @@ const rules: Rule[] = [
   },
   {
     id: "usb-power",
-    title: "Power draw fits the USB budget",
+    title: "Power draw fits the supply",
     scope: "assembly",
     // Any powered product, whatever its params are named: every line's draw, as bom.json gives it.
     needs: [],

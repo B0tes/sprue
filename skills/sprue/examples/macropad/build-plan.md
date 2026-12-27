@@ -36,7 +36,7 @@ JLCMC ships in the JLCPCB parcel: order the M3 x 8 button head screw in the same
 | ✓ | Every part the design needs is in the BOM | All required roles present |
 | ✓ | Switches, sockets and keycaps match the key grid | 9 keys; switches 9, keycaps 9, sockets 9 |
 | ✓ | Controller has a free GPIO for every directly wired key | 9 keys need 9 GPIO; 26 available |
-| ✓ | Power draw fits the USB budget | ctrl 96 mA: 96 mA, 120 mA with the 1.25 margin, within the 500 mA of design.json's usbBudgetMa. Counted as drawing none, as nothing in their spec says they draw current: sw, sock, cap, ins, scr, feet and cable |
+| ✓ | Power draw fits the supply | ctrl 96 mA: 96 mA, 120 mA with the 1.25 margin, within the 500 mA of design.json's usbBudgetMa. Counted as drawing none, as nothing in their spec says they draw current: sw, sock, cap, ins, scr, feet and cable |
 | ✓ | Plate matches the MX switch standard | Cutout 14 mm (14.0), plate 1.5 mm (1.5), plate top to PCB top 5 mm (5.0) |
 | ✓ | Key grid fits on the PCB | Grid 57.15 x 57.15 mm: 1.92 mm to each side edge, 5.4 mm to the near edge, 31.45 mm left beyond it |
 | ✓ | Controller fits beside the keys and clear of screw holes | Controller y 16.0..37.0 (keys end at 15.55), x -20.5..30.5, holes clear (keep-out 4 mm) |
