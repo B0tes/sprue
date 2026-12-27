@@ -499,6 +499,7 @@ const run = (params: Design["params"], lines: Line[], extra: LocalRule[] = []) =
 
 test("the keypad's power is its Pico's own datasheet figure, with the 1.25 margin; its standards and roles are its own", () => {
   const all = runChecks(keypad, keypadBom), get = (id: string) => all.checks.find((c) => c.id === id)!;
+  assert.equal(get("usb-power").title, "Power draw fits the supply");
   assert.deepEqual([get("usb-power").status, get("usb-power").detail], ["pass", "ctrl 96 mA: 96 mA, 120 mA with the 1.25 margin, within the 500 mA of design.json's usbBudgetMa. Counted as drawing none, as nothing in their spec says they draw current: sw, sock, cap, ins, scr, feet and cable"]);
   // Its figure is the line's own, cited on the line, and design.json gives none of its own any more.
   const ctrl = keypadBom.lines.find((l) => l.id === "ctrl")!;
@@ -566,7 +567,7 @@ test("what gives the product its power, a made part and a line bought by the bat
     line("case", "case-back", { material: "PETG", bboxMm: "60 x 40 x 20", connector: "USB-C cutout" }, { process: "print" }),
     line("hs", "heatsink", { maxDissipationW: 5 }, { process: "cnc" })];
   const ok = run({ usbBudgetMa: 500 }, lines)("usb-power")!;
-  assert.deepEqual([ok.status, ok.detail], ["pass", "pico 30 mA, co2 205 mA, oled 29 mA, led 6.6 mA and qtcable 0 mA: 270.6 mA, 338.25 mA with the 1.25 margin, within the 500 mA of design.json's usbBudgetMa. Counted as drawing none, as nothing in their spec says they draw current: res, wire and usbcable"]);
+  assert.deepEqual([ok.status, ok.detail], ["pass", "pico 30 mA, co2 205 mA, oled 29 mA, led 6.6 mA and qtcable 0 mA: 270.6 mA, 338.25 mA with the 1.25 margin, within the 500 mA of design.json's usbBudgetMa, under the 2000 mA psu gives at its 5 V (spec.outputA 2). Counted as drawing none, as nothing in their spec says they draw current: res, wire and usbcable"]);
   // What a supply puts out, under any other role, is read as a draw: the check asks for its figure or its role.
   const brick = run({ usbBudgetMa: 500 }, [...drawn(co2mA), line("brick", "wall-adapter", { outputV: 5, outputW: 10 })])("usb-power")!;
   assert.deepEqual([brick.status, brick.detail, brick.lines], ["fail", "brick (spec.outputV 5, spec.outputW 10) draws current or is wired in, but gives no spec.currentMa: give it the most one piece draws, in mA (its datasheet's maximum or peak), or 0 for one that draws nothing of its own; a line that gives the product its power takes role power-supply, power-input or battery", ["brick"]]);
@@ -597,13 +598,74 @@ test("what gives the product its power, a made part and a line bought by the bat
 test("the power check says what it lacks: the budget, a number for it, or any line that draws", () => {
   const none = run({}, drawn(co2mA))("usb-power")!;
   assert.equal(none.status, "fail");
-  assert.match(none.detail, /^Can't run: pico has role controller, so the product is powered, but design\.json has no usbBudgetMa, the mA its USB port gives \(500 for a USB 2\.0 device such as a Pico once the host configures it, and no more from a USB 3 port; 900 only for a device that connects at USB 3 SuperSpeed; .*\)\. Add it, or if one USB figure doesn't hold its supply \(a battery, a barrel jack, a USB-C adapter whose rails a rule of its own holds\), drop the check in rules\.ts with \{ id: "usb-power", off: true \} and check its supply with a rule of its own, as Ponder's power-budget holds its 5\.1 V 3 A adapter$/);
+  assert.match(none.detail, /^Can't run: pico has role controller, so the product is powered, but design\.json has no usbBudgetMa, the mA its USB port gives \(500 for a USB 2\.0 device such as a Pico once the host configures it, and no more from a USB 3 port; 900 only for a device that connects at USB 3 SuperSpeed; .*\), and no line has role power-supply\. Add usbBudgetMa, or give the line of the supply that powers it role power-supply and spec\.outputA, the amps it puts out; or if one figure doesn't hold its supply \(a battery, a USB-C power delivery contract, several rails\), drop the check in rules\.ts with \{ id: "usb-power", off: true \} and check its supply with a rule of its own, as Ponder's power-budget holds its 5\.1 V 3 A adapter and its USB-C input$/);
   assert.equal(run({ usbBudgetMa: "500 mA" }, drawn(co2mA))("usb-power")!.detail, `design.json's usbBudgetMa is "500 mA", not a number of mA over 0`);
   // A supply gives power and draws none: what it puts out is not a load. With nothing that draws, nothing is summed.
   const psu = line("psu", "power-supply", { outputV: 5, outputA: 2 }), lamp = line("bulb", "lamp", { lumens: 400 });
   const dark = run({ usbBudgetMa: 500 }, [psu, lamp])("usb-power")!;
   assert.deepEqual([dark.status, dark.detail], ["fail", "The product is powered (psu has role power-supply), but no line says it draws current: give spec.currentMa on each line that draws it"]);
   assert.match(run({ usbBudgetMa: 500 }, [psu, { ...lamp, spec: { ratedW: 4, currentMa: 800 } }])("usb-power")!.detail, /^bulb 800 mA: 800 mA, over the 500 mA/);
+});
+
+test("a supply's own output holds the draw where it gives one, the lower of it and the USB port where both are given", () => {
+  const led = (mA: number) => line("led", "light", { currentMa: mA }), psu = (spec: Line["spec"], more: Partial<Line> = {}) => ({ ...line("psu", "power-supply", { outputV: 5, ...spec }), ...more });
+  const at = (params: Design["params"], spec: Line["spec"], mA = 300, more: Partial<Line> = {}) => run(params, [psu(spec, more), led(mA)])("usb-power")!;
+  const side = "(each line's spec.currentMa is read as drawn from psu at its 5 V: give a part behind a regulator the current at its input)";
+  // With no USB budget, the supply's output is the budget, in amps or in mA, as it gives it, at the voltage it gives.
+  assert.deepEqual([at({}, { outputA: 2 }).status, at({}, { outputA: 2 }).detail], ["pass", "led 300 mA: 300 mA, 375 mA with the 1.25 margin, within the 2000 mA psu gives at its 5 V (spec.outputA 2)"]);
+  assert.equal(run({}, [line("psu", "power-supply", { outputMa: 1000 }), led(300)])("usb-power")!.detail, "led 300 mA: 300 mA, 375 mA with the 1.25 margin, within the 1000 mA psu gives (spec.outputMa 1000)");
+  assert.match(at({}, { outputA: "0.5", outputV: "5.1" }).detail, /within the 500 mA psu gives at its 5\.1 V \(spec\.outputA 0\.5\)$/);
+  // Its own figure in amps, read as mA, is held as it is: 1.1 A is 1100 mA, which 1100 mA fits.
+  assert.match(at({}, { outputA: 1.1 }, 1100).detail, /^led 1100 mA: 1100 mA, fits the 1100 mA psu gives at its 5 V \(spec\.outputA 1\.1\), but not with the 1\.25 margin \(1375 mA\)/);
+  // Where both are given the lower holds, the other named beside it, and where they are the same, both.
+  assert.match(at({ usbBudgetMa: 3000 }, { outputA: 2 }).detail, /within the 2000 mA psu gives at its 5 V \(spec\.outputA 2\), under the 3000 mA of design\.json's usbBudgetMa$/);
+  assert.match(at({ usbBudgetMa: 1500 }, { outputA: 2 }).detail, /within the 1500 mA of design\.json's usbBudgetMa, under the 2000 mA psu gives at its 5 V \(spec\.outputA 2\)$/);
+  assert.match(at({ usbBudgetMa: 2000 }, { outputA: 2 }).detail, /within the 2000 mA of design\.json's usbBudgetMa, which psu gives too at its 5 V \(spec\.outputA 2\)$/);
+  // 1.005 A is 1005 mA, though 1.005 x 1000 is 1004.9999999999999 in floating point: the same as a port of 1005 mA.
+  assert.match(at({ usbBudgetMa: 1005 }, { outputA: 1.005 }).detail, /within the 1005 mA of design\.json's usbBudgetMa, which psu gives too at its 5 V \(spec\.outputA 1\.005\)$/);
+  // Within the supply with the margin passes, within it without is a person's call, over it fails; each says what to change.
+  assert.deepEqual([800, 800.1, 1000, 1000.1].map((mA) => at({}, { outputA: 1 }, mA).status), ["pass", "flag", "flag", "fail"]);
+  assert.equal(at({}, { outputA: 1 }, 900).detail, `led 900 mA: 900 mA, fits the 1000 mA psu gives at its 5 V (spec.outputA 1), but not with the 1.25 margin (1125 mA): measure the first unit at its heaviest use, or use a supply that gives more ${side}`);
+  const over = at({ usbBudgetMa: 3000 }, { outputA: 1 }, 1200);
+  assert.deepEqual([over.status, over.detail, over.lines], ["fail", `led 1200 mA: 1200 mA, over the 1000 mA psu gives at its 5 V (spec.outputA 1), under the 3000 mA of design.json's usbBudgetMa: draw less, or use a supply that gives more and set its spec.outputA to it ${side}`, ["led"]]);
+  assert.match(run({}, [line("psu", "power-supply", { outputMa: 1000 }), led(1200)])("usb-power")!.detail, /: draw less, or use a supply that gives more and set its spec\.outputMa to it \(each line's spec\.currentMa is read as drawn from psu: /);
+  // Where the port holds, it is the port that is asked for more; where the draw is over both, both are.
+  assert.equal(at({ usbBudgetMa: 500 }, { outputA: 3 }, 600).detail, "led 600 mA: 600 mA, over the 500 mA of design.json's usbBudgetMa, under the 3000 mA psu gives at its 5 V (spec.outputA 3): draw less, or design for a port that gives more and set usbBudgetMa to it");
+  assert.match(at({ usbBudgetMa: 500 }, { outputA: 1 }, 1200).detail, /: draw less, or use a supply and a port that give more and set its spec\.outputA and usbBudgetMa to them$/);
+  // A fail is over what it draws, not what it draws with the margin: 600 mA is over the 500 mA port but not the 700 mA supply.
+  assert.match(at({ usbBudgetMa: 500 }, { outputA: 0.7 }, 600).detail, /: draw less, or design for a port that gives more and set usbBudgetMa to it$/);
+  assert.match(at({ usbBudgetMa: 500 }, { outputA: 0.55 }, 450).detail, /\(562\.5 mA\): measure the first unit at its heaviest use, or use a supply and a port that give more$/);
+  assert.match(at({ usbBudgetMa: 500 }, { outputA: 0.6 }, 450).detail, /\(562\.5 mA\): measure the first unit at its heaviest use, or design for a port that gives more$/);
+  assert.match(at({ usbBudgetMa: 1000 }, { outputA: 1 }, 1200).detail, new RegExp(`^led 1200 mA: 1200 mA, over the 1000 mA of design\\.json's usbBudgetMa, which psu gives too at its 5 V \\(spec\\.outputA 1\\): draw less, or use a supply and a port that give more and set its spec\\.outputA and usbBudgetMa to them \\(each line's`));
+  // A supply that gives no output, or one that isn't a bare number over 0, or both keys, fails, naming it, whatever the port gives.
+  for (const params of [{}, { usbBudgetMa: 500 }]) for (const spec of [{}, { outputA: "" }]) {
+    const bare = at(params, spec);
+    assert.deepEqual([bare.status, bare.detail, bare.lines], ["fail", "psu has role power-supply, but gives no spec.outputA: give the most one piece puts out, in A (its rating, as 3 for a 5 V 3 A adapter, or spec.outputMa in mA), so the check can hold the draw to it", ["psu"]]);
+  }
+  for (const [spec, said] of [[{ outputA: "3 A" }, `psu's spec.outputA "3 A" is not a bare number of A over 0 (as 3, not "3 A")`], [{ outputA: 0 }, `psu's spec.outputA 0 is not a bare number of A over 0 (as 3, not "3 A")`],
+    [{ outputMa: -1 }, `psu's spec.outputMa -1 is not a bare number of mA over 0 (as 3000, not "3000 mA")`], [{ outputA: 2, outputMa: 2000 }, "psu gives both spec.outputA and spec.outputMa: give one"]] as const) {
+    const c = at({}, spec);
+    assert.deepEqual([c.status, c.detail, c.lines], ["fail", said, ["psu"]], JSON.stringify(spec));
+  }
+  // A port's budget that isn't a number fails beside a good supply too.
+  assert.equal(at({ usbBudgetMa: "500 mA" }, { outputA: 2 }).detail, `design.json's usbBudgetMa is "500 mA", not a number of mA over 0`);
+  // Two supplies, or a line of two to a unit, are rails the check can't tell apart: it says so and how to hold them.
+  const two = run({}, [psu({ outputA: 2 }), { ...psu({ outputA: 1 }), id: "psu2" }, led(300)])("usb-power")!;
+  assert.deepEqual([two.status, two.lines], ["fail", ["psu", "psu2"]]);
+  assert.equal(two.detail, `Can't run: psu and psu2 have role power-supply, but the check holds the draw to one supply and can't tell which lines each feeds. Give one supply line, qtyPerUnit 1, or hold each rail with a rule of its own and drop the check in rules.ts with { id: "usb-power", off: true }`);
+  assert.match(at({}, { outputA: 2 }, 300, { qtyPerUnit: 2 }).detail, /^Can't run: psu \(role power-supply\) is 2 to a unit \(qtyPerUnit\), but the check holds the draw to one supply and can't tell /);
+  // A supply that isn't one to a unit, bought by the batch or a part of one, has no unit's draw to hold.
+  for (const more of [{ qtyPerUnit: 0, qtyPerBatch: 1 }, { qtyPerUnit: 0.5 }]) {
+    const c = at({ usbBudgetMa: 500 }, { outputA: 2 }, 300, more);
+    assert.deepEqual([c.status, c.detail, c.lines], ["fail", `Can't run: psu (role power-supply) is ${more.qtyPerUnit} to a unit (qtyPerUnit), but the check holds each unit's draw to a supply of its own: give it qtyPerUnit 1`, ["psu"]], JSON.stringify(more));
+  }
+  // The USB-C input the supply plugs into is no second supply.
+  assert.equal(run({}, [psu({ outputA: 2 }), line("usbc", "power-input", { connector: "USB-C" }), led(300)])("usb-power")!.detail, "led 300 mA: 300 mA, 375 mA with the 1.25 margin, within the 2000 mA psu gives at its 5 V (spec.outputA 2)");
+  // Beside a battery the supply is not read, and the port's budget holds, saying so.
+  const cell = run({ usbBudgetMa: 500 }, [line("cell", "battery", { mAh: 1000 }), psu({ outputA: 1 }), led(300)])("usb-power")!;
+  assert.deepEqual([cell.status, cell.detail], ["pass", "led 300 mA: 300 mA, 375 mA with the 1.25 margin, within the 500 mA of design.json's usbBudgetMa. The output of psu is not read beside cell (role battery), which may give the peaks it doesn't and charges from it"]);
+  // What a supply puts out is no draw, and a supply alone, with nothing that draws, still says so.
+  assert.equal(run({}, [psu({ outputA: 2 }), line("bulb", "lamp", { lumens: 400 })])("usb-power")!.detail, "The product is powered (psu has role power-supply), but no line says it draws current: give spec.currentMa on each line that draws it");
 });
 
 test("an older design's controllerCurrentMa is read no more: each line gives its own, and the check says to take the old figure out", () => {
@@ -654,9 +716,13 @@ test("a product nothing in which draws power skips the power check and the stand
   const cell = run({}, lamp);
   assert.deepEqual([cell("usb-power"), cell.all.skipped!.find((x) => x.id === "usb-power")!.why], [undefined, "cell has role battery, and nothing says a USB port powers the product: no line with role power-supply or power-input, none that names USB, and design.json has no usbBudgetMa (give it, if a USB port does)"]);
   assert.ok(cell("standards"), "its standards still hold");
-  // A USB cable, a USB-C input, a supply or the budget says a port may power it: the check runs, and asks for the budget.
-  for (const more of [[line("lead", "cable", { connector: "USB-C" })], [line("in", "power-input")], [line("psu", "power-supply")], [line("cab", "usb-cable")]])
+  // A USB cable, a USB-C input, a supply or the budget says a port may power it: the check runs, and asks for the budget,
+  // or for what the supply puts out.
+  for (const more of [[line("lead", "cable", { connector: "USB-C" })], [line("in", "power-input")], [line("cab", "usb-cable")]])
     assert.match(run({}, [...lamp, ...more])("usb-power")!.detail, /^Can't run: /, more[0].id);
+  // A supply beside the battery, its charger, is not read: the cell may give the peaks it doesn't, and charges from it.
+  for (const psu of [line("psu", "power-supply"), line("psu", "power-supply", { outputA: 1 })])
+    assert.match(run({}, [...lamp, psu])("usb-power")!.detail, /, and the output of psu is not read beside cell \(role battery\), which may give the peaks it doesn't and charges from it\. Add usbBudgetMa if a USB port powers it too, or drop the check in rules\.ts with \{ id: "usb-power", off: true \} and hold the battery and its supply with a rule of its own$/);
   assert.equal(run({ usbBudgetMa: 500 }, lamp)("usb-power")!.status, "pass");
 });
 

@@ -24,7 +24,7 @@
     },
     {
       "id": "usb-power",
-      "title": "Power draw fits the USB budget",
+      "title": "Power draw fits the supply",
       "status": "pass",
       "detail": "ctrl 96 mA: 96 mA, 120 mA with the 1.25 margin, within the 500 mA of design.json's usbBudgetMa. Counted as drawing none, as nothing in their spec says they draw current: sw, sock, cap, ins, scr, feet and cable",
       "scope": "assembly"

@@ -77,7 +77,8 @@ adapted from Anatomy by Ryan (https://github.com/wheresryan22/anatomy, MIT). Run
    and `file: pcb/<slug>-gerbers.zip` when you draw the board (move 6). Every part that draws power gives
    `spec.currentMa`, the most one piece draws in mA from its datasheet (0 for a cable or a connector), and a part
    with a radio `spec.radio`; put `requiredRoles` (the roles of the parts it can't work without, separated by
-   commas) in design.json's `params`, and `usbBudgetMa`, the mA of its USB port, for a product powered from one.
+   commas) in design.json's `params`, and `usbBudgetMa`, the mA of its USB port, for a product powered from one;
+   a supply's line (role `power-supply`) gives `spec.outputA`, the amps one piece puts out.
    Include fasteners, cables and feet: the small parts are where real builds fail. Run `A validate <slug>` until it
    passes. Before the CAD has built a print it lists that print's `volumeCm3` as pending rather than failing:
    fill it in from `A cad` (move 6) and validate again.
@@ -139,7 +140,7 @@ the detail; they reload the page after each `A figure`.
 **Engineer checks.** `A check <slug>` runs the built-in rules (they cover the keypad, each only where the product has the
 parts it holds, by their BOM roles, and is a keypad, which its switches and keycaps or design.json's key grid make; on any product `print-walls`
 names every printed part none of its walls holds, `bom-roles` finds `requiredRoles` in the BOM, and on any product
-something powers `usb-power` holds the lines' `spec.currentMa` to `usbBudgetMa` and `standards` says what selling it
+something powers `usb-power` holds the lines' `spec.currentMa` to its supply's `spec.outputA` or `usbBudgetMa` and `standards` says what selling it
 needs). For anything else, write the
 rules this product needs in `products/<slug>/rules.ts` as `export const rules = [{ id, title, needs, run }]`, where
 `needs` lists the design params a rule reads, `holds` (optional) the BOM roles of the parts it holds, so it runs only
@@ -248,8 +249,8 @@ you stop to ask):
 - **What it rests on**: bought parts are envelopes at their datasheet sizes, or at estimates where `design.json`
   `estimates` says so (name any a flag rests on), not their makers' models, so no fit is proven on envelopes alone;
   and the masses marked estimate are guesses (give the estimated share of the total).
-- **Not checked yet**, each as not checked, never as passed: electricity beyond the USB current the BOM's lines give
-  (`usb-power`, and any check of the parts together the product writes, such as Ponder's voltage drop; nothing
+- **Not checked yet**, each as not checked, never as passed: electricity beyond the current the BOM's lines give,
+  held to the supply or the USB port (`usb-power`, and any check of the parts together the product writes, such as Ponder's voltage drop; nothing
   follows a netlist across the parts), strength (no load analysis), materials (only printed lines carry one), and
   heat, a drop, how it sounds (only that the sound gets out) and interference beyond keeping metal off an antenna.
 - With `reference/faults.json`, the seeded faults from `faults.json`, only while `A status` shows it current (its
