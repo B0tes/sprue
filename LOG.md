@@ -2,6 +2,38 @@
 
 Newest entry first. Each run adds one entry; Tobias can reply inline.
 
+## 2026-12-27 (the power check holds the draw to the supply's own output)
+**Shipped:** the supply part of PLAN's item on engineer checks that fit any product.
+- `usb-power`, now titled "Power draw fits the supply", holds the BOM's summed peak current to what the product's
+  supply puts out: the line with role `power-supply` gives it in `spec.outputA` (3 for a 5 V 3 A adapter) or
+  `spec.outputMa`. Before, it held the draw only to design.json's `usbBudgetMa` and could not run on a product
+  powered by a wall adapter. Where both are given the lower holds, the other is named beside it, and a flag or a
+  fail says which to raise (the supply, the port, or both when the draw is over both).
+- Each line's `currentMa` is read as drawn at the supply's own voltage, and the check says so, so a part behind a
+  regulator gives the current at the regulator's input.
+- A supply with no output figure, one that isn't a bare number over 0, or both keys fails, naming it. Two supplies,
+  or a supply line that isn't one to a unit, can't run, since the check can't tell which lines each feeds. A charger
+  beside a battery is not read (the cell may give the peaks it doesn't and charges from it), and the check says so.
+- `formats.md`, `run.md`, the README, the Inspect page's and the site's "not checked yet" line, and Ponder's
+  `design.md` say what the check now holds. The keypad has no supply line, so its check reads as before under the
+  new title.
+
+**Checked:** the suite's 796 tests (791 pass here; the other 5 are the browser's 3D-view checks, which stall on this
+container's GPU, and CI's browser job passes). Lint (5 old warnings) and build pass. The keypad's seeded faults are 14 of
+14 again on the new code. 31 faults planted in the check: 30 caught, and the other (a tie read as the supply's) gives
+the same text either way.
+**Review:** three reviewers (the logic and messages, the docs and the rest of the repo, the tests), each finding
+checked by a fourth. Confirmed and fixed: a charger beside a battery was held as the battery's supply; a supply bought
+by the batch was refused for having several rails; two equal figures read as one "under" the other, and the advice
+named only the lower when the draw was over both; the text didn't say the currents are read at the supply's voltage;
+Ponder's design notes and four "USB current" lines were stale; and the site's gate record wasn't yet regenerated.
+Refuted as defects but tested anyway: a bad `usbBudgetMa` beside a supply, the advice for a supply in mA.
+**Preview:** https://anatomy-2-git-claude-2026-12-27-supply-budget-b0tes-projects.vercel.app
+**PR:** #90, stacked on #89
+**Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product
+ok, seeded faults 14 of 14 caught with 0 false alarms. Ponder not yet (its whole-product check), $5,372.09 (+16.2%),
+28 run, 0 failed, 11 flagged, 12 skipped.
+
 ## 2026-12-26 (the keypad's Pico gives its own current)
 **Shipped:** the keypad current part of PLAN's item on engineer checks that fit any product.
 - The keypad's Pico line now gives `spec.currentMa` 96, from the Pico datasheet (section 3.1, table 2): the most
