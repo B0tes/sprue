@@ -20,8 +20,8 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   `params`. Two params the built-in checks read on any product: `usbBudgetMa`, for a product powered from a USB port,
   the mA that port gives (500 for a USB 2.0 device such as a Pico once the host configures it, and no more from a USB 3 port; 900 only
   for a device that connects at USB 3 SuperSpeed; 1500 or 3000 from a USB-C port only where the source advertises
-  it), which `usb-power` holds the BOM's current to (with the supply's own output where a line gives it, the
-  lower of the two), and `requiredRoles`, the roles of the parts it can't work
+  it), which `usb-power` holds the BOM's current to (with the supply's own output and the input's rating where
+  lines give them, the lowest), and `requiredRoles`, the roles of the parts it can't work
   without, separated by commas (`"controller,co2-sensor,display,usb-cable"`), which `bom-roles` finds in the BOM (a
   keypad with none is held to a keypad's roles: a keypad has lines with role `switch` and `keycap`, or gives its key
   grid, `keyRows` with `keyCols` or one of them with a switch or keycap line, so a key grid whose BOM lost its keys is
@@ -45,7 +45,10 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   none, whatever its spec says, and what gives the product its power is told by its role, `power-supply`,
   `power-input` or `battery`, never by its fields. The line with role `power-supply` (a wall adapter, a supply
   module) gives what one piece puts out in `spec.outputA`, in A (3 for a 5 V 3 A adapter), or `spec.outputMa`, which
-  `usb-power` holds the draw to. A line bought by the batch (`qtyPerUnit` 0) is one only when it is
+  `usb-power` holds the draw to, and a supply module the input feeds (a buck or boost converter) its DC input voltage
+  in `spec.inputV` (12, or "4.5-28 V DC"); the line with role `power-input`, the part the power comes in by (a USB-C receptacle
+  or breakout, a barrel jack), gives what its maker rates one piece to carry, for it and the board it is on, in
+  `spec.ratingA` (3 for a 3 A breakout) or `spec.ratingMa`, which `usb-power` holds the draw to as well. A line bought by the batch (`qtyPerUnit` 0) is one only when it is
   the controller or gives a current (a `currentMa` other than 0, or a key for a current as above; a voltage rating
   alone, as a wire set's 300 V, isn't one), and then fails, since nothing counts it in a unit. A part with a radio
   gives `spec.radio` (`"2.4 GHz Wi-Fi + BT 4.2, on board"`), which `standards` reads; leave it out of a part with
@@ -282,18 +285,30 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   is skipped too on a product a battery powers where nothing says a USB port does (no line with role `power-supply`
   or `power-input`, none whose role, name or `spec.connector` names USB, and no `usbBudgetMa`). `usb-power` sums the
   lines' `spec.currentMa` and holds the total, with a 1.25 margin, to what powers the product: the output of its
-  line with role `power-supply` (`spec.outputA` or `spec.outputMa`), `usbBudgetMa`, or where both are given the
-  lower, naming the other beside it (both where they are the same). Each line's `currentMa` is read as drawn from
-  that supply at its `spec.outputV`, so a part behind a regulator gives the current at the regulator's input. A
-  supply beside a line with role `battery` (its charger) is not read, since the cell may give the peaks the supply
-  doesn't and charges from it: the check holds the draw to `usbBudgetMa`, or can't run without it, and says so. It
-  passes within the margin, flags a total within the budget but not the margin, fails over it or when a line that
-  draws current gives no `currentMa`, and says what to change (the supply, the port, or both where the draw is over
-  both); it fails a supply that gives no output (or one that isn't a bare number over 0, or both keys), can't run
-  with more than one supply (two lines, or one of `qtyPerUnit` 2), since it can't tell which lines each feeds, or
-  with a supply line that isn't one to a unit (`qtyPerUnit` 0 or a part of one), and can't run with neither a
-  supply nor `usbBudgetMa`; it names the bought lines that give no current, which it counts as drawing none, and on a flag or a
-  fail its `lines` are those that draw (over 0 mA). A product one figure doesn't hold (a battery, a USB-C power
+  line with role `power-supply` (`spec.outputA` or `spec.outputMa`), the rating of its line with role `power-input`
+  (`spec.ratingA` or `spec.ratingMa`), `usbBudgetMa`, or the lowest of those given, naming the others beside it
+  (each of them where two or more are the same). Each line's `currentMa` is read as drawn from that supply at its
+  `spec.outputV`, or through the input where there is no supply, so a part behind a regulator gives the current at
+  the regulator's input. More inputs than one (two lines, or a line of `qtyPerUnit` 2) are read as either one
+  powering the product (a USB-C port or a barrel jack), so each piece carries all it draws and the lowest rating
+  holds, and where a rating holds the check says so. The input is read as carrying what the supply gives, as where
+  an adapter plugs into it; where the supply is a module the input feeds (a buck or boost converter, whose
+  `spec.inputV` is DC: it doesn't say AC, every figure in it is under 60 V, and not all of them are its `outputV`'s),
+  what comes in is what the module draws in, which the check doesn't work out yet, so the input is not read and the
+  check says so. A supply or an input beside a line with role
+  `battery` (its charger and the port it charges by) is not read, since the cell may give the peaks they don't and
+  charges from them: the check holds the draw to `usbBudgetMa`, or can't run without it, and says so. It passes within the margin, flags a total within
+  the budget but not the margin, fails over it or when a line that draws current gives no `currentMa`, and says
+  what to change (each of the supply, the input and the port the draw is over, and the field to set); it fails a
+  supply that gives no output, and a supply or an input whose figure isn't a bare number over 0 or that gives both
+  keys; it flags an input that gives no rating (a breakout's maker often rates none), naming it, since the draw is
+  not held to what it carries: give its rating or load-test the first unit. It can't run with more than one supply
+  (two lines, or one of `qtyPerUnit` 2), since it can't tell which lines each feeds, with a supply line that isn't
+  one to a unit (`qtyPerUnit` 0 or a part of one) or a rated input line that isn't a whole number of pieces to one,
+  and with neither a supply nor `usbBudgetMa`, which an input's rating doesn't replace, since it says what the input
+  carries, not what comes into it; it names the bought lines that give no current, which it counts as drawing none, and on a flag or a
+  fail by the draw its `lines` are those that draw (over 0 mA), with any input that gives no rating, which alone are
+  its `lines` where the draw fits. A product one figure doesn't hold (a battery, a USB-C power
   delivery contract, several rails) drops it (`{ id: "usb-power", off: true }`) and checks its supply with a rule of
   its own, as Ponder's `power-budget` holds its 5.1 V 3 A adapter and its USB-C input together. The keypad's Pico gives its own, 96 mA from its datasheet, cited in the line's `notes`;
   design.json's `controllerCurrentMa`, a typical figure an older keypad gave and the check once doubled, is not
