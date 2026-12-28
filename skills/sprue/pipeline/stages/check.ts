@@ -389,13 +389,28 @@ const inserts = (c: Pick<Ctx, "p" | "bom">) => partLines(c, "fastener").length >
 const POWER_MARGIN = 1.25;
 const USB_BUDGETS = "500 for a USB 2.0 device such as a Pico once the host configures it, and no more from a USB 3 port; 900 only for a device that connects at USB 3 SuperSpeed; 1500 or 3000 from a USB-C port only where the source advertises it";
 
-/** The keys a supply says what it puts out by, per piece: in amps, or in mA. */
-const OUTPUT_KEYS = [["outputA", 1000, "A", "3"], ["outputMa", 1, "mA", "3000"]] as const;
-/** What the product's supply puts out, in mA, as its line (role power-supply) gives it in spec.outputA or spec.outputMa,
- * or why that can't be read: no figure, one that isn't a bare number over 0, both keys, more supplies than one, which
- * the check can't tell the rails of, or a line that isn't one supply to a unit. Nothing where no line has role
- * power-supply, or where a battery is beside it, which may give the peaks the supply doesn't and charges from it. */
-function supplyOutput(c: Ctx): { mA: number; l: BomLine; key: string } | { fail: string; lines: string[] } | undefined {
+/** The keys a source of power gives its figure by, per piece: in amps, or in mA, with how a figure is written. */
+type Keys = readonly (readonly [string, number, string, string])[];
+/** What a supply puts out, and what an input (a USB-C receptacle or breakout, a barrel jack) is rated to carry. */
+const OUTPUT_KEYS: Keys = [["outputA", 1000, "A", "3"], ["outputMa", 1, "mA", "3000"]];
+const RATING_KEYS: Keys = [["ratingA", 1000, "A", "3"], ["ratingMa", 1, "mA", "3000"]];
+type Figure = { mA: number; l: BomLine; key: string };
+/** A line's figure, in mA, by one of its keys: nothing where it gives none, or why it can't be read (both keys, or a
+ * figure that isn't a bare number over 0). */
+function figureOf(l: BomLine, keys: Keys): Figure | { fail: string; lines: string[] } | undefined {
+  const given = keys.filter(([k]) => l.spec[k] !== undefined && l.spec[k] !== "");
+  if (!given.length) return undefined;
+  if (given.length > 1) return { fail: `${l.id} gives both spec.${keys[0][0]} and spec.${keys[1][0]}: give one`, lines: [l.id] };
+  const [key, scale, unit, eg] = given[0], v = num(l.spec[key]);
+  if (!(v > 0)) return { fail: `${l.id}'s spec.${key} ${JSON.stringify(l.spec[key])} is not a bare number of ${unit} over 0 (as ${eg}, not "${eg} ${unit}")`, lines: [l.id] };
+  return { mA: Number((v * scale).toFixed(6)), l, key };
+}
+/** What the product's supply puts out, in mA, as its line (role power-supply) gives it in spec.outputA or
+ * spec.outputMa, or why that can't be read: no figure (the supply is what holds the draw), a figure the check can't
+ * read, more supplies than one, which the check can't tell the rails of, or a line that isn't one supply to a unit.
+ * Nothing where no line has role power-supply, or where a battery is beside it, which may give the peaks the supply
+ * doesn't and charges from it. */
+function supplyOutput(c: Ctx): Figure | { fail: string; lines: string[] } | undefined {
   const psus = c.bom.lines.filter((l) => l.role === "power-supply");
   if (!psus.length || c.bom.lines.some((l) => l.role === "battery")) return undefined;
   const ids = psus.map((l) => l.id), q = psus[0].qtyPerUnit;
@@ -407,19 +422,56 @@ function supplyOutput(c: Ctx): { mA: number; l: BomLine; key: string } | { fail:
     fail: `Can't run: ${ids[0]} (role power-supply) is ${JSON.stringify(q)} to a unit (qtyPerUnit), but the check holds each unit's draw to a supply of its own: give it qtyPerUnit 1`,
     lines: ids,
   };
-  const l = psus[0], given = OUTPUT_KEYS.filter(([k]) => l.spec[k] !== undefined && l.spec[k] !== "");
-  if (!given.length) return {
-    fail: `${l.id} has role power-supply, but gives no spec.outputA: give the most one piece puts out, in A (its rating, as 3 for a 5 V 3 A adapter, or spec.outputMa in mA), so the check can hold the draw to it`,
-    lines: [l.id],
+  return figureOf(psus[0], OUTPUT_KEYS) ?? {
+    fail: `${ids[0]} has role power-supply, but gives no spec.outputA: give the most one piece puts out, in A (its rating, as 3 for a 5 V 3 A adapter, or spec.outputMa in mA), so the check can hold the draw to it`,
+    lines: ids,
   };
-  if (given.length > 1) return { fail: `${l.id} gives both spec.outputA and spec.outputMa: give one`, lines: [l.id] };
-  const [key, scale, unit, eg] = given[0], v = num(l.spec[key]);
-  if (!(v > 0)) return { fail: `${l.id}'s spec.${key} ${JSON.stringify(l.spec[key])} is not a bare number of ${unit} over 0 (as ${eg}, not "${eg} ${unit}")`, lines: [l.id] };
-  return { mA: Number((v * scale).toFixed(6)), l, key };
 }
+/** The figures in a field's text, as 4.5 and 28 in "4.5-28 V DC" or "DC 4.5~28V". */
+const figures = (v: unknown) => (String(v ?? "").match(/\d+(?:\.\d+)?/g) ?? []).map(Number);
+/** Where the supply is a module the input feeds (a buck or boost converter), what it takes its power in at: its
+ * spec.inputV, read as DC where it doesn't say AC (as a word, "AC", "VAC" or "AC/DC", not the letters in "jack"),
+ * every figure in it is under 60 V and not all of them are its outputV's. Through the input comes what such a module
+ * draws in, not what it gives, which the check doesn't work out yet. A wall adapter's inputV is mains (100-240) or
+ * not given; it plugs into the input, which carries what it gives. */
+function fedSupply(l: BomLine): string | undefined {
+  const said = String(l.spec.inputV ?? "").trim(), xs = figures(said), out = figures(l.spec.outputV);
+  if (!xs.length || /(?<![a-z])v?ac(?![a-z])/i.test(said) || xs.some((x) => x >= 60) || xs.every((x) => out.includes(x))) return undefined;
+  // Its text as given, with V after it where it has none.
+  return /\d\s*v/i.test(said) ? said : `${said} V`;
+}
+/** The inputs the power comes in by (role power-input): each one's rating, in mA, as its line gives it in
+ * spec.ratingA or spec.ratingMa, read as powering the product alone (a USB-C port or a barrel jack, either one), so
+ * each piece carries all it draws and the lowest holds; the inputs that give none (`unsaid`), which leave the draw to
+ * the rest and a person to check what they carry, since a breakout's maker often rates nothing; or why a rating can't
+ * be read: both keys, a figure that isn't a bare number over 0, or a line not a whole number of pieces to a unit.
+ * Nothing where no line has role power-input, or where a battery is beside them, as for a supply. */
+function inputRatings(c: Ctx): { rated: Figure[]; unsaid: BomLine[] } | { fail: string; lines: string[] } | undefined {
+  const own = c.bom.lines.filter((l) => l.role === "power-input");
+  if (!own.length || c.bom.lines.some((l) => l.role === "battery")) return undefined;
+  const rated: Figure[] = [], unsaid: BomLine[] = [];
+  for (const l of own) {
+    const f = figureOf(l, RATING_KEYS);
+    if (!f) { unsaid.push(l); continue; }
+    if ("fail" in f) return f;
+    const q = l.qtyPerUnit;
+    if (!(Number.isInteger(q) && q >= 1)) return {
+      fail: `Can't run: ${l.id} (role power-input) is ${JSON.stringify(q)} to a unit (qtyPerUnit), but the check holds each unit's draw to the inputs in it: give it the pieces in one unit, 1 or more`,
+      lines: [l.id],
+    };
+    rated.push(f);
+  }
+  return { rated, unsaid };
+}
+const UNRATED = (ls: BomLine[]) => {
+  const one = ls.length === 1;
+  return `${list(ls.map((l) => l.id))} ${one ? "has" : "have"} role power-input, but ${one ? "gives" : "give"} no spec.ratingA, so the draw is not held to what ${one ? "it carries" : "they carry"}: give the most one piece ${one ? "" : "of each "}carries, in A (its maker's rating for it and the board it is on, as 3 for a 3 A USB-C breakout, or spec.ratingMa in mA), or load-test the first unit at its heaviest use`;
+};
 
 /** The peak draw of every line that draws current, summed at the supply, held to what powers the product: its supply's
- * output (spec.outputA of the line with role power-supply), design.json's usbBudgetMa, or the lower of the two. Each
+ * output (spec.outputA of the line with role power-supply), the rating of the inputs it comes in by (spec.ratingA of
+ * the lines with role power-input, either one powering it), design.json's usbBudgetMa, or the lowest of those given.
+ * Each
  * line says its own draw in spec.currentMa (per piece, its datasheet's maximum or peak); a line that draws current by
  * its role or its spec but doesn't say how much fails, rather than counting as none. design.json's
  * controllerCurrentMa, a typical figure an older keypad gave for its controller, is not read: the check says where
@@ -427,9 +479,17 @@ function supplyOutput(c: Ctx): { mA: number; l: BomLine; key: string } | { fail:
 function usbPower(c: Ctx): Omit<Check, "id" | "title" | "scope"> {
   const supply = supplyOutput(c);
   if (supply && "fail" in supply) return { status: "fail", detail: supply.fail, lines: supply.lines };
-  // A supply beside a battery is not read: the cell may give the peaks the supply doesn't, and charges from it.
-  const psus = c.bom.lines.filter((l) => l.role === "power-supply").map((l) => l.id), cell = c.bom.lines.find((l) => l.role === "battery");
-  const unread = cell && psus.length ? `the output of ${list(psus)} is not read beside ${cell.id} (role battery), which may give the peaks ${psus.length > 1 ? "they don't" : "it doesn't"} and charges from ${psus.length > 1 ? "them" : "it"}` : "";
+  // A supply module the input feeds draws its own input current through it, which the check doesn't work out yet.
+  const ids = (role: string) => c.bom.lines.filter((l) => l.role === role).map((l) => l.id), cell = c.bom.lines.find((l) => l.role === "battery");
+  const psus = ids("power-supply"), ins = ids("power-input"), many = psus.length + ins.length > 1;
+  const fedAt = supply && ins.length ? fedSupply(supply.l) : undefined;
+  const inputs = fedAt ? undefined : inputRatings(c);
+  if (inputs && "fail" in inputs) return { status: "fail", detail: inputs.fail, lines: inputs.lines };
+  const rated = inputs?.rated ?? [], unrated = inputs?.unsaid ?? [];
+  const fed = fedAt && supply ? `the rating of ${list(ins)} is not read, as ${supply.l.id} takes its power in at ${fedAt} (spec.inputV)${num(supply.l.spec.outputV) > 0 ? ` and gives it at ${String(supply.l.spec.outputV).trim()} V` : ""}: what comes in by ${list(ins, "or")} is what ${supply.l.id} draws in, not what it gives, which the check doesn't work out yet` : "";
+  // A supply or an input beside a battery is not read: the cell may give the peaks they don't, and charges from them.
+  const what = [psus.length ? `the output of ${list(psus)}` : "", ins.length ? `the rating of ${list(ins)}` : ""].filter(Boolean);
+  const unread = cell && what.length ? `${list(what)} ${what.length > 1 ? "are" : "is"} not read beside ${cell.id} (role battery), which may give the peaks ${many ? "they don't" : "it doesn't"} and charges from ${many ? "them" : "it"}` : "";
   if (!supply && !("usbBudgetMa" in c.p)) return {
     status: "fail",
     detail: `Can't run: ${poweredBy(c)}, so the product is powered, but design.json has no usbBudgetMa, the mA its USB port gives (${USB_BUDGETS}), and ${unread ? `${unread}. Add usbBudgetMa if a USB port powers it too, or drop the check in rules.ts with { id: "usb-power", off: true } and hold the battery and its supply with a rule of its own` : `no line has role power-supply. Add usbBudgetMa, or give the line of the supply that powers it role power-supply and spec.outputA, the amps it puts out; or if one figure doesn't hold its supply (a battery, a USB-C power delivery contract, several rails), drop the check in rules.ts with { id: "usb-power", off: true } and check its supply with a rule of its own, as Ponder's power-budget holds its 5.1 V 3 A adapter and its USB-C input`}`,
@@ -467,35 +527,58 @@ function usbPower(c: Ctx): Omit<Check, "id" | "title" | "scope"> {
   const each = all.map(({ l }) => ({ l, mA: num(l.spec.currentMa) }));
   const total = each.reduce((s, x) => s + x.mA * x.l.qtyPerUnit, 0), need = total * POWER_MARGIN;
   const items = list(each.map(({ l, mA }) => `${l.id} ${l.qtyPerUnit !== 1 ? `${typeof l.qtyPerUnit === "number" ? fmt(l.qtyPerUnit) : l.qtyPerUnit} x ` : ""}${fmt(mA)} mA`));
-  // What holds the draw: the supply where it gives less than the USB port (or there is no port), else the port; where
-  // both give the same, both.
-  const bySupply = supply !== undefined && (usb === undefined || supply.mA < usb), budget = bySupply ? supply.mA : usb!;
-  const tie = supply !== undefined && supply.mA === usb;
+  // What holds the draw: the lowest of the figures given, the port's budget, the supply's output and the input's rating;
+  // where two or more are the same, each of them. The others are named beside it.
   const volts = supply ? num(supply.l.spec.outputV) : NaN, at = volts > 0 ? ` at its ${String(supply!.l.spec.outputV).trim()} V` : "";
-  const given = supply && `spec.${supply.key} ${String(supply.l.spec[supply.key]).trim()}`;
-  const ofSupply = supply && `the ${fmt(supply.mA)} mA ${supply.l.id} gives${at} (${given})`;
-  const ofUsb = usb !== undefined && `the ${fmt(usb)} mA of design.json's usbBudgetMa`;
-  const of = tie ? `${ofUsb}, which ${supply.l.id} gives too${at} (${given})`
-    : bySupply ? ofSupply + (ofUsb ? `, under ${ofUsb}` : "") : ofUsb + (ofSupply ? `, under ${ofSupply}` : "");
-  // What to change: what the draw is over, the supply, the port or both; the lines read as drawn at the supply's side.
-  const other = supply === undefined || usb === undefined ? undefined : bySupply ? usb : supply.mA;
-  const overBoth = (x: number) => tie || (other !== undefined && x > other + 1e-9);
-  const more = (x: number) => overBoth(x) ? "use a supply and a port that give more" : bySupply ? "use a supply that gives more" : "design for a port that gives more";
-  const set = (x: number) => overBoth(x) ? `its spec.${supply!.key} and usbBudgetMa to them` : bySupply ? `its spec.${supply.key} to it` : "usbBudgetMa to it";
-  const side = bySupply || tie ? ` (each line's spec.currentMa is read as drawn from ${supply!.l.id}${at}: give a part behind a regulator the current at its input)` : "";
+  const given = (f: Figure) => `spec.${f.key} ${String(f.l.spec[f.key]).trim()}`;
+  type Held = { kind: "supply" | "input" | "usb"; mA: number; full: string; too: string; field: string };
+  const figures: Held[] = [
+    ...(usb !== undefined ? [{ kind: "usb" as const, mA: usb, full: `the ${fmt(usb)} mA of design.json's usbBudgetMa`, too: "", field: "usbBudgetMa" }] : []),
+    ...(supply ? [{ kind: "supply" as const, mA: supply.mA, full: `the ${fmt(supply.mA)} mA ${supply.l.id} gives${at} (${given(supply)})`, too: `${supply.l.id} gives too${at} (${given(supply)})`, field: `${supply.l.id}'s spec.${supply.key}` }] : []),
+    ...rated.map((r) => ({ kind: "input" as const, mA: r.mA, full: `the ${fmt(r.mA)} mA ${r.l.id} is rated for (${given(r)})`, too: `${r.l.id} is rated for too (${given(r)})`, field: `${r.l.id}'s spec.${r.key}` })),
+  ];
+  const budget = Math.min(...figures.map((x) => x.mA)), holds = figures.filter((x) => x.mA === budget);
+  const others = figures.filter((x) => x.mA !== budget).sort((a, b) => a.mA - b.mA);
+  const of = holds[0].full + (holds.length > 1 ? `, which ${list(holds.slice(1).map((x) => x.too))}` : "") + (others.length ? `, under ${list(others.map((x) => x.full))}` : "");
+  // What to change: each figure the draw is over, the supply, the input or the port; the lines read as drawn at the
+  // supply's side, or through the input.
+  const ORDER = ["supply", "input", "usb"];
+  const over = (x: number) => figures.filter((f) => x > f.mA + 1e-9).sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));
+  const more = (x: number) => {
+    const o = over(x), kinds = ORDER.filter((k) => o.some((f) => f.kind === k));
+    const n = (k: string) => o.filter((f) => f.kind === k).length;
+    if (kinds.length === 1 && kinds[0] === "usb") return "design for a port that gives more";
+    if (kinds.length === 1 && kinds[0] === "input") return `use ${n("input") > 1 ? "inputs" : "an input"} rated for more`;
+    if (kinds.length === 1) return "use a supply that gives more";
+    return `use ${list(kinds.map((k) => (k === "supply" ? "a supply" : k === "usb" ? "a port" : n("input") > 1 ? "inputs" : "an input")))} that give more`;
+  };
+  const set = (x: number) => `set ${list(over(x).map((f) => f.field))} to ${over(x).length > 1 ? "them" : "it"}`;
+  const from = supply ? `from ${supply.l.id}${at}` : `through ${list(rated.map((r) => r.l.id), "or")}`;
+  const side = holds.some((x) => x.kind !== "usb") ? ` (each line's spec.currentMa is read as drawn ${from}: give a part behind a regulator the current at its input)` : "";
   const verdict = need <= budget + 1e-9 ? { status: "pass" as const, said: `${fmt(need, budget)} mA with the ${POWER_MARGIN} margin, within ${of}` }
     : total <= budget + 1e-9 ? { status: "flag" as const, said: `fits ${of}, but not with the ${POWER_MARGIN} margin (${fmt(need, budget)} mA): measure the first unit at its heaviest use, or ${more(need)}${side}` }
-    : { status: "fail" as const, said: `over ${of}: draw less, or ${more(total)} and set ${set(total)}${side}` };
+    : { status: "fail" as const, said: `over ${of}: draw less, or ${more(total)} and ${set(total)}${side}` };
+  // An input that gives no rating leaves the draw held to the rest, and a person to check what it carries.
+  const status = verdict.status === "pass" && unrated.length ? "flag" as const : verdict.status;
+  // More pieces of input than one, where a rating holds, are read as each powering the product alone, carrying all it
+  // draws.
+  const inLines = [...rated.map((r) => r.l), ...unrated].sort((a, b) => c.bom.lines.indexOf(a) - c.bom.lines.indexOf(b));
+  const pieces = inLines.reduce((n, l) => n + (l.qtyPerUnit > 0 ? l.qtyPerUnit : 0), 0);
+  const alone = rated.length && pieces > 1 ? `Each piece of ${list(inLines.map((l) => (l.qtyPerUnit > 1 ? `${l.id} (${l.qtyPerUnit} to a unit)` : l.id)))} is read as powering the product alone, carrying all it draws` : "";
   // The bought lines that give no current: nothing electric in their spec, or, bought by the batch, a rating alone.
   const none = c.bom.lines.filter((l) => l.process === "buy" && !SOURCE_ROLES.includes(l.role) && !all.some((x) => x.l === l)).map((l) => l.id);
   return {
-    status: verdict.status,
+    status,
     detail: `${items}: ${fmt(total, budget)} mA, ${verdict.said}` +
       (none.length ? `. Counted as drawing none, as nothing in ${none.length > 1 ? "their" : "its"} spec says ${none.length > 1 ? "they draw" : "it draws"} current: ${list(none)}` : "") +
       (stale ? `. design.json's controllerCurrentMa is not read, as ${list(each.map((x) => x.l.id))} ${each.length > 1 ? "give their" : "gives its"} own spec.currentMa: take it out` : "") +
+      (alone ? `. ${alone}` : "") +
+      (unrated.length ? `. ${UNRATED(unrated)}` : "") +
+      (fed ? `. T${fed.slice(1)}` : "") +
       (unread ? `. T${unread.slice(1)}` : ""),
-    // What the problem is about: the lines that draw, not one that gives 0.
-    ...(verdict.status === "pass" ? {} : { lines: each.filter((x) => x.mA > 0).map((x) => x.l.id) }),
+    // What the problem is about: on a flag or a fail by the draw, the lines that draw (not one that gives 0); and an
+    // input that gives no rating, alone where the draw fits.
+    ...(status === "pass" ? {} : { lines: [...(verdict.status === "pass" ? [] : each.filter((x) => x.mA > 0).map((x) => x.l.id)), ...unrated.map((l) => l.id)] }),
   };
 }
 

@@ -77,8 +77,8 @@ the bonnet on every unit, and lower the caps if it dips. The Pi figure (635 mA) 
 [measured peak](https://www.cnx-software.com/2021/12/09/raspberry-pi-zero-2-w-power-consumption/); the amp's 85 %
 efficiency into 4 ohm is an estimate (the datasheet gives 92 % only for 8 ohm at 1 W); the camera's 250 mA is an
 allowance. Adafruit gives no current rating for the USB-C breakout, so the 3 A input figure is flagged too. The
-built-in `usb-power` check is off in `rules.ts`: it would hold the lines' own peak currents to the adapter's 3 A,
-but most of Ponder's lines give no `currentMa`, while `power-budget` works out each 5 V load from design.json, with
+built-in `usb-power` check is off in `rules.ts`: it would hold the lines' own peak currents to the adapter's 3 A
+and flag the breakout for giving no `spec.ratingA`, but most of Ponder's lines give no `currentMa`, while `power-budget` works out each 5 V load from design.json, with
 the amp's and the light bar's caps, and holds it against the 5.1 V 3 A adapter and the USB-C input, and
 `head-voltage` holds the drop up the arm.
 

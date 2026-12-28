@@ -627,18 +627,18 @@ test("a supply's own output holds the draw where it gives one, the lower of it a
   assert.deepEqual([800, 800.1, 1000, 1000.1].map((mA) => at({}, { outputA: 1 }, mA).status), ["pass", "flag", "flag", "fail"]);
   assert.equal(at({}, { outputA: 1 }, 900).detail, `led 900 mA: 900 mA, fits the 1000 mA psu gives at its 5 V (spec.outputA 1), but not with the 1.25 margin (1125 mA): measure the first unit at its heaviest use, or use a supply that gives more ${side}`);
   const over = at({ usbBudgetMa: 3000 }, { outputA: 1 }, 1200);
-  assert.deepEqual([over.status, over.detail, over.lines], ["fail", `led 1200 mA: 1200 mA, over the 1000 mA psu gives at its 5 V (spec.outputA 1), under the 3000 mA of design.json's usbBudgetMa: draw less, or use a supply that gives more and set its spec.outputA to it ${side}`, ["led"]]);
-  assert.match(run({}, [line("psu", "power-supply", { outputMa: 1000 }), led(1200)])("usb-power")!.detail, /: draw less, or use a supply that gives more and set its spec\.outputMa to it \(each line's spec\.currentMa is read as drawn from psu: /);
+  assert.deepEqual([over.status, over.detail, over.lines], ["fail", `led 1200 mA: 1200 mA, over the 1000 mA psu gives at its 5 V (spec.outputA 1), under the 3000 mA of design.json's usbBudgetMa: draw less, or use a supply that gives more and set psu's spec.outputA to it ${side}`, ["led"]]);
+  assert.match(run({}, [line("psu", "power-supply", { outputMa: 1000 }), led(1200)])("usb-power")!.detail, /: draw less, or use a supply that gives more and set psu's spec\.outputMa to it \(each line's spec\.currentMa is read as drawn from psu: /);
   // Where the port holds, it is the port that is asked for more; where the draw is over both, both are.
   assert.equal(at({ usbBudgetMa: 500 }, { outputA: 3 }, 600).detail, "led 600 mA: 600 mA, over the 500 mA of design.json's usbBudgetMa, under the 3000 mA psu gives at its 5 V (spec.outputA 3): draw less, or design for a port that gives more and set usbBudgetMa to it");
-  assert.match(at({ usbBudgetMa: 500 }, { outputA: 1 }, 1200).detail, /: draw less, or use a supply and a port that give more and set its spec\.outputA and usbBudgetMa to them$/);
+  assert.match(at({ usbBudgetMa: 500 }, { outputA: 1 }, 1200).detail, /: draw less, or use a supply and a port that give more and set psu's spec\.outputA and usbBudgetMa to them$/);
   // A fail is over what it draws, not what it draws with the margin: 600 mA is over the 500 mA port but not the 700 mA supply.
   assert.match(at({ usbBudgetMa: 500 }, { outputA: 0.7 }, 600).detail, /: draw less, or design for a port that gives more and set usbBudgetMa to it$/);
   assert.match(at({ usbBudgetMa: 500 }, { outputA: 0.55 }, 450).detail, /\(562\.5 mA\): measure the first unit at its heaviest use, or use a supply and a port that give more$/);
   assert.match(at({ usbBudgetMa: 500 }, { outputA: 0.6 }, 450).detail, /\(562\.5 mA\): measure the first unit at its heaviest use, or design for a port that gives more$/);
-  assert.match(at({ usbBudgetMa: 1000 }, { outputA: 1 }, 1200).detail, new RegExp(`^led 1200 mA: 1200 mA, over the 1000 mA of design\\.json's usbBudgetMa, which psu gives too at its 5 V \\(spec\\.outputA 1\\): draw less, or use a supply and a port that give more and set its spec\\.outputA and usbBudgetMa to them \\(each line's`));
+  assert.match(at({ usbBudgetMa: 1000 }, { outputA: 1 }, 1200).detail, new RegExp(`^led 1200 mA: 1200 mA, over the 1000 mA of design\\.json's usbBudgetMa, which psu gives too at its 5 V \\(spec\\.outputA 1\\): draw less, or use a supply and a port that give more and set psu's spec\\.outputA and usbBudgetMa to them \\(each line's`));
   // A supply that gives no output, or one that isn't a bare number over 0, or both keys, fails, naming it, whatever the port gives.
-  for (const params of [{}, { usbBudgetMa: 500 }]) for (const spec of [{}, { outputA: "" }]) {
+  for (const params of [{}, { usbBudgetMa: 500 }] as Design["params"][]) for (const spec of [{}, { outputA: "" }] as Line["spec"][]) {
     const bare = at(params, spec);
     assert.deepEqual([bare.status, bare.detail, bare.lines], ["fail", "psu has role power-supply, but gives no spec.outputA: give the most one piece puts out, in A (its rating, as 3 for a 5 V 3 A adapter, or spec.outputMa in mA), so the check can hold the draw to it", ["psu"]]);
   }
@@ -660,12 +660,127 @@ test("a supply's own output holds the draw where it gives one, the lower of it a
     assert.deepEqual([c.status, c.detail, c.lines], ["fail", `Can't run: psu (role power-supply) is ${more.qtyPerUnit} to a unit (qtyPerUnit), but the check holds each unit's draw to a supply of its own: give it qtyPerUnit 1`, ["psu"]], JSON.stringify(more));
   }
   // The USB-C input the supply plugs into is no second supply.
-  assert.equal(run({}, [psu({ outputA: 2 }), line("usbc", "power-input", { connector: "USB-C" }), led(300)])("usb-power")!.detail, "led 300 mA: 300 mA, 375 mA with the 1.25 margin, within the 2000 mA psu gives at its 5 V (spec.outputA 2)");
+  assert.equal(run({}, [psu({ outputA: 2 }), line("usbc", "power-input", { connector: "USB-C", ratingA: 3 }), led(300)])("usb-power")!.detail, "led 300 mA: 300 mA, 375 mA with the 1.25 margin, within the 2000 mA psu gives at its 5 V (spec.outputA 2), under the 3000 mA usbc is rated for (spec.ratingA 3)");
   // Beside a battery the supply is not read, and the port's budget holds, saying so.
   const cell = run({ usbBudgetMa: 500 }, [line("cell", "battery", { mAh: 1000 }), psu({ outputA: 1 }), led(300)])("usb-power")!;
   assert.deepEqual([cell.status, cell.detail], ["pass", "led 300 mA: 300 mA, 375 mA with the 1.25 margin, within the 500 mA of design.json's usbBudgetMa. The output of psu is not read beside cell (role battery), which may give the peaks it doesn't and charges from it"]);
   // What a supply puts out is no draw, and a supply alone, with nothing that draws, still says so.
   assert.equal(run({}, [psu({ outputA: 2 }), line("bulb", "lamp", { lumens: 400 })])("usb-power")!.detail, "The product is powered (psu has role power-supply), but no line says it draws current: give spec.currentMa on each line that draws it");
+});
+
+test("the input the power comes in by holds the draw too where it gives its rating, and is a person's call where it gives none", () => {
+  const led = (mA: number) => line("led", "light", { currentMa: mA }), psu = (outputA: number) => line("psu", "power-supply", { outputV: 5, outputA });
+  const usbc = (spec: Line["spec"], more: Partial<Line> = {}) => ({ ...line("usbc", "power-input", { connector: "USB-C", ...spec }), ...more });
+  const at = (params: Design["params"], lines: Line[], mA = 300) => run(params, [...lines, led(mA)])("usb-power")!;
+  const side = "(each line's spec.currentMa is read as drawn from psu at its 5 V: give a part behind a regulator the current at its input)";
+  // Its rating, in amps or in mA, holds where it is the lowest, the supply and the port named beside it, lowest first.
+  const two = at({}, [psu(3), usbc({ ratingA: 2 })]);
+  assert.deepEqual([two.status, two.detail, two.lines], ["pass", "led 300 mA: 300 mA, 375 mA with the 1.25 margin, within the 2000 mA usbc is rated for (spec.ratingA 2), under the 3000 mA psu gives at its 5 V (spec.outputA 3)", undefined]);
+  assert.match(at({}, [psu(3), usbc({ ratingMa: 1500 })]).detail, /within the 1500 mA usbc is rated for \(spec\.ratingMa 1500\), under the 3000 mA psu/);
+  assert.match(at({ usbBudgetMa: 3000 }, [psu(5), usbc({ ratingA: "2" })]).detail, /within the 2000 mA usbc is rated for \(spec\.ratingA 2\), under the 3000 mA of design\.json's usbBudgetMa and the 5000 mA psu gives at its 5 V \(spec\.outputA 5\)$/);
+  assert.match(at({ usbBudgetMa: 1500 }, [usbc({ ratingA: 2 })]).detail, /within the 1500 mA of design\.json's usbBudgetMa, under the 2000 mA usbc is rated for \(spec\.ratingA 2\)$/);
+  // Where figures are the same, each holds: the port first, then the supply, then the input.
+  assert.match(at({}, [psu(3), usbc({ ratingA: 3 })]).detail, /within the 3000 mA psu gives at its 5 V \(spec\.outputA 3\), which usbc is rated for too \(spec\.ratingA 3\)$/);
+  assert.match(at({ usbBudgetMa: 3000 }, [psu(3), usbc({ ratingMa: 3000 })]).detail, /within the 3000 mA of design\.json's usbBudgetMa, which psu gives too at its 5 V \(spec\.outputA 3\) and usbc is rated for too \(spec\.ratingMa 3000\)$/);
+  assert.match(at({ usbBudgetMa: 1005 }, [usbc({ ratingA: 1.005 })]).detail, /within the 1005 mA of design\.json's usbBudgetMa, which usbc is rated for too \(spec\.ratingA 1\.005\)$/);
+  // Over it, or within it but not the margin, it is the input that is asked for more, and its field to be set.
+  const over = at({}, [psu(3), usbc({ ratingA: 2 })], 2500);
+  assert.deepEqual([over.status, over.detail, over.lines], ["fail", `led 2500 mA: 2500 mA, over the 2000 mA usbc is rated for (spec.ratingA 2), under the 3000 mA psu gives at its 5 V (spec.outputA 3): draw less, or use an input rated for more and set usbc's spec.ratingA to it ${side}`, ["led"]]);
+  assert.match(at({}, [psu(3), usbc({ ratingA: 2 })], 1700).detail, new RegExp(`\\(2125 mA\\): measure the first unit at its heaviest use, or use an input rated for more \\(each line's`));
+  // Without a supply the lines are read as drawn through the input.
+  assert.match(at({ usbBudgetMa: 3000 }, [usbc({ ratingA: 1.5 })], 1400).detail, /or use an input rated for more \(each line's spec\.currentMa is read as drawn through usbc: give a part behind a regulator the current at its input\)$/);
+  // Over more than one figure, each is asked for more, the supply first, then the input, then the port.
+  assert.match(at({}, [psu(3), usbc({ ratingA: 2 })], 3500).detail, /: draw less, or use a supply and an input that give more and set psu's spec\.outputA and usbc's spec\.ratingA to them \(each/);
+  assert.match(at({ usbBudgetMa: 2500 }, [psu(3), usbc({ ratingA: 2 })], 3500).detail, /: draw less, or use a supply, an input and a port that give more and set psu's spec\.outputA, usbc's spec\.ratingA and usbBudgetMa to them \(each/);
+  assert.match(at({ usbBudgetMa: 2500 }, [usbc({ ratingA: 2 })], 3000).detail, /: draw less, or use an input and a port that give more and set usbc's spec\.ratingA and usbBudgetMa to them \(each line's spec\.currentMa is read as drawn through usbc: /);
+  assert.match(at({ usbBudgetMa: 1500 }, [usbc({ ratingA: 2 })], 1600).detail, /: draw less, or design for a port that gives more and set usbBudgetMa to it$/);
+  // With the margin, by what it draws with it: 2125 mA is over a 2 A input and not a 2.2 A supply, but over a 2.1 A one.
+  assert.match(at({}, [psu(2.2), usbc({ ratingA: 2 })], 1700).detail, /or use an input rated for more \(each/);
+  assert.match(at({}, [psu(2.1), usbc({ ratingA: 2 })], 1700).detail, /or use a supply and an input that give more \(each/);
+  // A figure the draw comes to exactly is not one it is over: 2125 mA with the margin fits a 2.125 A supply.
+  assert.match(at({}, [psu(2.125), usbc({ ratingA: 2 })], 1700).detail, /or use an input rated for more \(each/);
+  // Nor where floating point puts it a hair over: 0.4 + 0.8 is 1.2000000000000002, which a 1.2 mA supply gives.
+  const hair = run({}, [line("psu", "power-supply", { outputMa: 1.2 }), usbc({ ratingMa: 1 }), line("a", "light", { currentMa: 0.4 }), line("b", "light", { currentMa: 0.8 })])("usb-power")!;
+  assert.match(hair.detail, /^a 0\.4 mA and b 0\.8 mA: 1\.2 mA, over the 1 mA usbc is rated for \(spec\.ratingMa 1\), under the 1\.2 mA psu gives \(spec\.outputMa 1\.2\): draw less, or use an input rated for more and set usbc's spec\.ratingMa to it \(each line's spec\.currentMa is read as drawn from psu: /);
+  // The figures beside the one that holds are named lowest first, whichever they are.
+  assert.match(at({ usbBudgetMa: 5000 }, [psu(3), usbc({ ratingA: 2 })]).detail, /within the 2000 mA usbc is rated for \(spec\.ratingA 2\), under the 3000 mA psu gives at its 5 V \(spec\.outputA 3\) and the 5000 mA of design\.json's usbBudgetMa$/);
+  // An input that gives no rating is a person's call: the draw is held to the rest, and the input named.
+  const ask = "usbc has role power-input, but gives no spec.ratingA, so the draw is not held to what it carries: give the most one piece carries, in A (its maker's rating for it and the board it is on, as 3 for a 3 A USB-C breakout, or spec.ratingMa in mA), or load-test the first unit at its heaviest use";
+  for (const spec of [{}, { ratingA: "" }] as Line["spec"][]) {
+    const bare = at({}, [psu(2), usbc(spec)]);
+    assert.deepEqual([bare.status, bare.detail, bare.lines], ["flag", `led 300 mA: 300 mA, 375 mA with the 1.25 margin, within the 2000 mA psu gives at its 5 V (spec.outputA 2). ${ask}`, ["usbc"]], JSON.stringify(spec));
+  }
+  const badAndBare = at({ usbBudgetMa: 500 }, [usbc({})], 600);
+  assert.deepEqual([badAndBare.status, badAndBare.detail, badAndBare.lines], ["fail", `led 600 mA: 600 mA, over the 500 mA of design.json's usbBudgetMa: draw less, or design for a port that gives more and set usbBudgetMa to it. ${ask}`, ["led", "usbc"]]);
+  const flagAndBare = at({ usbBudgetMa: 500 }, [usbc({})], 450);
+  assert.deepEqual([flagAndBare.status, flagAndBare.detail, flagAndBare.lines], ["flag", `led 450 mA: 450 mA, fits the 500 mA of design.json's usbBudgetMa, but not with the 1.25 margin (562.5 mA): measure the first unit at its heaviest use, or design for a port that gives more. ${ask}`, ["led", "usbc"]]);
+  // A rating that isn't a bare number over 0, or both keys, fails, naming the input, whatever else is given.
+  for (const [spec, said] of [[{ ratingA: "3 A" }, `usbc's spec.ratingA "3 A" is not a bare number of A over 0 (as 3, not "3 A")`], [{ ratingA: 0 }, `usbc's spec.ratingA 0 is not a bare number of A over 0 (as 3, not "3 A")`],
+    [{ ratingMa: -1 }, `usbc's spec.ratingMa -1 is not a bare number of mA over 0 (as 3000, not "3000 mA")`], [{ ratingA: 3, ratingMa: 3000 }, "usbc gives both spec.ratingA and spec.ratingMa: give one"]] as const) {
+    for (const params of [{}, { usbBudgetMa: 500 }] as Design["params"][]) {
+      const c = at(params, [psu(2), usbc(spec)]);
+      assert.deepEqual([c.status, c.detail, c.lines], ["fail", said, ["usbc"]], JSON.stringify([params, spec]));
+    }
+  }
+  // The supply is read first: where both are wrong, it is the supply that is named.
+  assert.match(run({}, [line("psu", "power-supply", {}), usbc({ ratingA: "3 A" }), led(300)])("usb-power")!.detail, /^psu has role power-supply, but gives no spec\.outputA/);
+  // The input is read before what the check lacks: a bad rating is named though there is no supply or a bad budget.
+  for (const params of [{}, { usbBudgetMa: "500 mA" }] as Design["params"][]) assert.equal(at(params, [usbc({ ratingA: "3 A" })]).detail, `usbc's spec.ratingA "3 A" is not a bare number of A over 0 (as 3, not "3 A")`, JSON.stringify(params));
+  // Two inputs, or one of two to a unit, are read as either one powering the product (a USB-C port or a barrel jack):
+  // each carries all it draws, so the lowest holds, and the check says how it read them.
+  const jack = (spec: Line["spec"], more: Partial<Line> = {}) => ({ ...line("jack", "power-input", { connector: "barrel", ...spec }), ...more });
+  const twin = at({}, [psu(3), usbc({ ratingA: 3 }), jack({ ratingA: 2 })]);
+  assert.deepEqual([twin.status, twin.detail, twin.lines], ["pass", "led 300 mA: 300 mA, 375 mA with the 1.25 margin, within the 2000 mA jack is rated for (spec.ratingA 2), under the 3000 mA psu gives at its 5 V (spec.outputA 3) and the 3000 mA usbc is rated for (spec.ratingA 3). Each piece of usbc and jack is read as powering the product alone, carrying all it draws", undefined]);
+  assert.equal(at({}, [psu(3), usbc({ ratingA: 2 }), jack({ ratingA: 2 })], 2500).detail, `led 2500 mA: 2500 mA, over the 2000 mA usbc is rated for (spec.ratingA 2), which jack is rated for too (spec.ratingA 2), under the 3000 mA psu gives at its 5 V (spec.outputA 3): draw less, or use inputs rated for more and set usbc's spec.ratingA and jack's spec.ratingA to them ${side}. Each piece of usbc and jack is read as powering the product alone, carrying all it draws`);
+  assert.match(at({ usbBudgetMa: 3000 }, [usbc({ ratingA: 2 }), jack({ ratingA: 2.5 })], 1700).detail, /or use an input rated for more \(each line's spec\.currentMa is read as drawn through usbc or jack: /);
+  assert.match(at({ usbBudgetMa: 1800 }, [usbc({ ratingA: 2 }), jack({ ratingA: 2 })], 2100).detail, /: draw less, or use inputs and a port that give more and set usbc's spec\.ratingA, jack's spec\.ratingA and usbBudgetMa to them\. Each piece of usbc and jack /);
+  assert.match(at({}, [psu(3), usbc({ ratingA: 3 }, { qtyPerUnit: 2 })]).detail, /\(spec\.ratingA 3\)\. Each piece of usbc \(2 to a unit\) is read as powering the product alone, carrying all it draws$/);
+  assert.match(at({}, [psu(3), usbc({ ratingA: 3 }), jack({})]).detail, /\(spec\.ratingA 3\)\. Each piece of usbc and jack is read as powering the product alone, carrying all it draws\. jack has role power-input, but gives no spec\.ratingA, /);
+  assert.match(at({}, [psu(3), usbc({}), jack({ ratingA: 2 })]).detail, /\. Each piece of usbc and jack is read as powering the product alone/);
+  // With no rating to hold, how the inputs are read changes nothing, and isn't said.
+  assert.doesNotMatch(at({ usbBudgetMa: 500 }, [usbc({}), jack({})]).detail, /Each piece/);
+  // Where one gives no rating it is flagged, and the other holds; where neither does, both are, the draw held to the rest.
+  const half = at({}, [psu(3), usbc({ ratingA: 2 }), jack({})]);
+  assert.deepEqual([half.status, half.lines], ["flag", ["jack"]]);
+  assert.match(half.detail, /within the 2000 mA usbc is rated for \(spec\.ratingA 2\), under the 3000 mA psu gives at its 5 V \(spec\.outputA 3\)\. Each piece of usbc and jack is read as powering the product alone, carrying all it draws\. jack has role power-input, but gives no spec\.ratingA, so the draw is not held to what it carries: /);
+  const neither = run({ usbBudgetMa: 500 }, [usbc({}), jack({}), line("pico", "controller", { currentMa: 100 })])("usb-power")!;
+  assert.deepEqual([neither.status, neither.detail, neither.lines], ["flag", "pico 100 mA: 100 mA, 125 mA with the 1.25 margin, within the 500 mA of design.json's usbBudgetMa. usbc and jack have role power-input, but give no spec.ratingA, so the draw is not held to what they carry: give the most one piece of each carries, in A (its maker's rating for it and the board it is on, as 3 for a 3 A USB-C breakout, or spec.ratingMa in mA), or load-test the first unit at its heaviest use", ["usbc", "jack"]]);
+  assert.equal(at({ usbBudgetMa: 500 }, [usbc({}, { qtyPerUnit: 2 })]).status, "flag");
+  // A rated input not a whole number of pieces to a unit, bought by the batch or a part of one, can't hold a unit's draw.
+  for (const more of [{ qtyPerUnit: 0, qtyPerBatch: 1 }, { qtyPerUnit: 0.5 }, { qtyPerUnit: 1.5 }]) {
+    const c = at({ usbBudgetMa: 500 }, [usbc({ ratingA: 3 }, more)]);
+    assert.deepEqual([c.status, c.detail, c.lines], ["fail", `Can't run: usbc (role power-input) is ${more.qtyPerUnit} to a unit (qtyPerUnit), but the check holds each unit's draw to the inputs in it: give it the pieces in one unit, 1 or more`, ["usbc"]], JSON.stringify(more));
+  }
+  // A supply module the input feeds (its inputV DC, not its outputV) draws its own input current through the input,
+  // which the check doesn't work out yet: the input is not read, its rating or the lack of one, and the check says so.
+  const buck = (inputV: string | number) => line("psu", "power-supply", { inputV, outputV: 5, outputA: 3 });
+  for (const spec of [{ ratingA: 2 }, {}, { ratingA: "lots" }] as Line["spec"][]) {
+    const c = run({}, [buck(12), jack(spec), led(2200)])("usb-power")!;
+    assert.deepEqual([c.status, c.detail, c.lines], ["pass", "led 2200 mA: 2200 mA, 2750 mA with the 1.25 margin, within the 3000 mA psu gives at its 5 V (spec.outputA 3). The rating of jack is not read, as psu takes its power in at 12 V (spec.inputV) and gives it at 5 V: what comes in by jack is what psu draws in, not what it gives, which the check doesn't work out yet", undefined], JSON.stringify(spec));
+  }
+  assert.match(run({}, [buck("4.5-28"), usbc({ ratingA: 2 }), jack({}), led(300)])("usb-power")!.detail, /\. The rating of usbc and jack is not read, as psu takes its power in at 4\.5-28 V \(spec\.inputV\) and gives it at 5 V: what comes in by usbc or jack is what psu draws in, /);
+  // Its input voltage as written, with or without its unit, a range by ~, and words beside it that aren't AC.
+  for (const [inputV, said] of [["12V", "12V"], ["12 V DC", "12 V DC"], ["DC 4.5~28V", "DC 4.5~28V"], ["4.5~24", "4.5~24 V"], ["7-24 V DC, barrel jack", "7-24 V DC, barrel jack"], ["7.4 (LiPo pack)", "7.4 (LiPo pack) V"]]) {
+    assert.match(run({}, [buck(inputV), jack({ ratingA: 2 }), led(2200)])("usb-power")!.detail, new RegExp(`\\. The rating of jack is not read, as psu takes its power in at ${said.replace(/[.()]/g, "\\$&")} \\(spec\\.inputV\\) and gives it at 5 V: `), inputV);
+  }
+  // DC is under 60 V, as 48 is; 60 is not read as a module's input.
+  assert.match(run({}, [buck(48), jack({ ratingA: 2 }), led(300)])("usb-power")!.detail, /\. The rating of jack is not read, as psu takes its power in at 48 V /);
+  assert.match(run({}, [buck(60), jack({ ratingA: 2 }), led(300)])("usb-power")!.detail, /within the 2000 mA jack is rated for/);
+  assert.match(run({}, [line("psu", "power-supply", { inputV: "5V", outputV: "5 V", outputA: 3 }), usbc({ ratingA: 1 }), led(1500)])("usb-power")!.detail, /^led 1500 mA: 1500 mA, over the 1000 mA usbc is rated for \(spec\.ratingA 1\), under the 3000 mA psu gives /);
+  // A wall adapter takes mains, or says nothing of its input, and plugs into the input: the input is read; as it is
+  // where the supply takes in what it gives, written with a unit or not.
+  for (const inputV of ["100-240", "100-240 V AC", "AC 24", "24Vac", "AC/DC 12", "5", "5 V", ""]) assert.match(run({}, [buck(inputV), jack({ ratingA: 2 }), led(300)])("usb-power")!.detail, /within the 2000 mA jack is rated for \(spec\.ratingA 2\), under the 3000 mA psu/, inputV);
+  // A rating says what the input carries, not what comes into it: without a supply or the port's budget it can't run.
+  assert.match(at({}, [usbc({ ratingA: 3 })]).detail, /^Can't run: usbc has role power-input, so the product is powered, but design\.json has no usbBudgetMa, .*, and no line has role power-supply\. Add usbBudgetMa, /);
+  // Beside a battery the input is not read, its rating or the lack of one, as the supply isn't, and the check says so.
+  const cell = line("cell", "battery", { mAh: 1000 });
+  for (const spec of [{ ratingA: 0.1 }, {}, { ratingA: "lots" }] as Line["spec"][]) {
+    const c = at({ usbBudgetMa: 500 }, [cell, usbc(spec)]);
+    assert.deepEqual([c.status, c.detail], ["pass", "led 300 mA: 300 mA, 375 mA with the 1.25 margin, within the 500 mA of design.json's usbBudgetMa. The rating of usbc is not read beside cell (role battery), which may give the peaks it doesn't and charges from it"], JSON.stringify(spec));
+  }
+  assert.match(at({ usbBudgetMa: 500 }, [cell, psu(1), usbc({ ratingA: 3 })]).detail, /\. The output of psu and the rating of usbc are not read beside cell \(role battery\), which may give the peaks they don't and charges from them$/);
+  assert.match(at({ usbBudgetMa: 500 }, [cell, usbc({ ratingA: 3 }), jack({})]).detail, /\. The rating of usbc and jack is not read beside cell \(role battery\), which may give the peaks they don't and charges from them$/);
+  assert.match(at({}, [cell, usbc({ ratingA: 3 })]).detail, /, and the rating of usbc is not read beside cell \(role battery\), which may give the peaks it doesn't and charges from it\. Add usbBudgetMa if a USB port powers it too, or drop the check in rules\.ts with \{ id: "usb-power", off: true \} and hold the battery and its supply with a rule of its own$/);
 });
 
 test("an older design's controllerCurrentMa is read no more: each line gives its own, and the check says to take the old figure out", () => {
