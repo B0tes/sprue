@@ -2,6 +2,40 @@
 
 Newest entry first. Each run adds one entry; Tobias can reply inline.
 
+## 2026-12-28 (the power check holds the draw to the power input's rating)
+**Shipped:** the next part of PLAN's item on engineer checks that fit any product.
+- `usb-power` ("Power draw fits the supply") now reads the line with role `power-input`, the part the power comes in
+  by (a USB-C breakout, a barrel jack): `spec.ratingA` or `spec.ratingMa`, what its maker rates one piece to carry.
+  The draw is held to the lowest of the supply's output, the input's rating and `usbBudgetMa`, naming the others,
+  and a flag or a fail says which to raise and the field to set. This is what Ponder's own `power-budget` does by
+  hand with its adapter and its USB-C breakout.
+- An input that gives no rating is flagged, naming it, since a breakout's maker often rates none (Ponder's own check
+  flags its breakout's unsourced 3 A the same way). A rating that isn't a bare number over 0, or both keys, fails.
+- Two inputs (a USB-C port and a barrel jack) are read as either one powering the product, so the lowest rating
+  holds, and the check says so.
+- Where the supply is a module the input feeds (a buck or boost converter, whose `spec.inputV` is DC), the input
+  carries what the module draws in, not what it gives, so the check doesn't read the input and says why. A wall
+  adapter (a mains `inputV`, or none) plugs into the input, which is read. Beside a battery neither is read.
+- `formats.md`, `run.md`, the README, the Inspect page's and the site's "not checked yet" line, and Ponder's
+  `design.md` say what the check now holds. The keypad has no input line and Ponder turns the check off, so neither
+  result changes.
+
+**Checked:** the suite's 797 tests (792 pass here; the other 5 are the browser's 3D-view checks, which stall on this
+container's GPU, and CI's browser job passes). Lint (5 old warnings) and build pass. The keypad's seeded faults are 14 of 14 again
+on the new code. 114 faults planted in the check over three rounds: the tests catch 113, and the other (dropping a
+test for an `inputV` with no figure in it, which a later test covers) changes nothing.
+**Review:** two rounds of reviewers, each finding checked by another. Confirmed and fixed: two inputs had stopped the
+check with advice to drop a part the BOM buys, and now read as either one; an input feeding a buck converter was
+held to the converter's output current, a false fail, and is now not read; a converter's input voltage written
+with its unit or beside the word "jack" was misread; the docs said which lines a flag names wrongly; and four gaps
+in the tests. Refuted: a singular verb that was right, and a flag that should name a field to set (a flag's draw is
+over nothing).
+**Preview:** https://anatomy-2-git-claude-2026-12-28-usb-c-input-b0tes-projects.vercel.app
+**PR:** #91, stacked on #90
+**Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product
+ok, seeded faults 14 of 14 caught with 0 false alarms. Ponder not yet (its whole-product check), $5,372.09 (+16.2%),
+28 run, 0 failed, 11 flagged, 12 skipped.
+
 ## 2026-12-27 (the power check holds the draw to the supply's own output)
 **Shipped:** the supply part of PLAN's item on engineer checks that fit any product.
 - `usb-power`, now titled "Power draw fits the supply", holds the BOM's summed peak current to what the product's
