@@ -440,28 +440,138 @@ function fedSupply(l: BomLine): string | undefined {
   // Its text as given, with V after it where it has none.
   return /\d\s*v/i.test(said) ? said : `${said} V`;
 }
-/** The inputs the power comes in by (role power-input): each one's rating, in mA, as its line gives it in
- * spec.ratingA or spec.ratingMa, read as powering the product alone (a USB-C port or a barrel jack, either one), so
- * each piece carries all it draws and the lowest holds; the inputs that give none (`unsaid`), which leave the draw to
- * the rest and a person to check what they carry, since a breakout's maker often rates nothing; or why a rating can't
- * be read: both keys, a figure that isn't a bare number over 0, or a line not a whole number of pieces to a unit.
- * Nothing where no line has role power-input, or where a battery is beside them, as for a supply. */
-function inputRatings(c: Ctx): { rated: Figure[]; unsaid: BomLine[] } | { fail: string; lines: string[] } | undefined {
+/** USB Type-C, as the check reads a power input's contract (the Type-C spec's tables as ST's AN5225 and Microchip's
+ * AN1953 copy them; USB-IF's Type-C system overview; TI's SLVAE65 and SLYY228): a sink shows Rd, a 5.1 k from each CC
+ * pin to ground, one per pin; a source turns its 5 V on only once it sees Rd, and without power delivery gives at most
+ * 3 A, at 5 V (Type-C Current 3.0 A); a sink with only Rd can't read whether a source advertises 3 A, 1.5 A or default
+ * USB power (500 mA for USB 2.0 once a host configures it, 100 mA before), so is owed no more than that; power
+ * delivery gives the voltage and current a controller asks for and the source offers, from 5 V (every source offers
+ * it) up to 48 V and 5 A, over 3 A only on a 5 A e-marked cable. The 100 mA before configuring is not held: a draw of
+ * 500 mA or less on Rd alone is not flagged. */
+const USBC_RD_MA = 3000, DEFAULT_USB_MA = 500, PD_CABLE_MA = 3000, PD_MAX_MA = 5000, PD_MIN_V = 4.5, PD_MAX_V = 48;
+/** What a power delivery controller asks for, in A or mA. */
+const PD_KEYS: Keys = [["pdA", 1000, "A", "3"], ["pdMa", 1, "mA", "3000"]];
+/** A field's words with every dash read as a space, so "USB\u2011C" (a non-breaking hyphen, as Apple writes it) reads as
+ * "USB-C" does. */
+const cWords = (v: unknown) => words(v).replace(/[\u2010-\u2015\u2212\uFE63\uFF0D]/g, " ").replace(/\s+/g, " ").trim();
+/** USB-C in a field's words, so "USB-C", "USB Type C", "usbc", "Type-C USB" and "C-type USB" read alike and "USB CDC"
+ * doesn't; for an input, a bare "Type-C" too, where nothing says it is a mains plug or cord (a Europlug is IEC Type C;
+ * IEC 62680 is USB's own standard) or the line gives what only a USB-C input gives (spec.cc, spec.pdV). */
+const USB_C = /\bUSB ?(TYPE ?)?C\b|\bTYPE ?C ?USB\b|\bC ?TYPE ?USB\b/, TYPE_C = /\bTYPE ?C\b/;
+const MAINS = /\b(PLUG|EUROPLUG|CEE|MAINS|CORD|AC|EU|IEC(?! ?62680)|SCHUKO)\b/;
+const filled = (v: unknown) => v !== undefined && v !== null && String(v).trim() !== "";
+/** Why a line with role power-input is read as a USB-C port: its spec.connector, which alone decides where given (a
+ * barrel jack is none, whatever its name), its name, or a field only a USB-C input gives (spec.cc, spec.pdV). Nothing
+ * for any other. */
+function usbC(l: BomLine): string | undefined {
+  const own = filled(l.spec.cc) || filled(l.spec.pdV);
+  const c = (v: unknown) => { const w = cWords(v); return USB_C.test(w) ? "USB-C" : TYPE_C.test(w) && (!MAINS.test(w) || own) ? "Type-C" : undefined; };
+  if (filled(l.spec.connector)) { const k = c(l.spec.connector); return k && `its spec.connector says ${k}`; }
+  const k = c(`${l.name} ${l.shortName ?? ""}`);
+  if (k) return `its name says ${k}`;
+  if (filled(l.spec.pdV)) return "it gives spec.pdV";
+  return filled(l.spec.cc) ? "it gives spec.cc" : undefined;
+}
+/** A USB-A port at one end and USB-C at the other: a cable, not a USB-C source. */
+const A_TO_C = /\bUSB ?(TYPE ?)?A ?TO ?(USB ?)?(TYPE ?)?C\b|\b(TYPE ?)?A ?TO ?(TYPE ?)?C\b/;
+/** Why a supply is read as a USB-C source: its spec.connector says USB-C, which decides where given (a bare "Type C"
+ * says no more than its name: on a supply it may be a mains plug), or its name does, where it isn't an A-to-C cable's,
+ * whose plug powers a sink with nothing on its CC pins. */
+function cSource(l: BomLine): string | undefined {
+  const conn = cWords(l.spec.connector);
+  if (filled(l.spec.connector) && !(TYPE_C.test(conn) && !USB_C.test(conn))) return USB_C.test(conn) ? "its spec.connector says USB-C" : undefined;
+  return [l.name, l.shortName].some((v) => { const w = cWords(v); return USB_C.test(w) && !A_TO_C.test(w); }) ? "its name says USB-C" : undefined;
+}
+/** What a USB-C input's CC pins say: Rd ("Rd" or a 5.1 k figure alone, or its maker's words with the 5.1 k that say it
+ * is on each pin, as "5.1 k on CC1 and CC2" or "5k1 on each CC pin"), none (the whole field "none", "no resistors",
+ * "nothing", "open"), not said, or not read: anything else, as words that doubt it ("not stated", "n/a"), say it isn't
+ * fitted, leave a pin empty, or share one resistor between both pins, which an e-marked cable or a flipped plug gets
+ * no power through. A wrong flag costs a person a look; a wrong Rd, a product that doesn't power up. */
+const RD = /\bRd\b|(?<![\d.,])5(?:[.,]1\d?0*\s*k|k1)|(?<![\d.,])51\d0\s*(?:\u03a9|\u2126|ohm)/i;
+const RD_ALONE = /^\s*(?:Rd|5(?:[.,]1\d?0*\s*k(?:\u03a9|\u2126|ohms?)?|k1)|51\d0\s*(?:\u03a9|\u2126|ohms?))\s*$/i;
+const CC_NONE = /^\s*(?:none|nothing|no|no (?:cc )?(?:resistors?|pull-?downs?|rd)(?: fitted)?|not (?:fitted|populated)|false|0|-|open|floating|nc|unconnected)\s*\.?\s*$/i;
+const NOT_FITTED = /\b(without|missing|DNP|DNF|not (fitted|populated|installed|mounted|placed|present)|unpopulated|unfitted|absent|omitted|removed|empty)\b|\bCC ?[12] (is |are |left )?(open|floating|NC|unconnected|not connected)\b/i;
+const DOUBT = /\b(?:no|not|none|nothing|unused|unknown)\b|\bn\.?\/?[ac]\b|\bshar(?:e|es|ed|ing)\b|\btogether\b|\bbridged?\b|\bcommon (?:to|for) both\b|\bin common\b|\bjoined\b|\bshorted\b|\btied to (?:a|one|the same|both|each other)\b|\bCC ?1 ?[+&] ?CC ?2\b|\bCC ?1 (?:and|&) CC ?2 (?:are |both )?(?:tied|connected|wired|joined|shorted|bridged)\b/i;
+const ONE_RES = /\b(single|one|1 ?x) (5[.,]1\S*|5k1|resistor|Rd)(?![^,;]*\b(per|each)\b)/i;
+const ONE_PIN = /\bCC ?[12] only\b|\bonly (on )?CC ?[12]\b/i;
+const PER_PIN = /\b(each|per|both|two|2 ?x|separate)\b/i;
+function ccOf(l: BomLine): "rd" | "none" | "unsaid" | "unread" {
+  const v = String(l.spec.cc ?? "").trim();
+  if (!v) return "unsaid";
+  if (CC_NONE.test(v)) return "none";
+  if (!RD.test(v) || DOUBT.test(v) || NOT_FITTED.test(v) || ONE_RES.test(v) || ONE_PIN.test(v)) return "unread";
+  // On each pin: the figure alone, words that say each or both, or both pins named.
+  const pins = new Set((v.match(/\bCC ?[12]\b/gi) ?? []).map((x) => x.slice(-1)));
+  return RD_ALONE.test(v) || PER_PIN.test(v) || pins.size === 2 ? "rd" : "unread";
+}
+type Contract = { mA: number; v: number; l: BomLine; pd: boolean; key?: string };
+/** The most a USB-C input gets: 3 A at 5 V on Rd alone, or what its power delivery controller asks for (spec.pdV, and
+ * spec.pdA or 3 A, the most over a cable that isn't e-marked). A pdV that isn't a voltage power delivery gives, and an
+ * ask over 5 A, fail. */
+function contractOf(l: BomLine): Contract | { fail: string; lines: string[] } | undefined {
+  if (!usbC(l)) return undefined;
+  if (!filled(l.spec.pdV)) return ccOf(l) === "rd" ? { mA: USBC_RD_MA, v: 5, l, pd: false } : undefined;
+  const v = num(l.spec.pdV), said = String(l.spec.pdV).trim();
+  if (!(v > 0)) return { fail: `${l.id}'s spec.pdV ${JSON.stringify(l.spec.pdV)} is not a bare number of V over 0 (as 9, not "9 V")`, lines: [l.id] };
+  if (v < PD_MIN_V) return { fail: `${l.id} asks for ${said} V by power delivery (spec.pdV ${said}), under 5 V, the lowest a USB-C source gives by it: ask for 5 V or more`, lines: [l.id] };
+  if (v > PD_MAX_V) return { fail: `${l.id} asks for ${said} V by power delivery (spec.pdV ${said}), over 48 V, the most a USB-C source gives by it: ask for 48 V or less`, lines: [l.id] };
+  const f = figureOf(l, PD_KEYS);
+  if (f && "fail" in f) return f;
+  if (f && f.mA > PD_MAX_MA + 1e-9) return {
+    fail: `${l.id} asks for ${fmt(f.mA / 1000, PD_MAX_MA / 1000)} A by power delivery (spec.${f.key} ${String(l.spec[f.key]).trim()}), more than any USB-C source gives (5 A, over a 5 A e-marked cable): ask for 5 A or less`,
+    lines: [l.id],
+  };
+  return f ? { mA: f.mA, v, l, pd: true, key: f.key } : { mA: PD_CABLE_MA, v, l, pd: true };
+}
+/** The voltages a supply lists in spec.outputV ("5/9/15/20", "5.1"), not a current or a power beside them, nor a
+ * version ("PD 3.0"); and the ranges it gives apart from them ("PPS 3.3-21 V", "5-20"), which don't say which fixed
+ * voltages it offers. */
+function outputVolts(l: BomLine): { volts: number[]; ranges: [number, number][] } {
+  const NOT_V = "(?!\\s*(?:m?A(?:mps?)?|amperes?|W(?:atts?)?)\\b|[\\d.])";
+  let s = String(l.spec.outputV ?? "").replace(/\b(?:PD|QC|USB)\s?\d(?:\.\d)?\b(?!\s*V)/gi, " ");
+  const ranges: [number, number][] = [];
+  s = s.replace(new RegExp(`(\\d+(?:\\.\\d+)?)\\s*V?\\s*(?:[-\u2013\u2014~]|\\bto\\b)\\s*(\\d+(?:\\.\\d+)?)\\s*V?${NOT_V}`, "gi"), (m, a, b) => {
+    ranges.push([Number(a), Number(b)]);
+    return " ";
+  });
+  return { volts: [...s.matchAll(new RegExp(`(\\d+(?:\\.\\d+)?)${NOT_V}`, "gi"))].map((m) => Number(m[1])), ranges };
+}
+/** Whether a supply offers a voltage: 5 V (asked for as 5.5 or less, and power delivery asks for 4.5 or more) where it
+ * lists one from 4.5 to 5.5 V, any other within 5%. */
+const offers = (out: number[], v: number) => out.some((x) => (v <= 5.5 ? x >= 4.5 && x <= 5.5 : Math.abs(x - v) <= 0.05 * v));
+
+function inputRatings(c: Ctx): { rated: Figure[]; unsaid: BomLine[]; contracts: Contract[] } | { fail: string; lines: string[] } | undefined {
   const own = c.bom.lines.filter((l) => l.role === "power-input");
   if (!own.length || c.bom.lines.some((l) => l.role === "battery")) return undefined;
-  const rated: Figure[] = [], unsaid: BomLine[] = [];
+  const rated: Figure[] = [], unsaid: BomLine[] = [], contracts: Contract[] = [];
   for (const l of own) {
     const f = figureOf(l, RATING_KEYS);
-    if (!f) { unsaid.push(l); continue; }
-    if ("fail" in f) return f;
+    if (f && "fail" in f) return f;
+    const k = contractOf(l);
+    if (k && "fail" in k) return k;
+    if (!f) unsaid.push(l);
+    if (!f && !k) continue;
     const q = l.qtyPerUnit;
     if (!(Number.isInteger(q) && q >= 1)) return {
       fail: `Can't run: ${l.id} (role power-input) is ${JSON.stringify(q)} to a unit (qtyPerUnit), but the check holds each unit's draw to the inputs in it: give it the pieces in one unit, 1 or more`,
       lines: [l.id],
     };
-    rated.push(f);
+    if (f) rated.push(f);
+    if (k) contracts.push(k);
   }
-  return { rated, unsaid };
+  return { rated, unsaid, contracts };
+}
+/** What a USB-C input's CC pins leave for a person: nothing said, words the check can't read, or nothing on them where
+ * no USB-C supply in the BOM plugs into it (an A-to-C cable, whose plug pulls CC up, still powers it). A power delivery
+ * controller shows Rd itself. Read beside a battery and in front of a module too. */
+const CC_ASK = `give spec.cc "Rd" where its maker's page or schematic shows a 5.1 k from each CC pin to ground, "none" where nothing is on them, or, for a power delivery controller, spec.pdV and spec.pdA, the voltage and current it asks for. A USB-C charger or a C-to-C cable gives no power to a sink with nothing on its CC pins`;
+function ccCall(l: BomLine): string | undefined {
+  if (filled(l.spec.pdV)) return undefined;
+  const cc = ccOf(l);
+  if (cc === "unsaid") return `${l.id} is a USB-C input (${usbC(l)}), but gives no spec.cc, so what a USB-C source gives it is not read: ${CC_ASK}`;
+  if (cc === "unread") return `${l.id}'s spec.cc ${JSON.stringify(String(l.spec.cc).trim())} says neither Rd (a 5.1 k from each CC pin to ground, one per pin) nor none, so what a USB-C source gives it is not read: ${CC_ASK}`;
+  if (cc === "none") return `${l.id} has nothing on its CC pins (spec.cc ${JSON.stringify(String(l.spec.cc).trim())}), so a USB-C charger or port gives it no power; only a USB-A port or charger does, through an A-to-C cable, at default USB power: ship it with that cable and say so on the product, or use a USB-C input with a 5.1 k from each CC pin to ground (spec.cc "Rd")`;
+  return undefined;
 }
 const UNRATED = (ls: BomLine[]) => {
   const one = ls.length === 1;
@@ -470,9 +580,11 @@ const UNRATED = (ls: BomLine[]) => {
 
 /** The peak draw of every line that draws current, summed at the supply, held to what powers the product: its supply's
  * output (spec.outputA of the line with role power-supply), the rating of the inputs it comes in by (spec.ratingA of
- * the lines with role power-input, either one powering it), design.json's usbBudgetMa, or the lowest of those given.
- * Each
- * line says its own draw in spec.currentMa (per piece, its datasheet's maximum or peak); a line that draws current by
+ * the lines with role power-input, either one powering it) and a USB-C input's contract (3 A at 5 V on Rd alone, or
+ * what its power delivery controller asks for), design.json's usbBudgetMa, or the lowest of those given. A USB-C
+ * input's CC pins, a draw over default USB power on Rd alone and a power delivery contract over 3 A are a person's
+ * call; a USB-C supply in the BOM must give it power (Rd), and the supply that plugs into it list the voltage it gets. Each line says its own
+ * draw in spec.currentMa (per piece, its datasheet's maximum or peak); a line that draws current by
  * its role or its spec but doesn't say how much fails, rather than counting as none. design.json's
  * controllerCurrentMa, a typical figure an older keypad gave for its controller, is not read: the check says where
  * its figure goes. */
@@ -485,14 +597,61 @@ function usbPower(c: Ctx): Omit<Check, "id" | "title" | "scope"> {
   const fedAt = supply && ins.length ? fedSupply(supply.l) : undefined;
   const inputs = fedAt ? undefined : inputRatings(c);
   if (inputs && "fail" in inputs) return { status: "fail", detail: inputs.fail, lines: inputs.lines };
-  const rated = inputs?.rated ?? [], unrated = inputs?.unsaid ?? [];
+  const rated = inputs?.rated ?? [], unrated = inputs?.unsaid ?? [], contracts = inputs?.contracts ?? [];
+  const order = (ls: BomLine[]) => [...new Set(ls)].sort((a, b) => c.bom.lines.indexOf(a) - c.bom.lines.indexOf(b)).map((l) => l.id);
+  // The USB-C inputs, and the supply that plugs into them: the one supply line, where it isn't a module they feed and
+  // says USB-C, or every input is USB-C. A USB-C source gives a USB-C input with nothing on its CC pins no power (a
+  // USB-A charger, through an A-to-C cable, does), and a supply gives only the voltages it lists.
+  const own = c.bom.lines.filter((l) => l.role === "power-input"), cIns = own.filter((l) => usbC(l)), psuLines = c.bom.lines.filter((l) => l.role === "power-supply");
+  const lone = psuLines.length === 1 && !fedSupply(psuLines[0]) ? psuLines[0] : undefined;
+  const plug = lone && (cSource(lone) || cIns.length === own.length) ? lone : undefined, src = plug && cSource(plug) ? plug : undefined;
+  const dead = cIns.find((l) => !filled(l.spec.pdV) && ccOf(l) === "none");
+  if (src && dead) return {
+    status: "fail",
+    detail: `${dead.id} has nothing on its CC pins (spec.cc ${JSON.stringify(String(dead.spec.cc).trim())}), so ${src.id}, a USB-C supply (${cSource(src)}), gives it no power: a USB-C source turns its 5 V on only for a sink it sees by Rd, a 5.1 k from each CC pin to ground. Use a USB-C input with them (spec.cc "Rd"), or one with a power delivery controller (spec.pdV and spec.pdA)`,
+    lines: order([src, dead]),
+  };
+  // Every USB-C source offers 5 V: a supply that lists no 5 V figure lists only some of what it offers.
+  const read = plug ? outputVolts(plug) : { volts: [], ranges: [] }, outV = read.volts, shownV = plug ? String(plug.spec.outputV ?? "").trim() : "";
+  const srcV = /\d\s*v/i.test(shownV) ? shownV : `${shownV} V`, cur = `spec.${supply?.key ?? "outputA"}`;
+  for (const k of plug ? contracts : []) {
+    const ls = order([plug!, k.l]), p = plug!.id, id = k.l.id, asks = `${fmt(k.v)} V by power delivery (spec.pdV ${String(k.l.spec.pdV).trim()})`;
+    // What the supply is to the input: a USB-C supply, or the one that plugs into it.
+    const is = (it: boolean) => (src ? ", a USB-C supply," : `, the supply that plugs into ${it ? "it" : id},`);
+    const label = `give ${p}'s spec.outputV every voltage on its label (as "5/9/15/20")`;
+    if (!outV.length && read.ranges.length) return {
+      status: "fail",
+      detail: `Can't run: ${p}'s spec.outputV ${JSON.stringify(shownV)} gives a range and no fixed voltage, which doesn't say which voltages ${p}${is(false)} offers ${src ? id : "it"}: ${label}`,
+      lines: ls,
+    };
+    if (outV.length && k.v <= 5.5 && !offers(outV, 5)) return {
+      status: "fail",
+      detail: `Can't run: ${k.pd ? `${id} asks ${p}${is(true)} for ${asks}` : `${id} has only Rd on its CC pins (spec.cc ${JSON.stringify(String(k.l.spec.cc).trim())}), so ${p}${is(false)} gives it 5 V`}, but ${p}'s spec.outputV ${shownV} has no 5 V figure, which every USB-C source offers, so it lists only some of what ${p} offers and its ${cur} is not read as what it gives ${id}: ${label} and ${cur} its current at 5 V` +
+        (k.pd ? "" : `, or give ${id} a power delivery controller that asks for one it gives (spec.pdV and spec.pdA)`),
+      lines: ls,
+    };
+    if (outV.length && k.v > 5.5 && !offers(outV, k.v)) return offers(outV, 5) ? {
+      status: "fail",
+      detail: `${p} gives ${srcV} (spec.outputV ${shownV}), not the ${fmt(k.v)} V ${id} asks for by power delivery (spec.pdV ${String(k.l.spec.pdV).trim()}): a source gives only the voltages it offers, and ${id}'s controller then gets a lower one it offers (5 V, or the next one down) or no power, by its make. Use a supply that offers ${fmt(k.v)} V, giving its spec.outputV every voltage on its label (as "5/9/15/20"), or set ${id}'s spec.pdV to one ${p} offers`,
+      lines: ls,
+    } : {
+      status: "fail",
+      detail: `Can't run: ${id} asks ${p}${is(true)} for ${asks}, but ${p}'s spec.outputV ${shownV} has neither a ${fmt(k.v)} V figure nor a 5 V one, which every USB-C source offers, so it lists only some of what ${p} offers: ${label}`,
+      lines: ls,
+    };
+    if (k.pd && k.v > 5.5 && !outV.length) return {
+      status: "fail",
+      detail: `Can't run: ${id} asks ${p} for ${asks}, but ${shownV ? `${p}'s spec.outputV ${JSON.stringify(shownV)} lists no voltage` : `${p} gives no spec.outputV`}: give every voltage on its label (as 5.1, or "5/9/15/20")`,
+      lines: ls,
+    };
+  }
   const fed = fedAt && supply ? `the rating of ${list(ins)} is not read, as ${supply.l.id} takes its power in at ${fedAt} (spec.inputV)${num(supply.l.spec.outputV) > 0 ? ` and gives it at ${String(supply.l.spec.outputV).trim()} V` : ""}: what comes in by ${list(ins, "or")} is what ${supply.l.id} draws in, not what it gives, which the check doesn't work out yet` : "";
   // A supply or an input beside a battery is not read: the cell may give the peaks they don't, and charges from them.
   const what = [psus.length ? `the output of ${list(psus)}` : "", ins.length ? `the rating of ${list(ins)}` : ""].filter(Boolean);
   const unread = cell && what.length ? `${list(what)} ${what.length > 1 ? "are" : "is"} not read beside ${cell.id} (role battery), which may give the peaks ${many ? "they don't" : "it doesn't"} and charges from ${many ? "them" : "it"}` : "";
   if (!supply && !("usbBudgetMa" in c.p)) return {
     status: "fail",
-    detail: `Can't run: ${poweredBy(c)}, so the product is powered, but design.json has no usbBudgetMa, the mA its USB port gives (${USB_BUDGETS}), and ${unread ? `${unread}. Add usbBudgetMa if a USB port powers it too, or drop the check in rules.ts with { id: "usb-power", off: true } and hold the battery and its supply with a rule of its own` : `no line has role power-supply. Add usbBudgetMa, or give the line of the supply that powers it role power-supply and spec.outputA, the amps it puts out; or if one figure doesn't hold its supply (a battery, a USB-C power delivery contract, several rails), drop the check in rules.ts with { id: "usb-power", off: true } and check its supply with a rule of its own, as Ponder's power-budget holds its 5.1 V 3 A adapter and its USB-C input`}`,
+    detail: `Can't run: ${poweredBy(c)}, so the product is powered, but design.json has no usbBudgetMa, the mA its USB port gives (${USB_BUDGETS}), and ${unread ? `${unread}. Add usbBudgetMa if a USB port powers it too, or drop the check in rules.ts with { id: "usb-power", off: true } and hold the battery and its supply with a rule of its own` : `no line has role power-supply. Add usbBudgetMa, or give the line of the supply that powers it role power-supply and spec.outputA, the amps it puts out; or if one figure doesn't hold its supply (a battery, several rails), drop the check in rules.ts with { id: "usb-power", off: true } and check its supply with a rule of its own, as Ponder's power-budget holds its 5.1 V 3 A adapter and its USB-C input`}`,
   };
   const usb = "usbBudgetMa" in c.p ? num(c.p.usbBudgetMa) : undefined;
   if (usb !== undefined && !(usb > 0)) return { status: "fail", detail: `design.json's usbBudgetMa is ${JSON.stringify(c.p.usbBudgetMa)}, not a number of mA over 0` };
@@ -527,44 +686,83 @@ function usbPower(c: Ctx): Omit<Check, "id" | "title" | "scope"> {
   const each = all.map(({ l }) => ({ l, mA: num(l.spec.currentMa) }));
   const total = each.reduce((s, x) => s + x.mA * x.l.qtyPerUnit, 0), need = total * POWER_MARGIN;
   const items = list(each.map(({ l, mA }) => `${l.id} ${l.qtyPerUnit !== 1 ? `${typeof l.qtyPerUnit === "number" ? fmt(l.qtyPerUnit) : l.qtyPerUnit} x ` : ""}${fmt(mA)} mA`));
-  // What holds the draw: the lowest of the figures given, the port's budget, the supply's output and the input's rating;
-  // where two or more are the same, each of them. The others are named beside it.
+  // What holds the draw: the lowest of the figures given, the port's budget, the supply's output, the input's rating and
+  // a USB-C input's contract, where it is under its rating; where two or more are the same, each of them. The others
+  // are named beside it.
   const volts = supply ? num(supply.l.spec.outputV) : NaN, at = volts > 0 ? ` at its ${String(supply!.l.spec.outputV).trim()} V` : "";
   const given = (f: Figure) => `spec.${f.key} ${String(f.l.spec[f.key]).trim()}`;
-  type Held = { kind: "supply" | "input" | "usb"; mA: number; full: string; too: string; field: string };
+  const terms = (k: Contract) => k.pd ? `spec.pdV ${String(k.l.spec.pdV).trim()}, ${k.key ? `spec.${k.key} ${String(k.l.spec[k.key]).trim()}` : "no spec.pdA"}` : `spec.cc ${JSON.stringify(String(k.l.spec.cc).trim())}`;
+  // A USB-C contract is held where the draw is read at its voltage: not where the supply lists voltages, none the
+  // contract's (a 12 V adapter into a barrel jack beside it; a supply that plugs into the USB-C input and doesn't list
+  // it has failed above).
+  const other = supply ? outputVolts(supply.l) : undefined;
+  const gives = (k: Contract) => !other || offers(other.volts, k.v) || other.ranges.some(([lo, hi]) => k.v >= lo * 0.95 && k.v <= hi * 1.05) || !(other.volts.length || other.ranges.length);
+  const apart = contracts.filter((k) => !gives(k)), compared = contracts.filter(gives);
+  const shownAt = other ? [...other.volts.map((x) => fmt(x)), ...other.ranges.map(([lo, hi]) => `${fmt(lo)}-${fmt(hi)}`)].join("/") : "";
+  const notHeld = apart.map((k) => `${k.l.id}'s USB-C contract (${terms(k)}) is not held to the draw, as each line's spec.currentMa is read as drawn from ${supply!.l.id} at its ${shownAt} V, not at the ${fmt(k.v)} V ${k.l.id} gets: the check doesn't work out the current through it yet`);
+  // A contract under its input's rating holds the draw with the figures; one at or over it is named only where the draw
+  // is over it too.
+  const under = (k: Contract) => { const r = rated.find((x) => x.l === k.l); return !r || k.mA < r.mA - 1e-9; };
+  const held = compared.filter(under);
+  type Held = { kind: "supply" | "input" | "contract" | "usb"; mA: number; full: string; too: string; field: string; rd?: BomLine; named?: boolean };
+  const mk = (k: Contract): Held => {
+    const id = k.l.id, v = fmt(k.v);
+    if (!k.pd) return { kind: "contract", mA: k.mA, full: `the ${fmt(k.mA)} mA a USB-C source gives ${id} at most, at 5 V with only Rd on its CC pins (${terms(k)})`, too: `a USB-C source gives ${id} at most too, at 5 V with only Rd on its CC pins (${terms(k)})`, field: "", rd: k.l };
+    return k.key ? { kind: "contract", mA: k.mA, full: `the ${fmt(k.mA)} mA ${id} asks for at ${v} V by power delivery (${terms(k)})`, too: `${id} asks for too at ${v} V by power delivery (${terms(k)})`, field: `${id}'s spec.${k.key}` }
+      : { kind: "contract", mA: k.mA, full: `the ${fmt(k.mA)} mA ${id} gets at most at ${v} V by power delivery over a 3 A cable (${terms(k)})`, too: `${id} gets at most too at ${v} V by power delivery over a 3 A cable (${terms(k)})`, field: `${id}'s spec.pdA` };
+  };
   const figures: Held[] = [
     ...(usb !== undefined ? [{ kind: "usb" as const, mA: usb, full: `the ${fmt(usb)} mA of design.json's usbBudgetMa`, too: "", field: "usbBudgetMa" }] : []),
     ...(supply ? [{ kind: "supply" as const, mA: supply.mA, full: `the ${fmt(supply.mA)} mA ${supply.l.id} gives${at} (${given(supply)})`, too: `${supply.l.id} gives too${at} (${given(supply)})`, field: `${supply.l.id}'s spec.${supply.key}` }] : []),
     ...rated.map((r) => ({ kind: "input" as const, mA: r.mA, full: `the ${fmt(r.mA)} mA ${r.l.id} is rated for (${given(r)})`, too: `${r.l.id} is rated for too (${given(r)})`, field: `${r.l.id}'s spec.${r.key}` })),
+    ...held.map((k) => ({ ...mk(k), named: true })),
   ];
+  const every = [...figures, ...compared.filter((k) => !under(k)).map(mk)];
   const budget = Math.min(...figures.map((x) => x.mA)), holds = figures.filter((x) => x.mA === budget);
   const others = figures.filter((x) => x.mA !== budget).sort((a, b) => a.mA - b.mA);
   const of = holds[0].full + (holds.length > 1 ? `, which ${list(holds.slice(1).map((x) => x.too))}` : "") + (others.length ? `, under ${list(others.map((x) => x.full))}` : "");
-  // What to change: each figure the draw is over, the supply, the input or the port; the lines read as drawn at the
-  // supply's side, or through the input.
-  const ORDER = ["supply", "input", "usb"];
-  const over = (x: number) => figures.filter((f) => x > f.mA + 1e-9).sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));
-  const more = (x: number) => {
-    const o = over(x), kinds = ORDER.filter((k) => o.some((f) => f.kind === k));
-    const n = (k: string) => o.filter((f) => f.kind === k).length;
-    if (kinds.length === 1 && kinds[0] === "usb") return "design for a port that gives more";
-    if (kinds.length === 1 && kinds[0] === "input") return `use ${n("input") > 1 ? "inputs" : "an input"} rated for more`;
-    if (kinds.length === 1) return "use a supply that gives more";
-    return `use ${list(kinds.map((k) => (k === "supply" ? "a supply" : k === "usb" ? "a port" : n("input") > 1 ? "inputs" : "an input")))} that give more`;
+  // What to change: each figure the draw is over, the supply, the input, the USB-C contract or the port, and the fields
+  // to set; an input on Rd alone has none until it asks by power delivery, which it takes a controller to. The lines
+  // read as drawn at the supply's side, or through the input.
+  const ORDER = ["supply", "input", "contract", "usb"];
+  const over = (x: number) => every.filter((f) => x > f.mA + 1e-9).sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));
+  const more = (x: number, fields: boolean) => {
+    const o = over(x), rest = o.filter((f) => !f.rd), rd = o.filter((f) => f.rd);
+    const kinds = ORDER.filter((k) => rest.some((f) => f.kind === k)), n = (k: string) => rest.filter((f) => f.kind === k).length;
+    const use = !kinds.length ? "" : kinds.length === 1 && kinds[0] === "usb" ? "design for a port that gives more"
+      : kinds.length === 1 && kinds[0] === "input" ? `use ${n("input") > 1 ? "inputs" : "an input"} rated for more`
+      : kinds.length === 1 && kinds[0] === "contract" ? "ask for more by power delivery"
+      : kinds.length === 1 ? "use a supply that gives more"
+      : `use ${list(kinds.map((k) => (k === "supply" ? "a supply" : k === "usb" ? "a port" : k === "contract" ? (n(k) > 1 ? "USB-C contracts" : "a USB-C contract") : n(k) > 1 ? "inputs" : "an input")))} that give more`;
+    const set = use && fields ? ` and set ${list(rest.map((f) => f.field))} to ${rest.length > 1 ? "them" : "it"}` : "";
+    // On Rd alone a USB-C input gets no more than 3 A: more takes a power delivery controller that asks for it.
+    const unnamed = rd.filter((f) => !f.named);
+    const pd = rd.length ? `give ${list(rd.map((f) => f.rd!.id))} a power delivery controller that asks for more (spec.pdV and spec.pdA)` +
+      (unnamed.length ? `, as on Rd alone a USB-C source gives ${list(unnamed.map((f) => f.rd!.id))} at most ${fmt(USBC_RD_MA)} mA` : "") : "";
+    return [use + set, pd].filter(Boolean).join(", and ");
   };
-  const set = (x: number) => `set ${list(over(x).map((f) => f.field))} to ${over(x).length > 1 ? "them" : "it"}`;
-  const from = supply ? `from ${supply.l.id}${at}` : `through ${list(rated.map((r) => r.l.id), "or")}`;
+  const through = order([...rated.map((r) => r.l), ...held.map((k) => k.l)]);
+  const from = supply ? `from ${supply.l.id}${at}` : `through ${list(through, "or")}`;
   const side = holds.some((x) => x.kind !== "usb") ? ` (each line's spec.currentMa is read as drawn ${from}: give a part behind a regulator the current at its input)` : "";
   const verdict = need <= budget + 1e-9 ? { status: "pass" as const, said: `${fmt(need, budget)} mA with the ${POWER_MARGIN} margin, within ${of}` }
-    : total <= budget + 1e-9 ? { status: "flag" as const, said: `fits ${of}, but not with the ${POWER_MARGIN} margin (${fmt(need, budget)} mA): measure the first unit at its heaviest use, or ${more(need)}${side}` }
-    : { status: "fail" as const, said: `over ${of}: draw less, or ${more(total)} and ${set(total)}${side}` };
-  // An input that gives no rating leaves the draw held to the rest, and a person to check what it carries.
-  const status = verdict.status === "pass" && unrated.length ? "flag" as const : verdict.status;
-  // More pieces of input than one, where a rating holds, are read as each powering the product alone, carrying all it
-  // draws.
-  const inLines = [...rated.map((r) => r.l), ...unrated].sort((a, b) => c.bom.lines.indexOf(a) - c.bom.lines.indexOf(b));
+    : total <= budget + 1e-9 ? { status: "flag" as const, said: `fits ${of}, but not with the ${POWER_MARGIN} margin (${fmt(need, budget)} mA): measure the first unit at its heaviest use, or ${more(need, false)}${side}` }
+    : { status: "fail" as const, said: `over ${of}: draw less, or ${more(total, true)}${side}` };
+  // What a USB-C input leaves a person: its CC pins, where they say nothing the check can read; on Rd alone, a draw over
+  // default USB power that only a source advertising more owes it (up to the 3 A over which it fails); and a power
+  // delivery contract over 3 A, which takes a 5 A e-marked cable.
+  const calls = cIns.map((l) => [l, ccCall(l)] as const).filter((x): x is readonly [BomLine, string] => !!x[1]);
+  const rd = compared.filter((k) => !k.pd).map((k) => k.l), one = rd.length === 1;
+  const owed = rd.length && total > DEFAULT_USB_MA + 1e-9 && total <= USBC_RD_MA + 1e-9 ? `${list(rd.map((l) => l.id))} can't tell whether a source advertises 3 A, 1.5 A or default USB power (500 mA once a host configures it, 100 mA before) on ${one ? "its" : "their"} CC pins, as ${one ? "it has" : "they have"} only Rd on them, and the parts draw ${fmt(total, DEFAULT_USB_MA, 1500, USBC_RD_MA)} mA, which a source owes ${one ? "it" : "each"} only where it advertises ${total > 1500 + 1e-9 ? "3 A" : "1.5 A or 3 A"}: a laptop's port or a weaker charger may give less, and makers seldom say what a supply advertises. Load-test the first unit on the supply it ships with and say on the product that it needs it, or give ${one ? "it" : "them"} a power delivery controller (spec.pdV and spec.pdA)` : "";
+  const big = contracts.filter((k) => k.pd && k.mA > PD_CABLE_MA + 1e-9);
+  const cable = big.map((k) => `${k.l.id} asks for ${fmt(k.mA / 1000, PD_CABLE_MA / 1000)} A by power delivery (spec.${k.key} ${String(k.l.spec[k.key!]).trim()}): a USB-C source gives more than 3 A only over a 5 A e-marked cable, and the power delivery rules require it of a charger only at 20 V, above 60 W, so many give at most 3 A at other voltages: check that the supply and cable it ships with give it, or load-test the first unit`);
+  // An input that gives no rating leaves the draw held to the rest, and a person to check what it carries; so does
+  // each of these.
+  const status = verdict.status === "pass" && (unrated.length || calls.length || owed || big.length) ? "flag" as const : verdict.status;
+  // More pieces of input than one, where a rating or a contract holds, are read as each powering the product alone,
+  // carrying all it draws.
+  const inLines = [...new Set([...rated.map((r) => r.l), ...compared.map((k) => k.l), ...unrated])].sort((a, b) => c.bom.lines.indexOf(a) - c.bom.lines.indexOf(b));
   const pieces = inLines.reduce((n, l) => n + (l.qtyPerUnit > 0 ? l.qtyPerUnit : 0), 0);
-  const alone = rated.length && pieces > 1 ? `Each piece of ${list(inLines.map((l) => (l.qtyPerUnit > 1 ? `${l.id} (${l.qtyPerUnit} to a unit)` : l.id)))} is read as powering the product alone, carrying all it draws` : "";
+  const alone = (rated.length || compared.length) && pieces > 1 ? `Each piece of ${list(inLines.map((l) => (l.qtyPerUnit > 1 ? `${l.id} (${l.qtyPerUnit} to a unit)` : l.id)))} is read as powering the product alone, carrying all it draws` : "";
   // The bought lines that give no current: nothing electric in their spec, or, bought by the batch, a rating alone.
   const none = c.bom.lines.filter((l) => l.process === "buy" && !SOURCE_ROLES.includes(l.role) && !all.some((x) => x.l === l)).map((l) => l.id);
   return {
@@ -574,11 +772,16 @@ function usbPower(c: Ctx): Omit<Check, "id" | "title" | "scope"> {
       (stale ? `. design.json's controllerCurrentMa is not read, as ${list(each.map((x) => x.l.id))} ${each.length > 1 ? "give their" : "gives its"} own spec.currentMa: take it out` : "") +
       (alone ? `. ${alone}` : "") +
       (unrated.length ? `. ${UNRATED(unrated)}` : "") +
+      calls.map(([, x]) => `. ${x}`).join("") +
+      (owed ? `. ${owed}` : "") +
+      cable.map((x) => `. ${x}`).join("") +
+      notHeld.map((x) => `. ${x}`).join("") +
       (fed ? `. T${fed.slice(1)}` : "") +
       (unread ? `. T${unread.slice(1)}` : ""),
-    // What the problem is about: on a flag or a fail by the draw, the lines that draw (not one that gives 0); and an
-    // input that gives no rating, alone where the draw fits.
-    ...(status === "pass" ? {} : { lines: [...(verdict.status === "pass" ? [] : each.filter((x) => x.mA > 0).map((x) => x.l.id)), ...unrated.map((l) => l.id)] }),
+    // What the problem is about: on a flag or a fail by the draw, the lines that draw (not one that gives 0); an input
+    // that gives no rating, and a USB-C input a person is asked about, alone where the draw fits.
+    ...(status === "pass" ? {} : { lines: [...new Set([...(verdict.status === "pass" ? [] : each.filter((x) => x.mA > 0).map((x) => x.l.id)),
+      ...order([...unrated, ...calls.map(([l]) => l), ...(owed ? rd : []), ...big.map((k) => k.l)])])] }),
   };
 }
 

@@ -81,7 +81,9 @@ adapted from Anatomy by Ryan (https://github.com/wheresryan22/anatomy, MIT). Run
    a supply's line (role `power-supply`) gives `spec.outputA`, the amps one piece puts out (and, for a module the
    input feeds, a buck or boost converter, `spec.inputV`, its DC input voltage), and the line of the input the power
    comes in by (role `power-input`, a USB-C breakout or a barrel jack) `spec.ratingA`, the amps its maker rates it to
-   carry.
+   carry; a USB-C input gives `spec.cc` too ("Rd" where its page or schematic shows a 5.1 k from each CC pin to
+   ground, or "none"), or, with a power delivery controller, `spec.pdV` and `spec.pdA`, the voltage and current it
+   asks for, and a USB-C supply every voltage on its label in `spec.outputV`.
    Include fasteners, cables and feet: the small parts are where real builds fail. Run `A validate <slug>` until it
    passes. Before the CAD has built a print it lists that print's `volumeCm3` as pending rather than failing:
    fill it in from `A cad` (move 6) and validate again.
@@ -143,7 +145,7 @@ the detail; they reload the page after each `A figure`.
 **Engineer checks.** `A check <slug>` runs the built-in rules (they cover the keypad, each only where the product has the
 parts it holds, by their BOM roles, and is a keypad, which its switches and keycaps or design.json's key grid make; on any product `print-walls`
 names every printed part none of its walls holds, `bom-roles` finds `requiredRoles` in the BOM, and on any product
-something powers `usb-power` holds the lines' `spec.currentMa` to the lowest of its supply's `spec.outputA`, its input's `spec.ratingA` and `usbBudgetMa`, and `standards` says what selling it
+something powers `usb-power` holds the lines' `spec.currentMa` to the lowest of its supply's `spec.outputA`, its input's `spec.ratingA` or USB-C contract and `usbBudgetMa`, and `standards` says what selling it
 needs). For anything else, write the
 rules this product needs in `products/<slug>/rules.ts` as `export const rules = [{ id, title, needs, run }]`, where
 `needs` lists the design params a rule reads, `holds` (optional) the BOM roles of the parts it holds, so it runs only
