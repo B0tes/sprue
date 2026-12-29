@@ -48,7 +48,20 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   `usb-power` holds the draw to, and a supply module the input feeds (a buck or boost converter) its DC input voltage
   in `spec.inputV` (12, or "4.5-28 V DC"); the line with role `power-input`, the part the power comes in by (a USB-C receptacle
   or breakout, a barrel jack), gives what its maker rates one piece to carry, for it and the board it is on, in
-  `spec.ratingA` (3 for a 3 A breakout) or `spec.ratingMa`, which `usb-power` holds the draw to as well. A line bought by the batch (`qtyPerUnit` 0) is one only when it is
+  `spec.ratingA` (3 for a 3 A breakout) or `spec.ratingMa`, which `usb-power` holds the draw to as well (its carrying
+  rating, not a page's "up to 1.5 A" about its CC resistors, which only the source's advertisement sets). A USB-C
+  input (its `spec.connector` says USB-C or Type-C, which alone decides where given; with no connector, its name
+  does, or it gives `spec.cc` or `spec.pdV`; a Type C that says plug, cord, Europlug, CEE, mains, AC, EU, IEC or
+  Schuko is a Europlug, unless the line gives `spec.cc` or `spec.pdV`) says what is on its CC pins in `spec.cc`: "Rd"
+  where a 5.1 k runs from each CC pin to ground, one resistor per pin ("Rd" or the figure alone, or its maker's words
+  with the 5.1 k that say it is on each pin, as "5.1 k on CC1 and CC2", "5k1 on each CC pin" or "5.11 k per pin";
+  words that doubt it, say it isn't fitted, leave a pin empty, share one resistor between both pins or put it on one
+  alone are not Rd), or "none" (the whole field: "none", "no resistors", "nothing", "open"); or, with a power delivery
+  controller or trigger, the fixed voltage it asks for in `spec.pdV` (9; 5 to 48, and 4.5 and up is read as 5) and
+  the current in `spec.pdA` or `spec.pdMa` (read as 3 A, what a standard cable carries, where it gives none). A USB-C
+  supply says USB-C in its `spec.connector`, or in its name (not an A-to-C cable's; a bare "Type-C" connector says no
+  more than the name), and gives every fixed voltage on its label in `spec.outputV` (5.1, or "5/9/15/20"; a
+  programmable range beside them, as "PPS 3.3-21 V", is not read as one). A line bought by the batch (`qtyPerUnit` 0) is one only when it is
   the controller or gives a current (a `currentMa` other than 0, or a key for a current as above; a voltage rating
   alone, as a wire set's 300 V, isn't one), and then fails, since nothing counts it in a unit. A part with a radio
   gives `spec.radio` (`"2.4 GHz Wi-Fi + BT 4.2, on board"`), which `standards` reads; leave it out of a part with
@@ -295,7 +308,28 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   an adapter plugs into it; where the supply is a module the input feeds (a buck or boost converter, whose
   `spec.inputV` is DC: it doesn't say AC, every figure in it is under 60 V, and not all of them are its `outputV`'s),
   what comes in is what the module draws in, which the check doesn't work out yet, so the input is not read and the
-  check says so. A supply or an input beside a line with role
+  check says so. A USB-C input is held to its contract too, the most a USB-C source gives it (the Type-C spec's
+  tables, as ST's AN5225 and Microchip's AN1953 copy them): on Rd alone, 3 A at 5 V (Type-C Current 3.0 A, the most
+  without power delivery), named where it is under the input's rating or there is none; and since Rd alone can't
+  read whether a source advertises 3 A, 1.5 A or default USB power (500 mA for USB 2.0 once a host configures it,
+  100 mA before, which the check doesn't hold), a draw over 500 mA, up to
+  the 3 A over which it fails, is flagged, naming the input: a laptop's port or a weaker charger may give less, so
+  load-test the first unit on the supply it ships with, or give the input a power delivery controller. With one, what
+  it asks for (`spec.pdA`, or 3 A without it) at `spec.pdV` holds the same way; over 3 A is flagged, as only a 5 A
+  e-marked cable carries it and the power delivery rules require it of a charger only at 20 V, above 60 W, and over
+  5 A, a `pdV` under 4.5 or over 48 V, or a `pdV` or `pdA` that isn't a bare number over 0, fails. The supply that
+  plugs into the input (the one supply line, where it isn't a module the input feeds and says USB-C, or every input
+  is USB-C) gives an input held to a contract only the voltages its `outputV` lists (a current, a power or a version
+  beside them is not one): every USB-C source offers 5 V, so one that lists no 5 V figure (4.5 to 5.5) can't run for
+  an input getting 5 V (on Rd alone, or asking 5.5 V or less), as its `outputA` isn't its 5 V current, nor for a
+  controller asking for a voltage it doesn't list; one that lists 5 V but not what a controller asks for (within 5%,
+  or 4.5 to 5.5 where it asks for 5.5 V or less) fails; one that gives only a range, or lists no voltage, can't run;
+  and one that gives no `outputV` can't run for a controller asking more than 5.5 V. Where another input (a barrel
+  jack) takes a supply that lists voltages, none the contract's (a 12 V adapter), the draw is read at its voltage and
+  the contract isn't held, which the check says. The CC pins are read beside a battery and in front of a module too, where the contract isn't: a USB-C
+  input with nothing on them fails where a supply that says USB-C plugs into it, as a source turns its 5 V on only for a
+  sink it sees by Rd, and is flagged where none does, as an A-to-C cable (whose plug pulls CC up) still powers it;
+  and one that gives no `spec.cc`, or words the check can't read as Rd or none, is flagged, naming it. A supply or an input beside a line with role
   `battery` (its charger and the port it charges by) is not read, since the cell may give the peaks they don't and
   charges from them: the check holds the draw to `usbBudgetMa`, or can't run without it, and says so. It passes within the margin, flags a total within
   the budget but not the margin, fails over it or when a line that draws current gives no `currentMa`, and says
@@ -304,12 +338,12 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   keys; it flags an input that gives no rating (a breakout's maker often rates none), naming it, since the draw is
   not held to what it carries: give its rating or load-test the first unit. It can't run with more than one supply
   (two lines, or one of `qtyPerUnit` 2), since it can't tell which lines each feeds, with a supply line that isn't
-  one to a unit (`qtyPerUnit` 0 or a part of one) or a rated input line that isn't a whole number of pieces to one,
+  one to a unit (`qtyPerUnit` 0 or a part of one) or an input line held by its rating or its contract that isn't a whole number of pieces to one,
   and with neither a supply nor `usbBudgetMa`, which an input's rating doesn't replace, since it says what the input
   carries, not what comes into it; it names the bought lines that give no current, which it counts as drawing none, and on a flag or a
-  fail by the draw its `lines` are those that draw (over 0 mA), with any input that gives no rating, which alone are
-  its `lines` where the draw fits. A product one figure doesn't hold (a battery, a USB-C power
-  delivery contract, several rails) drops it (`{ id: "usb-power", off: true }`) and checks its supply with a rule of
+  fail by the draw its `lines` are those that draw (over 0 mA), with any input that gives no rating and any USB-C
+  input it flags, which alone are its `lines` where the draw fits. A product one figure doesn't hold (a battery,
+  several rails) drops it (`{ id: "usb-power", off: true }`) and checks its supply with a rule of
   its own, as Ponder's `power-budget` holds its 5.1 V 3 A adapter and its USB-C input together. The keypad's Pico gives its own, 96 mA from its datasheet, cited in the line's `notes`;
   design.json's `controllerCurrentMa`, a typical figure an older keypad gave and the check once doubled, is not
   read, and the check says to take it out. `standards` flags what selling the

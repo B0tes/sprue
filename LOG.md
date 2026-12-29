@@ -2,6 +2,51 @@
 
 Newest entry first. Each run adds one entry; Tobias can reply inline.
 
+## 2026-12-29 (the power check holds a USB-C input to what a USB-C source gives it)
+**Shipped:** the USB-C part of PLAN's item on engineer checks that fit any product.
+- `usb-power` now reads a USB-C power input by the Type-C rules. A line is one where its `spec.connector` says USB-C
+  or Type-C, or, with no connector, its name does, or it gives `spec.cc` or `spec.pdV`. The rules come from ST's
+  AN5225, Microchip's AN1953, TI's app notes and USB-IF's overview, and each fact was checked against its source
+  before the code was written.
+- Its CC pins go in `spec.cc`. "Rd", or the maker's words with the 5.1 k that say it is on each pin (as "5.1 k on
+  CC1 and CC2"), gets at most 3 A at 5 V, which then holds the draw beside the supply, the rating and `usbBudgetMa`.
+  A draw over 500 mA on Rd alone is flagged: Rd can't read whether a source advertises 3 A, 1.5 A or default USB
+  power, so a laptop port may give less, and the check asks for a load test on the supply it ships with, or a power
+  delivery controller.
+- "none" fails where a supply that says USB-C plugs into the input, as a source keeps its 5 V off until it sees Rd.
+  It is flagged where none does, as a USB-A charger through an A-to-C cable still powers it. Words that say a
+  resistor isn't fitted, is shared by both pins or sits on one pin alone (no power over an e-marked cable, or with
+  the plug flipped) are flagged as unread, and so is a USB-C input that gives no `spec.cc`.
+- A power delivery controller gives `spec.pdV` and `spec.pdA` (3 A where it gives none), which hold the draw at its
+  voltage. Over 3 A is flagged, since only a 5 A e-marked cable carries it, and over 5 A fails.
+- The supply that plugs into the input must list the voltage the input gets in `spec.outputV`. One that lists 5 V
+  but not the 9 V a controller asks for fails. One with no 5 V figure (every source offers 5 V), only a range, or no
+  voltage can't run. Beside a barrel jack whose adapter gives another voltage, the draw is read at that voltage and
+  the contract isn't held, which the check says.
+- `formats.md`, `run.md`, the README and Ponder's `design.md` say what the check holds. The keypad has no input line and Ponder
+  turns the check off, so neither result changes.
+- One deliberate change from the design note: the no-supply "Can't run" now lists "(a battery, several rails)" as
+  what one figure can't hold. It used to name a USB-C power delivery contract too, which the check now holds.
+
+**Checked:** the suite's 798 tests (793 pass here; the other 5 are the browser's 3D-view checks, which stall on this
+container's GPU, and CI's browser job passes). Lint (5 old warnings) and build pass. The keypad's seeded faults are 14 of 14 again on the new
+code, with 0 false alarms. 165 different faults planted in the check over four rounds, the later rounds aimed at each round
+of fixes. The last run of the 133 that still apply to the final code caught all 133. Each fault the tests missed
+along the way got a test, or, where it changed nothing, the dead code it pointed at was removed.
+**Review:** two rounds of reviewers, each finding checked by another. The first round confirmed 37 of 40. Among them:
+a contract hidden behind a lower rating left the advice incomplete; a range or an amp figure in `outputV` was read
+as voltages; a Europlug "Type C" read as USB-C; an A-to-C cable's name read as a USB-C supply. Refuted: the order
+of a check's lines, a source a comment cites, and a hypothetical in Ponder's notes. The second round confirmed 22 of
+23. Among them: CC words with a 5.1 k that don't say each pin were read as Rd; "No resistors fitted." wasn't read as
+none; a charger into a product whose inputs are all USB-C wasn't read as plugging into it; and PPS ranges were read
+as fixed voltages. Refuted: that the change to the no-supply text went unrecorded, which this entry and the PR now
+record.
+**Preview:** https://anatomy-2-git-claude-2026-12-29-usb-c-contract-b0tes-projects.vercel.app
+**PR:** #92, stacked on #91
+**Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product
+ok, seeded faults 14 of 14 caught with 0 false alarms. Ponder not yet (its whole-product check), $5,372.09 (+16.2%),
+28 run, 0 failed, 11 flagged, 12 skipped.
+
 ## 2026-12-28 (the power check holds the draw to the power input's rating)
 **Shipped:** the next part of PLAN's item on engineer checks that fit any product.
 - `usb-power` ("Power draw fits the supply") now reads the line with role `power-input`, the part the power comes in
