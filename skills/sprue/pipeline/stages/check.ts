@@ -451,6 +451,18 @@ function fedSupply(l: BomLine): string | undefined {
 const USBC_RD_MA = 3000, DEFAULT_USB_MA = 500, PD_CABLE_MA = 3000, PD_MAX_MA = 5000, PD_MIN_V = 4.5, PD_MAX_V = 48;
 /** What a power delivery controller asks for, in A or mA. */
 const PD_KEYS: Keys = [["pdA", 1000, "A", "3"], ["pdMa", 1, "mA", "3000"]];
+/** The fixed voltages the power delivery power rules oblige a USB-C charger to offer, each with the rating (its PDP, in
+ * W) over which it must: 9 V over 15 W, 15 V over 27 W and 20 V over 45 W (TI's SSZTB41), besides the 5 V every source
+ * offers; and on an EPR charger, 28 V over 100 W, 36 V over 140 W and 48 V over 180 W (USB-IF's PD 3.1 announcement),
+ * over an EPR cable (e-marked for 50 V and 5 A) and to a controller that asks for EPR mode (GRL's PD 3.1 notes). Each at
+ * up to the charger's rating over the voltage: 3 A at most, and up to 5 A at 20 V (above 60 W, over a 5 A e-marked
+ * cable; ST's AN5225, Table 8) and at EPR's voltages (TI's SLYP853). 12 V is optional, so many chargers don't offer it;
+ * EPR allows no optional fixed voltage, and an EPR charger must give any from 15 V up to its top one by its adjustable
+ * supply, AVS, at up to its rating over the voltage, 5 A at most, to a controller that asks for it (TI's SLYP853). */
+const PD_SPR: [number, number][] = [[9, 15], [15, 27], [20, 45]], PD_EPR: [number, number][] = [[28, 100], [36, 140], [48, 180]];
+/** Where the power rules oblige more than 3 A (TI's SLYP853): fixed 20 V above 60 W, EPR's fixed 28, 36 and 48 V, and
+ * from 15 V up an EPR charger's adjustable supply; its fixed 15 V stays at 3 A. */
+const MORE_3A = "the power rules oblige a USB-C charger to give more than 3 A only at 20 V (rated over 60 W, over a 5 A e-marked cable), at EPR's 28, 36 and 48 V, and from 15 V up by an EPR charger's adjustable supply (AVS), over an EPR cable (e-marked for 50 V and 5 A), to a controller that asks for EPR mode and AVS";
 /** A field's words with every dash read as a space, so "USB\u2011C" (a non-breaking hyphen, as Apple writes it) reads as
  * "USB-C" does. */
 const cWords = (v: unknown) => words(v).replace(/[\u2010-\u2015\u2212\uFE63\uFF0D]/g, " ").replace(/\s+/g, " ").trim();
@@ -539,6 +551,8 @@ function outputVolts(l: BomLine): { volts: number[]; ranges: [number, number][] 
 /** Whether a supply offers a voltage: 5 V (asked for as 5.5 or less, and power delivery asks for 4.5 or more) where it
  * lists one from 4.5 to 5.5 V, any other within 5%. */
 const offers = (out: number[], v: number) => out.some((x) => (v <= 5.5 ? x >= 4.5 && x <= 5.5 : Math.abs(x - v) <= 0.05 * v));
+/** A voltage a USB-C source gives only by EPR: over 20 V, where a 20 V figure doesn't offer it (past about 21.05 V). */
+const byEpr = (v: number) => v > 20 && !offers([20], v);
 
 function inputRatings(c: Ctx): { rated: Figure[]; unsaid: BomLine[]; contracts: Contract[] } | { fail: string; lines: string[] } | undefined {
   const own = c.bom.lines.filter((l) => l.role === "power-input");
@@ -583,9 +597,12 @@ const UNRATED = (ls: BomLine[]) => {
  * the lines with role power-input, either one powering it) and a USB-C input's contract (3 A at 5 V on Rd alone, or
  * what its power delivery controller asks for), design.json's usbBudgetMa, or the lowest of those given. A USB-C
  * input's CC pins, a draw over default USB power on Rd alone and a power delivery contract over 3 A are a person's
- * call; a USB-C supply in the BOM must give it power (Rd), and the supply that plugs into it list the voltage it gets. Each line says its own
- * draw in spec.currentMa (per piece, its datasheet's maximum or peak); a line that draws current by
- * its role or its spec but doesn't say how much fails, rather than counting as none. design.json's
+ * call; so is a power delivery contract over 5.5 V that no supply in the BOM plugs into, held to the charger the power
+ * rules oblige to give it (in front of a module the input feeds and beside a battery too), and one over 20 V (by more
+ * than 5%) that a supply in the BOM gives, only by EPR. A USB-C supply in the BOM must give it power (Rd), and the
+ * supply that plugs into it list the voltage it gets. Each line says its own draw in spec.currentMa (per piece, its
+ * datasheet's maximum or peak); a line that draws current by its role or its spec but doesn't say how much fails,
+ * rather than counting as none. design.json's
  * controllerCurrentMa, a typical figure an older keypad gave for its controller, is not read: the check says where
  * its figure goes. */
 function usbPower(c: Ctx): Omit<Check, "id" | "title" | "scope"> {
@@ -605,16 +622,25 @@ function usbPower(c: Ctx): Omit<Check, "id" | "title" | "scope"> {
   const own = c.bom.lines.filter((l) => l.role === "power-input"), cIns = own.filter((l) => usbC(l)), psuLines = c.bom.lines.filter((l) => l.role === "power-supply");
   const lone = psuLines.length === 1 && !fedSupply(psuLines[0]) ? psuLines[0] : undefined;
   const plug = lone && (cSource(lone) || cIns.length === own.length) ? lone : undefined, src = plug && cSource(plug) ? plug : undefined;
+  // The contracts the USB-C inputs ask for: those the draw is read through, or, in front of a module an input feeds and
+  // beside a battery, where it isn't, each input's all the same, as what it asks of the supply that plugs in is not the
+  // draw (the voltage, the charger it takes, the cable).
+  const asked = inputs ? contracts : own.map(contractOf).filter((k): k is Contract => !!k && !("fail" in k));
+  // Every USB-C source offers 5 V: a supply that lists no 5 V figure lists only some of what it offers.
+  const read = plug ? outputVolts(plug) : { volts: [], ranges: [] }, outV = read.volts, shownV = plug ? String(plug.spec.outputV ?? "").trim() : "";
+  // Beside a battery the one supply line is read as plugging into the inputs only where it is a USB-C source, saying
+  // USB-C and listing the 5 V every one offers (another, as a charger module, is the cell's own charger); it is held
+  // to the voltage a power delivery controller asks for (over 5.5 V), though not to the draw.
+  const into = plug && (!cell || (src && offers(outV, 5))) ? plug : undefined;
   const dead = cIns.find((l) => !filled(l.spec.pdV) && ccOf(l) === "none");
-  if (src && dead) return {
+  if (src && into && dead) return {
     status: "fail",
     detail: `${dead.id} has nothing on its CC pins (spec.cc ${JSON.stringify(String(dead.spec.cc).trim())}), so ${src.id}, a USB-C supply (${cSource(src)}), gives it no power: a USB-C source turns its 5 V on only for a sink it sees by Rd, a 5.1 k from each CC pin to ground. Use a USB-C input with them (spec.cc "Rd"), or one with a power delivery controller (spec.pdV and spec.pdA)`,
     lines: order([src, dead]),
   };
-  // Every USB-C source offers 5 V: a supply that lists no 5 V figure lists only some of what it offers.
-  const read = plug ? outputVolts(plug) : { volts: [], ranges: [] }, outV = read.volts, shownV = plug ? String(plug.spec.outputV ?? "").trim() : "";
   const srcV = /\d\s*v/i.test(shownV) ? shownV : `${shownV} V`, cur = `spec.${supply?.key ?? "outputA"}`;
-  for (const k of plug ? contracts : []) {
+  const volted = into ? (cell ? asked.filter((k) => k.v > 5.5) : contracts) : [];
+  for (const k of volted) {
     const ls = order([plug!, k.l]), p = plug!.id, id = k.l.id, asks = `${fmt(k.v)} V by power delivery (spec.pdV ${String(k.l.spec.pdV).trim()})`;
     // What the supply is to the input: a USB-C supply, or the one that plugs into it.
     const is = (it: boolean) => (src ? ", a USB-C supply," : `, the supply that plugs into ${it ? "it" : id},`);
@@ -647,7 +673,7 @@ function usbPower(c: Ctx): Omit<Check, "id" | "title" | "scope"> {
   }
   const fed = fedAt && supply ? `the rating of ${list(ins)} is not read, as ${supply.l.id} takes its power in at ${fedAt} (spec.inputV)${num(supply.l.spec.outputV) > 0 ? ` and gives it at ${String(supply.l.spec.outputV).trim()} V` : ""}: what comes in by ${list(ins, "or")} is what ${supply.l.id} draws in, not what it gives, which the check doesn't work out yet` : "";
   // A supply or an input beside a battery is not read: the cell may give the peaks they don't, and charges from them.
-  const what = [psus.length ? `the output of ${list(psus)}` : "", ins.length ? `the rating of ${list(ins)}` : ""].filter(Boolean);
+  const what = [psus.length ? (volted.length ? `the current ${list(psus)} gives (its voltage is held)` : `the output of ${list(psus)}`) : "", ins.length ? `the rating of ${list(ins)}` : ""].filter(Boolean);
   const unread = cell && what.length ? `${list(what)} ${what.length > 1 ? "are" : "is"} not read beside ${cell.id} (role battery), which may give the peaks ${many ? "they don't" : "it doesn't"} and charges from ${many ? "them" : "it"}` : "";
   if (!supply && !("usbBudgetMa" in c.p)) return {
     status: "fail",
@@ -709,6 +735,7 @@ function usbPower(c: Ctx): Omit<Check, "id" | "title" | "scope"> {
     const id = k.l.id, v = fmt(k.v);
     if (!k.pd) return { kind: "contract", mA: k.mA, full: `the ${fmt(k.mA)} mA a USB-C source gives ${id} at most, at 5 V with only Rd on its CC pins (${terms(k)})`, too: `a USB-C source gives ${id} at most too, at 5 V with only Rd on its CC pins (${terms(k)})`, field: "", rd: k.l };
     return k.key ? { kind: "contract", mA: k.mA, full: `the ${fmt(k.mA)} mA ${id} asks for at ${v} V by power delivery (${terms(k)})`, too: `${id} asks for too at ${v} V by power delivery (${terms(k)})`, field: `${id}'s spec.${k.key}` }
+      : byEpr(k.v) ? { kind: "contract", mA: k.mA, full: `the ${fmt(k.mA)} mA ${id} is read as asking for at ${v} V by power delivery (${terms(k)})`, too: `${id} is read as asking for too at ${v} V by power delivery (${terms(k)})`, field: `${id}'s spec.pdA` }
       : { kind: "contract", mA: k.mA, full: `the ${fmt(k.mA)} mA ${id} gets at most at ${v} V by power delivery over a 3 A cable (${terms(k)})`, too: `${id} gets at most too at ${v} V by power delivery over a 3 A cable (${terms(k)})`, field: `${id}'s spec.pdA` };
   };
   const figures: Held[] = [
@@ -753,11 +780,51 @@ function usbPower(c: Ctx): Omit<Check, "id" | "title" | "scope"> {
   const calls = cIns.map((l) => [l, ccCall(l)] as const).filter((x): x is readonly [BomLine, string] => !!x[1]);
   const rd = compared.filter((k) => !k.pd).map((k) => k.l), one = rd.length === 1;
   const owed = rd.length && total > DEFAULT_USB_MA + 1e-9 && total <= USBC_RD_MA + 1e-9 ? `${list(rd.map((l) => l.id))} can't tell whether a source advertises 3 A, 1.5 A or default USB power (500 mA once a host configures it, 100 mA before) on ${one ? "its" : "their"} CC pins, as ${one ? "it has" : "they have"} only Rd on them, and the parts draw ${fmt(total, DEFAULT_USB_MA, 1500, USBC_RD_MA)} mA, which a source owes ${one ? "it" : "each"} only where it advertises ${total > 1500 + 1e-9 ? "3 A" : "1.5 A or 3 A"}: a laptop's port or a weaker charger may give less, and makers seldom say what a supply advertises. Load-test the first unit on the supply it ships with and say on the product that it needs it, or give ${one ? "it" : "them"} a power delivery controller (spec.pdV and spec.pdA)` : "";
-  const big = contracts.filter((k) => k.pd && k.mA > PD_CABLE_MA + 1e-9);
-  const cable = big.map((k) => `${k.l.id} asks for ${fmt(k.mA / 1000, PD_CABLE_MA / 1000)} A by power delivery (spec.${k.key} ${String(k.l.spec[k.key!]).trim()}): a USB-C source gives more than 3 A only over a 5 A e-marked cable, and the power delivery rules require it of a charger only at 20 V, above 60 W, so many give at most 3 A at other voltages: check that the supply and cable it ships with give it, or load-test the first unit`);
+  // A power delivery contract over 5.5 V that no supply in the BOM plugs into gets what the charger a person brings
+  // offers: the power rules oblige a charger to offer its voltage, and give its current, only from a rating (its PDP).
+  // It is held so in front of a module the input feeds and beside a battery too, where the draw isn't read through it.
+  // Where a supply is in the BOM already, a charger can't go in beside it (the check holds the draw to one supply;
+  // beside a battery it reads a supply as plugging in only where it is the one supply line, says USB-C and lists 5 V);
+  // the one there may be it, where it says it gives the voltage and the current asked.
+  const ask = (k: Contract) => !psuLines.length ? "list the charger it ships with in the BOM (role power-supply, spec.connector USB-C, every voltage on its label in spec.outputV), or say on the product which charger it needs"
+    : `say on the product which charger it needs (${cell ? "beside a battery the check reads a supply as plugging into it only where it is the one supply line, isn't a module it feeds (spec.inputV), says USB-C and lists 5 V" : "the check holds the draw to one supply, so a second can't go in the BOM"})` +
+      (lone && (supply?.mA ?? 0) >= k.mA - 1e-9 && offers(outputVolts(lone).volts, k.v) ? `, or if ${lone.id} is that charger, give it spec.connector USB-C` : "");
+  const charger = (k: Contract): string | undefined => {
+    if (into || k.v <= 5.5) return undefined;
+    const id = k.l.id, a = k.mA / 1000, v = fmt(k.v), more = k.mA > PD_CABLE_MA + 1e-9, near = ([x]: [number, number]) => offers([x], k.v);
+    // With no spec.pdA it is read as asking 3 A, the most over a cable that isn't e-marked, which gives nothing that only
+    // EPR gives (past about 21.05 V; SPR's programmable supply reaches 21 V over one).
+    const lead = `${id} asks for ${v} V ${k.key ? `at ${fmt(a, PD_CABLE_MA / 1000)} A by power delivery (${terms(k)})` : byEpr(k.v) ? `by power delivery (${terms(k)}, read as 3 A)` : `by power delivery and gets at most 3 A over a 3 A cable (${terms(k)})`}, and no supply in the BOM plugs into it`;
+    // More than 3 A at the voltage asked: from 15 V up only an EPR charger is bound to give it, by its adjustable supply.
+    const none = `${MORE_3A}, so ${k.v >= 15 ? "only an EPR charger is bound to give" : "none is bound to give"} ${fmt(a, PD_CABLE_MA / 1000)} A at ${v} V${k.v >= 15 ? ", and only that way" : ""}`;
+    const spr = PD_SPR.find(near), epr = PD_EPR.find(near);
+    // A voltage the rules don't fix: over 20 V, only an EPR charger's adjustable supply gives it; under, many don't.
+    if (!spr && !epr) return `${lead}: ` + (k.v > 20 ? `no USB-C charger offers ${v} V as a fixed voltage, as the power rules give fixed voltages up to 20 V and EPR's 28, 36 and 48 V: only an EPR charger's adjustable supply (AVS, from 15 V up to its top voltage, 28 V over 100 W, 36 V over 140 W or 48 V over 180 W) gives it, over an EPR cable (e-marked for 50 V and 5 A), to a controller that asks for EPR mode and AVS, and on any other charger ${id}'s controller gets a lower voltage or no power, by its make: ${ask(k)}, or ask for one they oblige (spec.pdV 9, 15 or 20, or 28, 36 or 48 from an EPR charger)`
+      : `${v} V is not one of the fixed voltages the power rules oblige a USB-C charger to offer (5, 9, 15 and 20 V, and 28, 36 and 48 V on an EPR charger), so many don't, and ${id}'s controller then gets a lower one or no power, by its make${more ? `; and ${none}` : ""}: ${ask(k)}, or ask for one they oblige (spec.pdV 9, 15 or 20${more ? ", 20 for more than 3 A" : ""})`);
+    const [x, over] = (spr ?? epr)!;
+    if (x < 20 && more) return `${lead}: ${none}: ${ask(k)}, or ask for 3 A or less (spec.${k.key})`;
+    // The rating it takes, read to as many decimals as keep it off the rating it must be over and 60 W (5 A at 20 V).
+    const w = x * a, rating = w > over + 1e-9 ? `rated ${fmt(w, over, 60)} W or more` : `rated over ${fmt(over)} W`;
+    const wire = epr ? " and that cable" : more ? " and a 5 A e-marked cable" : "";
+    return `${lead}: ${epr ? `${fmt(x)} V is an EPR voltage, which the power rules oblige only an EPR charger rated over ${fmt(over)} W to offer, at up to its rating over ${fmt(x)} V (5 A at most), and only over an EPR cable (e-marked for 50 V and 5 A) to a controller that asks for EPR mode`
+      : `the power rules oblige a USB-C charger to offer ${fmt(x)} V only where it is rated over ${fmt(over)} W, at up to its rating over ${fmt(x)} V (${x === 20 ? "3 A, or 5 A above 60 W over a 5 A e-marked cable" : "3 A at most"})`}, so ${id} needs one ${rating}${wire}; on a smaller one ${id}'s controller gets a lower voltage or no power, by its make: ${ask(k)}` +
+      (k.key || !(w > over + 1e-9) || (compared.includes(k) && total >= PD_CABLE_MA - 1e-9) ? "" : ", or give spec.pdA, the current its controller asks for, which may take a smaller one");
+  };
+  const rules = asked.map((k) => [k, charger(k)] as const).filter((x): x is readonly [Contract, string] => !!x[1]);
+  // A supply in the BOM gives a voltage over 20 V (by more than 5%) only by EPR, over an EPR cable, to a controller that
+  // asks for EPR mode.
+  // A voltage that isn't one of EPR's fixed ones comes only by its adjustable supply, to a controller that asks for it.
+  const epr = into ? asked.filter((k) => byEpr(k.v)) : [];
+  const eprCable = epr.map((k) => {
+    const fixed = PD_EPR.some(([x]) => offers([x], k.v)), v = fmt(k.v);
+    return `${k.l.id} asks for ${v} V by power delivery (spec.pdV ${String(k.l.spec.pdV).trim()}): a USB-C source gives a voltage over 20 V only by EPR, over an EPR cable (e-marked for 50 V and 5 A), to a controller that asks for EPR mode` +
+      (fixed ? ": check that the cable it ships with is one" : `, and ${v} V, which isn't one of EPR's fixed 28, 36 and 48 V, only by its adjustable supply (AVS), to a controller that asks for AVS too: check that the cable it ships with is one and that ${k.l.id}'s controller asks for AVS`) + ", or load-test the first unit";
+  });
+  const big = asked.filter((k) => k.pd && k.mA > PD_CABLE_MA + 1e-9 && !rules.some(([r]) => r === k));
+  const cable = big.map((k) => `${k.l.id} asks for ${fmt(k.mA / 1000, PD_CABLE_MA / 1000)} A by power delivery (spec.${k.key} ${String(k.l.spec[k.key!]).trim()}): a USB-C source gives more than 3 A only over a 5 A e-marked cable, and ${MORE_3A.replace("the power rules oblige a USB-C charger", "the power delivery rules oblige a charger")}, so many give at most 3 A at other voltages: check that the supply and cable it ships with give it, or load-test the first unit`);
   // An input that gives no rating leaves the draw held to the rest, and a person to check what it carries; so does
   // each of these.
-  const status = verdict.status === "pass" && (unrated.length || calls.length || owed || big.length) ? "flag" as const : verdict.status;
+  const status = verdict.status === "pass" && (unrated.length || calls.length || owed || big.length || rules.length || epr.length) ? "flag" as const : verdict.status;
   // More pieces of input than one, where a rating or a contract holds, are read as each powering the product alone,
   // carrying all it draws.
   const inLines = [...new Set([...rated.map((r) => r.l), ...compared.map((k) => k.l), ...unrated])].sort((a, b) => c.bom.lines.indexOf(a) - c.bom.lines.indexOf(b));
@@ -775,13 +842,15 @@ function usbPower(c: Ctx): Omit<Check, "id" | "title" | "scope"> {
       calls.map(([, x]) => `. ${x}`).join("") +
       (owed ? `. ${owed}` : "") +
       cable.map((x) => `. ${x}`).join("") +
+      rules.map(([, x]) => `. ${x}`).join("") +
+      eprCable.map((x) => `. ${x}`).join("") +
       notHeld.map((x) => `. ${x}`).join("") +
       (fed ? `. T${fed.slice(1)}` : "") +
       (unread ? `. T${unread.slice(1)}` : ""),
     // What the problem is about: on a flag or a fail by the draw, the lines that draw (not one that gives 0); an input
     // that gives no rating, and a USB-C input a person is asked about, alone where the draw fits.
     ...(status === "pass" ? {} : { lines: [...new Set([...(verdict.status === "pass" ? [] : each.filter((x) => x.mA > 0).map((x) => x.l.id)),
-      ...order([...unrated, ...calls.map(([l]) => l), ...(owed ? rd : []), ...big.map((k) => k.l)])])] }),
+      ...order([...unrated, ...calls.map(([l]) => l), ...(owed ? rd : []), ...big.map((k) => k.l), ...rules.map(([k]) => k.l), ...epr.map((k) => k.l)])])] }),
   };
 }
 
