@@ -62,7 +62,7 @@
       "id": "power-budget",
       "title": "5 V load fits the supply with margin",
       "status": "flag",
-      "detail": "2086 mA worst case with the amp at full output and the light bar white (pi 635, camera 250, amp 738, mics 1, cameraLed 10, muteLed 7, statusLeds 432, buttonLed 13) x1.25 = 2607 mA vs 3000 mA (supply 3000, USB-C input 3000). Camera figure is an allowance: Raspberry Pi publishes none. Amp efficiency 85 % is an estimate for 4 ohm. The USB-C input figure has no source: 3 A is what USB-C receptacles are built for; Adafruit gives no current rating for the 4090 breakout, only that its 5.1 k CC resistors ask the source for up to 1.5 A by default. Load-test the first unit at full volume, light bar white and camera streaming.",
+      "detail": "2086 mA worst case with the amp at full output and the light bar white (pi 635, camera 250, amp 738, mics 1, cameraLed 10, muteLed 7, statusLeds 432, buttonLed 13) x1.25 = 2607 mA vs 3000 mA (supply 3000, USB-C input 3000). Camera figure is an allowance: Raspberry Pi publishes none. Amp efficiency 85 % is an estimate for 4 ohm. The USB-C input figure has no source: the Type-C spec rates the connector for 5 A, but Adafruit gives no current rating for the 4090 breakout or its connector, so 3 A, the most a source gives at 5 V without power delivery, is taken as a cautious figure; its 5.1 k CC resistors, one on each pin, ask a source for nothing but let it see a sink, and what the source then owes (default USB power, 1.5 A or 3 A at 5 V) is what it advertises on its own CC pins, which the breakout doesn't read. Load-test the first unit at full volume, light bar white and camera streaming.",
       "scope": "assembly"
     },
     {
