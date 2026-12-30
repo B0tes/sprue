@@ -2,6 +2,52 @@
 
 Newest entry first. Each run adds one entry; Tobias can reply inline.
 
+## 2026-12-30 (the power check names the charger a power delivery input takes)
+**Shipped:** the power rules part of PLAN's item on engineer checks that fit any product, and Ponder's note.
+- A USB-C input with a power delivery controller that no supply in the BOM plugs into is now flagged with the
+  charger it takes, by the power delivery power rules. A charger has to offer 9 V only where it is rated over 15 W,
+  15 V over 27 W and 20 V over 45 W, each at up to its rating over the voltage (3 A at most, and 5 A at 20 V above
+  60 W over a 5 A e-marked cable). On an EPR charger it is 28, 36 and 48 V over 100, 140 and 180 W, over an EPR
+  cable, to a controller that asks for EPR mode. So 9 V at 2 A takes a charger rated 18 W or more, and the flag says
+  that a smaller one leaves the controller a lower voltage or none. The numbers come from TI's SSZTB41 and SLYP853,
+  ST's AN5225, USB-IF's PD 3.1 announcement and GRL's notes, each checked against its source.
+- A voltage the rules don't fix (12 V) is flagged as many chargers don't offer it. Over 20 V such a voltage (24 V)
+  comes only from an EPR charger's adjustable supply (AVS), which the flag says. More than 3 A no charger is bound to
+  give under 15 V, and from 15 V up to under 20 V only an EPR charger, by AVS.
+- The remedy is to list the charger in the BOM, or, where a supply is there already (a barrel jack's adapter, a buck
+  converter), to say on the product which charger it needs. The flag is raised in front of a module the input feeds
+  and beside a battery too, where the draw isn't read through the input.
+- A supply in the BOM that gives a controller more than 20 V (past where 20 V is within 5% of the ask) is flagged:
+  it gives that only by EPR, over an EPR cable, to a controller that asks for EPR mode, and by AVS where EPR doesn't
+  fix the voltage. Beside a battery, a USB-C supply that plugs in is now held to the voltage asked.
+- Ponder's `inputConnectorRatingNote` was wrong twice. It said 3 A is what USB-C receptacles are built for, but the
+  Type-C spec rates the connector for 5 A (USB-IF's overview). It said the breakout's 5.1 k resistors ask the source
+  for 1.5 A, but they ask for nothing: they only let a source see a sink. The note now says that Adafruit rates
+  neither the 4090 nor its connector, so 3 A is kept as a cautious figure. Ponder's score doesn't change.
+- Deferred: a battery's own currents, which `limits.ts` puts out of Sprue's reach, and would be a larger change.
+
+**Checked:** the full suite, 799 tests: 794 pass, and the 5 browser tests of the 3D view stall on this machine's GPU
+(CI's browser job passes them); lint (0 errors) and build pass; the keypad's seeded faults, 14 of 14 caught with 0
+false alarms; 115 faults planted in the new code over five rounds, all 67 that still apply caught.
+**Review:** three rounds of reviewers, each finding checked by another, and a last check of the third round's fixes.
+The first round confirmed 14 of 23, 7 more in part, and refuted 1. Among them: an ask over 3 A at 12 V lost its cable
+warning; a needed rating just over a threshold printed as the threshold; the remedy told a product with an adapter to
+list a second supply, which can't run; and Ponder's note still called 3 A what a receptacle is built for. The second
+round confirmed 11 of 13 (2 in part): EPR chargers must give any voltage from 15 V by AVS, so "none is bound" was
+wrong at 15 V; beside a battery the charger flag fired but the listed supply wasn't held; and some numbers were
+credited to the wrong source. The third round confirmed 10 of 11 (1 in part): a charger module beside a battery was
+read as the wall charger, a 15 V EPR supply was said to owe more than 3 A, and voltages from 15 to 20 V were said to
+come only from EPR. The last check confirmed those fixes and found four small faults, all fixed: beside a battery, a
+USB-C input with nothing on its CC pins failed on the cell's own charger module, where the rule gives a flag; the
+battery reason left out a module the input feeds; the "give spec.pdA" remedy was dropped where the draw doesn't go
+through the input; and `formats.md` said only an EPR charger gives more than 3 A from 15 V up, leaving out 20 V above
+60 W.
+**Preview:** https://anatomy-2-git-claude-2026-12-30-pd-rules-b0tes-projects.vercel.app
+**PR:** #93, stacked on #92
+**Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product
+ok, seeded faults 14 of 14 caught with 0 false alarms. Ponder not yet (its whole-product check), $5,372.09 (+16.2%),
+28 run, 0 failed, 11 flagged, 12 skipped.
+
 ## 2026-12-29 (the power check holds a USB-C input to what a USB-C source gives it)
 **Shipped:** the USB-C part of PLAN's item on engineer checks that fit any product.
 - `usb-power` now reads a USB-C power input by the Type-C rules. A line is one where its `spec.connector` says USB-C

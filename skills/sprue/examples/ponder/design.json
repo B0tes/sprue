@@ -201,7 +201,7 @@
     "supplyRatingMa": 3000,
     "inputConnectorRatingMa": 3000,
     "inputConnectorRatingVerified": 0,
-    "inputConnectorRatingNote": "3 A is what USB-C receptacles are built for; Adafruit gives no current rating for the 4090 breakout, only that its 5.1 k CC resistors ask the source for up to 1.5 A by default",
+    "inputConnectorRatingNote": "the Type-C spec rates the connector for 5 A, but Adafruit gives no current rating for the 4090 breakout or its connector, so 3 A, the most a source gives at 5 V without power delivery, is taken as a cautious figure; its 5.1 k CC resistors, one on each pin, ask a source for nothing but let it see a sink, and what the source then owes (default USB power, 1.5 A or 3 A at 5 V) is what it advertises on its own CC pins, which the breakout doesn't read",
     "usbContactOhm": 0.03,
     "baseFeedLengthMm": 120,
     "baseFeedOhmPerM": 0.053,

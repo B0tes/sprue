@@ -316,22 +316,47 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   the 3 A over which it fails, is flagged, naming the input: a laptop's port or a weaker charger may give less, so
   load-test the first unit on the supply it ships with, or give the input a power delivery controller. With one, what
   it asks for (`spec.pdA`, or 3 A without it) at `spec.pdV` holds the same way; over 3 A is flagged, as only a 5 A
-  e-marked cable carries it and the power delivery rules require it of a charger only at 20 V, above 60 W, and over
-  5 A, a `pdV` under 4.5 or over 48 V, or a `pdV` or `pdA` that isn't a bare number over 0, fails. The supply that
-  plugs into the input (the one supply line, where it isn't a module the input feeds and says USB-C, or every input
-  is USB-C) gives an input held to a contract only the voltages its `outputV` lists (a current, a power or a version
-  beside them is not one): every USB-C source offers 5 V, so one that lists no 5 V figure (4.5 to 5.5) can't run for
-  an input getting 5 V (on Rd alone, or asking 5.5 V or less), as its `outputA` isn't its 5 V current, nor for a
-  controller asking for a voltage it doesn't list; one that lists 5 V but not what a controller asks for (within 5%,
-  or 4.5 to 5.5 where it asks for 5.5 V or less) fails; one that gives only a range, or lists no voltage, can't run;
-  and one that gives no `outputV` can't run for a controller asking more than 5.5 V. Where another input (a barrel
-  jack) takes a supply that lists voltages, none the contract's (a 12 V adapter), the draw is read at its voltage and
-  the contract isn't held, which the check says. The CC pins are read beside a battery and in front of a module too, where the contract isn't: a USB-C
-  input with nothing on them fails where a supply that says USB-C plugs into it, as a source turns its 5 V on only for a
-  sink it sees by Rd, and is flagged where none does, as an A-to-C cable (whose plug pulls CC up) still powers it;
-  and one that gives no `spec.cc`, or words the check can't read as Rd or none, is flagged, naming it. A supply or an input beside a line with role
-  `battery` (its charger and the port it charges by) is not read, since the cell may give the peaks they don't and
-  charges from them: the check holds the draw to `usbBudgetMa`, or can't run without it, and says so. It passes within the margin, flags a total within
+  e-marked cable carries it and the power delivery rules require it of a charger only at 20 V, above 60 W, at EPR's
+  28, 36 and 48 V, and from 15 V up by an EPR charger's adjustable supply (AVS); and over 5 A, a `pdV` under 4.5 or
+  over 48 V, or a `pdV` or `pdA` that isn't a bare number over 0, fails. The supply that plugs into the input (the one
+  supply line, where it isn't a module the input feeds and says USB-C, or every input is USB-C) gives an input held to
+  a contract only the voltages its `outputV` lists (a current, a power or a version beside them is not one): every
+  USB-C source offers 5 V, so one that lists no 5 V figure (4.5 to 5.5) can't run for an input getting 5 V (on Rd
+  alone, or asking 5.5 V or less), as its `outputA` isn't its 5 V current, nor for a controller asking for a voltage
+  it doesn't list; one that lists 5 V but not what a controller asks for (within 5%, or 4.5 to 5.5 where it asks for
+  5.5 V or less) fails; one that gives only a range, or lists no voltage, can't run; and one that gives no `outputV`
+  can't run for a controller asking more than 5.5 V. Where the supply that plugs in gives what a controller asks over
+  20 V, past where 20 V is within 5% of the ask (about 21.05 V), it gives it only by EPR, over an EPR cable (e-marked
+  for 50 V and 5 A), to a controller that asks for EPR mode, and a voltage that isn't one of EPR's fixed 28, 36 and
+  48 V only by its adjustable supply (AVS), to a controller that asks for AVS too, which is flagged. Where no supply
+  in the BOM plugs into the input (in front of a module the input feeds and beside a battery too), a controller asking
+  more than 5.5 V is flagged with the charger it takes, by the power delivery power rules (TI's SSZTB41 gives the
+  voltages to 20 V, ST's AN5225 their currents, USB-IF's PD 3.1 announcement EPR's voltages, TI's SLYP853 their
+  currents and AVS, and GRL's PD 3.1 notes the EPR cable and mode): a USB-C charger has to offer 9 V only where it is
+  rated over 15 W, 15 V over 27 W and 20 V over 45 W, and on an EPR charger, over an EPR cable and to a controller
+  that asks for EPR mode, 28 V over 100 W, 36 V over 140 W and 48 V over 180 W, each at up to its rating over the
+  voltage (3 A at most, and up to 5 A at 20 V above 60 W, over a 5 A e-marked cable, and at EPR's), so the input needs
+  one rated over that and for what it asks (9 V at 2 A, 18 W), each voltage read as a supply that lists it is (within
+  5% of what the controller asks); a voltage the rules don't oblige (12 V, within 5% of none of those) is flagged as
+  many chargers don't offer it, and over 3 A as none is bound to give it under 15 V, and from 15 V up to under 20 V
+  only an EPR charger, by its adjustable supply (AVS), which it must give from 15 V up to its top voltage at up to its
+  rating over the voltage (5 A at most), over an EPR cable, to a controller that asks for EPR mode and AVS (its fixed
+  15 V stays at 3 A); and over 20 V a voltage EPR doesn't fix (24 V) comes only by that adjustable supply. With no
+  `spec.pdA` the ask is read as 3 A, the most over a 3 A cable, which gives nothing that only EPR gives (past about
+  21.05 V). The charger is asked for in the BOM where no supply is there, and on the product where one is, as the
+  check holds the draw to one supply, and beside a battery reads a supply as plugging into the input only where it is
+  the one supply line, isn't a module the input feeds, says USB-C and lists 5 V (another there, as a charger module,
+  is the cell's own charger, and a USB-C input with nothing on its CC pins is flagged beside it, not failed). Where
+  another input (a barrel jack) takes a supply that lists voltages, none the contract's (a 12 V adapter), the draw is
+  read at its voltage and the contract isn't held, which the check says. The CC pins are read beside a battery and in
+  front of a module too, where the contract isn't: a USB-C input with nothing on them fails where a supply that says
+  USB-C plugs into it, as a source turns its 5 V on only for a sink it sees by Rd, and is flagged where none does, as
+  an A-to-C cable (whose plug pulls CC up) still powers it; and one that gives no `spec.cc`, or words the check can't
+  read as Rd or none, is flagged, naming it. A supply or an input beside a line with role `battery` (its charger and
+  the port it charges by) is not read, since the cell may give the peaks they don't and charges from them (a USB-C
+  supply that plugs into a power delivery input there is still held to the voltage it asks over 5.5 V, and to EPR's
+  cable, and the check says so): the check holds the draw to `usbBudgetMa`, or can't run without it, and says so. It
+  passes within the margin, flags a total within
   the budget but not the margin, fails over it or when a line that draws current gives no `currentMa`, and says
   what to change (each of the supply, the input and the port the draw is over, and the field to set); it fails a
   supply that gives no output, and a supply or an input whose figure isn't a bare number over 0 or that gives both
