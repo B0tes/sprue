@@ -1590,7 +1590,7 @@
     }
   ],
   "inputs": {
-    "bom.json": "24b5d0b9ffa44e35b3d8ce19a7028754dcfdf4e17f4307fb36b9fa1ed546cb3f",
+    "bom.json": "89070781483066f3c55d91ebf95b57c218e9a596ebd9369119390279c81b81ce",
     "catalog.json": "07be7ede7717ff59b6bba26353cd23be02c4569cedcf64578011100e32928dac",
     "sprue:rates.json": "1d2a863e944599e12efcfd4a42a4505fc3c37c904773af8fcb95ce61e18b7863",
     "design.json's firstArticleUnits": "2"
