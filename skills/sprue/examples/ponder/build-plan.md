@@ -277,4 +277,4 @@ In production/ these sit next to this plan; in the product folder they are at th
 - Lens shutter slider: `shutter.stl` (`fab/shutter.stl`)
 - Light-bar diffuser: `diffuser.stl` (`fab/diffuser.stl`)
 
-<!-- sprue: written from quotes.json 634e2813acca22cea63b258977954ae3db4be9f6ba8e2fd0a514780899c6c3de, design.json 295f1f086d141d87c768e0b1cc9f8177fa97ea0b853aa9d1b53d0c71b9cf8930 -->
+<!-- sprue: written from quotes.json 46700b6d4bfee15c631f58d75611bb06d1177513272ea446b0b8d8801bc77330, design.json 5d5d1408118b742ff86bc7ece2d75e3e2f64a5400f321a9a255f2221af061bbf -->

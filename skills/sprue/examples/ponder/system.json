@@ -1,7 +1,7 @@
 {
   "slug": "ponder",
   "ok": false,
-  "generatedAt": "2026-12-31T08:28:06+00:00",
+  "generatedAt": "2026-12-31T08:47:44+00:00",
   "parts": 62,
   "envelopes": 56,
   "minClearanceMm": 0.2,
@@ -3276,5 +3276,5 @@
     "design.json params": "e933e0acd9645e01b399e6df87ffc3c1a975179d5f689c5164b80eb0d3e1803d",
     "bom.json for one unit": "185cfa65500f6982c5341d3357c9eaf5dc61f51ee10211f9b69504509b94be7d"
   },
-  "seconds": 129.2
+  "seconds": 100.4
 }
