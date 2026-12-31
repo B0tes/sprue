@@ -369,7 +369,11 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   fail by the draw its `lines` are those that draw (over 0 mA), with any input that gives no rating and any USB-C
   input it flags, which alone are its `lines` where the draw fits. A product one figure doesn't hold (a battery,
   several rails) drops it (`{ id: "usb-power", off: true }`) and checks its supply with a rule of
-  its own, as Ponder's `power-budget` holds its 5.1 V 3 A adapter and its USB-C input together. The keypad's Pico gives its own, 96 mA from its datasheet, cited in the line's `notes`;
+  its own. Each line gives its own current, with its source in the line's `notes`: the keypad's Pico 96 mA from its
+  datasheet, and Ponder's parts theirs (its Pi 635 mA, the most a review measured running SBC Bench, and its amp
+  738 mA, its average at full output), which its own `head-voltage` rule reads too, scaling the amp's and the light
+  bar's by their caps in typical use and the amp's by its sine peaks at the worst, so the drop up its arm starts from
+  the figures the check holds to its 5.1 V 3 A adapter;
   design.json's `controllerCurrentMa`, a typical figure an older keypad gave and the check once doubled, is not
   read, and the check says to take it out. `standards` flags what selling the
   product needs: each transmitter's FCC ID and the radio directive for a line with `spec.radio`, a USB keyboard's,

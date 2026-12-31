@@ -470,9 +470,9 @@ test("every rule of Ponder's rules.ts says its scope", async () => {
   const of = (scope: string) => rules.filter((r) => "scope" in r && r.scope === scope).map((r) => r.id).sort();
   assert.deepEqual(of("part"), ["camera-focus-resolution", "camera-fov", "mic-mute", "pin-map", "print-skins", "print-walls", "small-parts", "standards"]);
   assert.deepEqual(of("assembly"), ["amp-speaker", "arm-mount-stack", "arm-reach", "ballast-fit", "base-headroom", "camera-cable", "camera-light", "drop",
-    "gpio-current", "harness-bore", "harness-conductors", "harness-length", "head-voltage", "pi-screws", "power-budget", "shell-screws", "tip-arm-straight",
+    "gpio-current", "harness-bore", "harness-conductors", "harness-length", "head-voltage", "pi-screws", "shell-screws", "tip-arm-straight",
     "tip-design-pose", "tip-push"]);
-  assert.equal(rules.length, 28);
+  assert.equal(rules.length, 26);
   const c = runChecks(read<Design>("ponder", "design.json"), read<Bom>("ponder", "bom.json"), rules);
   assert.equal(c.unscoped, undefined);
   assert.ok(c.checks.every((x) => x.scope === "part" || x.scope === "assembly"));
@@ -598,7 +598,7 @@ test("what gives the product its power, a made part and a line bought by the bat
 test("the power check says what it lacks: the budget, a number for it, or any line that draws", () => {
   const none = run({}, drawn(co2mA))("usb-power")!;
   assert.equal(none.status, "fail");
-  assert.match(none.detail, /^Can't run: pico has role controller, so the product is powered, but design\.json has no usbBudgetMa, the mA its USB port gives \(500 for a USB 2\.0 device such as a Pico once the host configures it, and no more from a USB 3 port; 900 only for a device that connects at USB 3 SuperSpeed; .*\), and no line has role power-supply\. Add usbBudgetMa, or give the line of the supply that powers it role power-supply and spec\.outputA, the amps it puts out; or if one figure doesn't hold its supply \(a battery, several rails\), drop the check in rules\.ts with \{ id: "usb-power", off: true \} and check its supply with a rule of its own, as Ponder's power-budget holds its 5\.1 V 3 A adapter and its USB-C input$/);
+  assert.match(none.detail, /^Can't run: pico has role controller, so the product is powered, but design\.json has no usbBudgetMa, the mA its USB port gives \(500 for a USB 2\.0 device such as a Pico once the host configures it, and no more from a USB 3 port; 900 only for a device that connects at USB 3 SuperSpeed; .*\), and no line has role power-supply\. Add usbBudgetMa, or give the line of the supply that powers it role power-supply and spec\.outputA, the amps it puts out; or if one figure doesn't hold its supply \(a battery, several rails\), drop the check in rules\.ts with \{ id: "usb-power", off: true \} and check its supply with a rule of its own$/);
   assert.equal(run({ usbBudgetMa: "500 mA" }, drawn(co2mA))("usb-power")!.detail, `design.json's usbBudgetMa is "500 mA", not a number of mA over 0`);
   // A supply gives power and draws none: what it puts out is not a load. With nothing that draws, nothing is summed.
   const psu = line("psu", "power-supply", { outputV: 5, outputA: 2 }), lamp = line("bulb", "lamp", { lumens: 400 });
@@ -1415,19 +1415,74 @@ test("the parts list holds design.json's requiredRoles on any product, a keypad'
   assert.match(roles({}, [line("br", "bracket")]), /^flag: design\.json has no requiredRoles/);
 });
 
-test("Ponder's own rules leave the built-in parts list to read its requiredRoles, and turn the USB check off for its own power checks", async () => {
+test("Ponder's own rules leave the built-in parts list to read its requiredRoles, and the built-in USB check its lines' own currents, which its voltage drop reads too", async () => {
   const { rules } = (await import(pathToFileURL(join(examples, "ponder", "rules.ts")).href)) as { rules: LocalRule[] };
   const d = read<Design>("ponder", "design.json"), bom = read<Bom>("ponder", "bom.json");
-  const rows = (extra: Design["params"]) => {
-    const all = runChecks({ ...d, params: { ...d.params, ...extra } }, bom, rules);
-    return ["bom-roles", "standards", "usb-power", "power-budget"].map((id) => { const c = all.checks.find((x) => x.id === id); return c && `${c.status} ${c.title}`; });
-  };
+  const run = (extra: Design["params"] = {}, b: Bom = bom) => runChecks({ ...d, params: { ...d.params, ...extra } }, b, rules);
+  const check = (id: string, extra: Design["params"] = {}, b: Bom = bom) => run(extra, b).checks.find((x) => x.id === id);
+  const rows = (extra: Design["params"]) => ["bom-roles", "standards", "usb-power", "power-budget"].map((id) => { const c = check(id, extra); return c && `${c.status} ${c.title}`; });
   const own = rows({});
-  assert.deepEqual(own.slice(0, 3), ["pass Every part the design needs is in the BOM", "flag Children's product and radio rules", undefined]);
-  assert.match(own[3]!, /^(pass|flag) 5 V load fits the supply with margin$/);
-  // A param named as the keypad names it pulls none of the three in, nor does a USB budget turn the USB check back on.
+  assert.deepEqual(own, ["pass Every part the design needs is in the BOM", "flag Children's product and radio rules", "flag Power draw fits the supply", undefined]);
+  // A param named as the keypad names it pulls none of them in.
   assert.deepEqual(rows({ keyRows: 3 }), own);
-  assert.deepEqual(rows({ usbBudgetMa: 500 }), own);
+  // The USB check sums each line's own current, holds it to the adapter, and flags the breakout for what it can't
+  // say: its rating, and what a supply advertises.
+  const usb = check("usb-power")!;
+  assert.match(usb.detail, /^pi 635 mA, cam 250 mA, bonnet 0 mA, mic 2 x 0\.6 mA, amp 738 mA, spk 0 mA, stick 480 mA, talk 13\.2 mA, ledcam 10 mA and ledmute 6\.6 mA: 2134 mA, 2667\.5 mA with the 1\.25 margin, within the 3000 mA psu gives at its 5\.1 V/);
+  assert.match(usb.detail, /usbc has role power-input, but gives no spec\.ratingA/);
+  assert.match(usb.detail, /usbc can't tell whether a source advertises 3 A, 1\.5 A or default USB power/);
+  // A USB budget holds it too, now that it is on.
+  assert.equal(check("usb-power", { usbBudgetMa: 2000 })!.status, "fail");
+  // A line's spec with these fields, an undefined one left out.
+  const withSpec = (id: string, spec: Record<string, unknown>) => ({
+    ...bom,
+    lines: bom.lines.map((l) => (l.id === id ? { ...l, spec: Object.fromEntries(Object.entries({ ...l.spec, ...spec }).filter(([, v]) => v !== undefined)) as Bom["lines"][number]["spec"] } : l)),
+  });
+  // A part that draws and gives no current fails it, as the amp would.
+  assert.match(check("usb-power", {}, withSpec("amp", { currentMa: undefined }))!.detail, /^amp \(spec\.outputW, spec\.supplyV\) draws current or is wired in, but gives no spec\.currentMa/);
+  // The voltage drop up the arm reads the same lines: what comes in, and what goes up the arm, in typical use and at
+  // the worst.
+  const drop = (b: Bom) => [...check("head-voltage", {}, b)!.detail.matchAll(/(\d+) mA in, (\d+) mA up the arm, (\d+\.\d+) V/g)].map((m) => m.slice(1).map(Number));
+  assert.deepEqual(drop(bom), [[1733, 1479, 4.77], [2872, 2379, 4.3]]);
+  // More on the Pi is more in and up the arm, the same at either use.
+  assert.deepEqual(drop(withSpec("pi", { currentMa: 1000 })).map((r) => r.slice(0, 2)), [[2098, 1844], [3237, 2744]]);
+  // The light bar is in the base: more there comes in but doesn't go up the arm, at half brightness in typical use.
+  assert.deepEqual(drop(withSpec("stick", { currentMa: 632 })).map((r) => r.slice(0, 2)), [[1809, 1479], [3024, 2379]]);
+  // The amp's full-output figure is scaled by the volume cap in typical use and doubled on its sine peaks.
+  assert.deepEqual(drop(withSpec("amp", { currentMa: 1058 })).map((r) => r.slice(0, 2)), [[1983, 1729], [3512, 3019]]);
+  // A line it doesn't know is counted, up the arm.
+  const more = { ...bom, lines: [...bom.lines, { ...bom.lines.find((l) => l.id === "ledcam")!, id: "fan", role: "fan", spec: { currentMa: 100 } }] };
+  assert.deepEqual(drop(more).map((r) => r.slice(0, 2)), [[1833, 1579], [2972, 2479]]);
+  // It counts the lines the USB check counts: not a source of power, nor a part that is made rather than bought.
+  for (const id of ["psu", "usbc", "diffuser"]) assert.deepEqual(drop(withSpec(id, { currentMa: 100 })), drop(bom), id);
+  const cell = { ...bom, lines: [...bom.lines, { ...bom.lines.find((l) => l.id === "ledcam")!, id: "cell", role: "battery", spec: { currentMa: 100 } }] };
+  assert.deepEqual(drop(cell), drop(bom));
+  // It reads a current as the USB check does: a number, or a string of one.
+  assert.deepEqual(drop(withSpec("pi", { currentMa: "635" })), drop(bom));
+  // A part the drop needs that gives no current, or a blank one, stops it, as a param it needs would.
+  for (const currentMa of [undefined, ""]) {
+    assert.equal(check("head-voltage", {}, withSpec("amp", { currentMa }))!.detail, "Can't run: amp draws current but gives no spec.currentMa, which the drop is worked out from");
+  }
+  // So does a current that isn't a number of mA, 0 or more, or one drawn by a line bought by the batch.
+  assert.equal(check("head-voltage", {}, withSpec("pi", { currentMa: "635 mA" }))!.detail, "Can't run: pi gives a spec.currentMa that isn't a number of mA, 0 or more");
+  assert.equal(check("head-voltage", {}, withSpec("spk", { currentMa: -1 }))!.detail, "Can't run: spk gives a spec.currentMa that isn't a number of mA, 0 or more");
+  assert.equal(check("head-voltage", {}, withSpec("wire22", { currentMa: 500 }))!.detail, "Can't run: wire22 draws current but is bought by the batch (qtyPerUnit 0), with no pieces in a unit to count the draw by");
+  assert.deepEqual(drop(withSpec("wire22", { currentMa: 0 })), drop(bom));
+  // A spare bought by the batch that gives no current isn't one the drop needs, as the USB check doesn't count it.
+  const spare = { ...bom, lines: [...bom.lines, { ...bom.lines.find((l) => l.id === "ledmute")!, id: "spare", qtyPerUnit: 0, spec: {} }] };
+  assert.deepEqual(drop(spare), drop(bom));
+  // The supply's own voltage is the one it starts from.
+  assert.match(check("head-voltage", {}, withSpec("psu", { outputV: 5 }))!.detail, /^Typical \(supply 5 V, /);
+  assert.match(check("head-voltage", {}, withSpec("psu", { outputV: "5 V" }))!.detail, /^Can't run: the power-supply line gives no spec\.outputV/);
+  // The GPIO check reads the camera light's own current.
+  assert.equal(check("gpio-current")!.detail, "Camera light 10 mA from GPIO25 vs 16 mA pad design limit");
+  assert.equal(check("gpio-current", {}, withSpec("ledcam", { currentMa: 20 }))!.status, "fail");
+  assert.equal(check("gpio-current", {}, withSpec("ledcam", { currentMa: 16 }))!.status, "pass");
+  assert.equal(check("gpio-current", {}, withSpec("ledcam", { currentMa: 0 }))!.detail, "Camera light 0 mA from GPIO25 vs 16 mA pad design limit");
+  assert.equal(check("gpio-current", {}, withSpec("ledcam", { currentMa: "12" }))!.detail, "Camera light 12 mA from GPIO25 vs 16 mA pad design limit");
+  for (const currentMa of [undefined, "", null, "10 mA"]) {
+    assert.match(check("gpio-current", {}, withSpec("ledcam", { currentMa }))!.detail, /^Can't run: the camera-light line gives no spec\.currentMa/, String(currentMa));
+  }
 });
 
 test("Ponder's rules.ts holds every printed part's walls and skins, each worked out from the params its CAD draws it from", async () => {
