@@ -700,7 +700,7 @@ export function runView(ex: Explorer): RunView {
               (pose && pose.estimatedG > 0 ? `; ${Math.round(pose.estimatedG)} g of its ${Math.round(pose.massG)} g is estimated, and its stability with it.` : "."),
           }]
         : []),
-      { text: `Not checked yet: electricity beyond ${usb ? "the current the BOM's lines give, held to its supply, power input or USB port (`usb-power`)" : "the checks of the parts together the product writes for itself"}, strength and materials.` },
+      { text: `Not checked yet: electricity beyond ${usb ? "the current the BOM's lines give, held to its supply, power input or USB port (`usb-power`), and the checks of the parts together the product writes for itself" : "the checks of the parts together the product writes for itself"}, strength and materials.` },
       { text: "No price yet: that is stage 3." },
     ],
     options: [

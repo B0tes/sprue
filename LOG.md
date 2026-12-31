@@ -2,6 +2,59 @@
 
 Newest entry first. Each run adds one entry; Tobias can reply inline.
 
+## 2026-12-31 (Ponder's power is held by the built-in check, from each part's own current)
+**Shipped:** Ponder's part of PLAN's item on engineer checks that fit any product.
+- Ponder's own `power-budget` rule is gone and the built-in `usb-power` check is on for it again. Each of its parts
+  now gives its own `spec.currentMa` in bom.json, with its source in the line's notes, in place of the part figures
+  design.json held (`piPeakMa`, `cameraMa`, `ledChannelMa` and the rest); the supply's own figures now come only from
+  its BOM line, and the margin from the check. The check sums
+  2134 mA, 2668 mA with its 1.25 margin, within the adapter's 3 A, and flags the breakout twice: Adafruit gives no
+  current rating for it, and its 5.1 k resistors can't read what a supply advertises, so a draw over 500 mA rests on
+  the supply it ships with.
+- Ponder's `head-voltage` rule reads the same figures from the BOM, counting the lines the built-in check counts
+  (bought parts and boards, not a source of power, not a part bought by the batch). A part the drop needs that gives
+  no current, or a current it can't read, stops it with "Can't run", as a missing param did, and so does a controller
+  bought by the batch, which the built-in check can't count either. `gpio-current` reads the camera light's current
+  from its line too.
+- Two figures changed when checked against their sources. The light bar is 480 mA, Adafruit's 60 mA a pixel at full
+  white, not 432 mA from 18 mA a channel; the talk button's LED is 13.2 mA ((5.1 - 2.2) V over 220 ohm), not 12.7.
+  The worst-case head voltage is now 4.30 V (was 4.31); typical use is still 4.77 V.
+- The Pi's 635 mA is the most CNX Software measured running SBC Bench with Wi-Fi and SSH on, not the most the Pi
+  draws: Wi-Fi traffic under iperf added about 187 mA over idle on average there, and their stress test peaked at
+  1.46 A. With that added, typical use would give 4.73 V at the head, under the 4.75 V USB low limit. That is a new
+  Ponder item in PLAN: measure 5 V at the bonnet on the first unit while it streams. A fourth 5 V wire up the arm
+  alone gives 4.7498 V, still just under; a fourth 5 V and ground pair gives 4.77 V, but the arm's ribbon is full.
+- The amp's 738 mA is its average at full output, which its note now says; the drop check doubles it on the sine's
+  peaks. The 85 % efficiency into 4 ohm stays an estimate (the datasheet's table gives 92 % for 8 ohm). `formats.md`
+  now says a part whose draw swings with what it puts out gives that average, its peaks held by a rule of its own.
+- Deferred: a battery's own currents, which `limits.ts` puts out of Sprue's reach, and each rail summed on its own,
+  a larger change.
+
+**Checked:** the full suite, 799 tests: 794 pass, and the 5 browser tests of the 3D view fail on this machine's GPU
+stall warnings, as yesterday (CI's browser job passes them); lint (0 errors) and build pass; the keypad's seeded
+faults, 14 of 14 caught with 0 false alarms; 40 faults planted in Ponder's new rule code over two rounds, all 36 that
+still apply caught; `sprue cad` and `sprue all` on Ponder.
+**Review:** one round of three reviewers (the code, the figures against their sources, the docs), each finding checked
+by another: 25 found, 19 confirmed and 6 in part. Among them: a part that gave no current counted as drawing nothing
+in the drop, so its figures came out too low with the Pi's deleted, and it passed with the Pi's, camera's and amp's
+all deleted; the drop counted printed parts and batch lines the USB check doesn't; the Pi's figure was called a peak
+under load; the light bar used 18 mA a channel where Adafruit's guide gives 60 mA a pixel; the amp's note didn't say
+its figure is an average; the breakout's note didn't say why Adafruit's "up to 1.5 A" isn't a rating; and `check.ts`
+still named Ponder's `power-budget` in a message. All are fixed but one: the amp's current is worked out at the
+supply's 5.1 V rather than the head's, as before this change (about 8 mV at the head), now noted in PLAN. A check of
+those fixes by three fresh reviewers, each checked by another, made 17 claims: 11 confirmed, 3 in part, 3 refuted.
+Among them: a controller bought by the batch with no current dropped out of the drop where the built-in check fails
+it; the source says Wi-Fi and SSH were on for the 635 mA run, not that Wi-Fi was idle; a fourth 5 V wire was said to
+reach 4.75 V where it gives 4.7498 V, which the rule fails; the gpio check said a line gave no current when it gave
+a malformed one; the light bar's product page gives 18 mA for each LED, not each channel; a new estimate in
+design.json repeated the Pi wording the first round removed; and `formats.md` defined `currentMa` as a peak while
+its own example gave the amp's average. All are fixed.
+**Preview:** https://anatomy-2-git-claude-2026-12-31-ponder-usb-power-b0tes-projects.vercel.app
+**PR:** #94, stacked on #93
+**Metric:** keypad score PASS: coverage 100%, 0 failed of 17 checks, $83.34 (+23.5%), files 3/3, the whole product
+ok, seeded faults 14 of 14 caught with 0 false alarms. Ponder not yet (its whole-product check), $5,372.09 (+16.2%),
+28 run, 0 failed, 11 flagged, 12 skipped.
+
 ## 2026-12-30 (the power check names the charger a power delivery input takes)
 **Shipped:** the power rules part of PLAN's item on engineer checks that fit any product, and Ponder's note.
 - A USB-C input with a power delivery controller that no supply in the BOM plugs into is now flagged with the

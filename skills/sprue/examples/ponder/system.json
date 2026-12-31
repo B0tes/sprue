@@ -1,7 +1,7 @@
 {
   "slug": "ponder",
   "ok": false,
-  "generatedAt": "2026-12-30T08:29:52+00:00",
+  "generatedAt": "2026-12-31T08:47:44+00:00",
   "parts": 62,
   "envelopes": 56,
   "minClearanceMm": 0.2,
@@ -2543,7 +2543,7 @@
   ],
   "model": {
     "file": "previews/system.glb",
-    "inputs": "e82d966cdf6a32d81ab5769e53c61727a5f31aa83fc144c92173d22488a7e5a6",
+    "inputs": "38df1056602c5acd532a43b5fcc0c87470e341c7b436391bca7e5c3136071144",
     "triangles": 50646
   },
   "gates": [
@@ -3273,8 +3273,8 @@
     "cad/head-upper.py": "ce0980aee9c07951b9241306877abf4558ecb8c858a7e5bbfa44c6b8b2894fe9",
     "cad/shutter.py": "bd0285380bd87d4c16c9a0ac4ce0201f7bcf3a2f9e8db46ad66ea9d117d73fa5",
     "sprue:cad/system.py": "8f12840839e250e4f938595c51b13a0ab4feffaf457bfd2b7d974fd14e403b93",
-    "design.json params": "72c2af70cfbd94089e2e8c4dc80fd131530cc9db8bcffbf43d493704ff3250c0",
-    "bom.json for one unit": "80afcc07383d6fdd679c0e33b0266d826b1059709e6ebadc834e06b94390c891"
+    "design.json params": "e933e0acd9645e01b399e6df87ffc3c1a975179d5f689c5164b80eb0d3e1803d",
+    "bom.json for one unit": "185cfa65500f6982c5341d3357c9eaf5dc61f51ee10211f9b69504509b94be7d"
   },
-  "seconds": 117.2
+  "seconds": 100.4
 }

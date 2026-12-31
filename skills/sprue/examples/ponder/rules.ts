@@ -15,30 +15,40 @@ const deg = (r) => (r * 180) / Math.PI;
 const f1 = (x) => x.toFixed(1);
 const ok = (cond, detail) => ({ status: cond ? "pass" : "fail", detail });
 
-// Supply current by block, in mA. Shared by the budget and the voltage-drop checks.
-// mode "budget": hardware maximum, steady (amp at full output, light bar full white).
-// mode "typical": the software caps in design.json (amp volume, light-bar brightness).
-// mode "peak": hardware maximum with the amp's supply current at its sine-wave peak.
-function loads(p, bom, mode = "budget") {
-  const ampW = mode === "typical" ? num(p, "ampVolumeCapW") : num(p, "ampMaxOutputW");
-  const peak = mode === "peak" ? num(p, "ampPeakFactor") : 1;
-  const amp = (ampW / (num(p, "ampEfficiencyPct") / 100) / num(p, "supplyVoltageV")) * 1000 * peak;
-  const ledScale = mode === "typical" ? num(p, "statusLedBrightnessCapPct") / 100 : 1;
-  const pixels = Number(specOf(bom, "wake-light", "pixels") ?? 0);
-  const head = {
-    pi: num(p, "piPeakMa"),
-    camera: num(p, "cameraMa"),
-    amp,
-    mics: qty(bom, "microphone") * num(p, "micMaEach"),
-    cameraLed: num(p, "cameraLedMa"),
-    muteLed: num(p, "muteLedMa"),
-  };
-  const base = {
-    statusLeds: pixels * num(p, "ledChannelMa") * num(p, "ledChannelsPerPixel") * ledScale,
-    buttonLed: num(p, "talkButtonLedMa"),
-  };
-  const sum = (o) => Object.values(o).reduce((s, x) => s + x, 0);
-  return { head, base, headMa: sum(head), totalMa: sum(head) + sum(base) };
+// The parts the base's 5 V feeds before the arm (design.json's architecture): every other line that draws is in the head.
+const BASE_LOADS = new Set(["wake-light", "button"]);
+// The parts the voltage drop can't be worked out without, so each must give its current.
+const DRAWS = new Set(["controller", "camera", "amplifier", "microphone", "wake-light", "button", "camera-light", "mute-light"]);
+// The lines that give the product its power, which the built-in usb-power doesn't count as drawing.
+const SOURCES = new Set(["power-supply", "power-input", "battery"]);
+// A current in mA as the built-in usb-power reads it: a number, or a string of one; NaN for anything else.
+const mA = (v) => (typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN);
+
+// Supply current, in mA, in all and up the arm, from each line's own spec.currentMa times its qtyPerUnit (its draw at
+// its heaviest use, cited in its notes), over the lines the built-in usb-power sums: bought parts and boards that
+// aren't a source of power. `missing` names a part the drop needs that gives no current, `bad` a line whose current
+// isn't a number of mA, 0 or more, and `batch` one bought by the batch (qtyPerUnit 0) that draws, with no pieces in a
+// unit to count it by.
+// mode "typical": the software caps in design.json (amp volume, light-bar brightness) scale the amp's and the light
+// bar's full-output figures (the amp's is its average at full output).
+// mode "peak": the amp's supply current at its sine-wave peaks (ampPeakFactor times its average), the light bar white.
+function loads(p, bom, mode) {
+  const scale = (l) =>
+    l.role === "amplifier" ? (mode === "typical" ? num(p, "ampVolumeCapW") / num(p, "ampMaxOutputW") : num(p, "ampPeakFactor"))
+    : l.role === "wake-light" && mode === "typical" ? num(p, "statusLedBrightnessCapPct") / 100
+    : 1;
+  const counted = bom.lines.filter((l) => (l.process === "buy" || l.process === "pcb") && !SOURCES.has(l.role));
+  const says = (l) => l.spec.currentMa !== undefined && l.spec.currentMa !== "";
+  const missing = counted.filter((l) => DRAWS.has(l.role) && l.qtyPerUnit > 0 && !says(l)).map((l) => l.id);
+  const given = counted.filter(says);
+  const bad = given.filter((l) => !(mA(l.spec.currentMa) >= 0)).map((l) => l.id);
+  // As the built-in check, a controller bought by the batch is one it can't count, whatever current it gives.
+  const batch = counted.filter((l) => !(l.qtyPerUnit > 0) && (l.role === "controller" || (says(l) && mA(l.spec.currentMa) > 0)))
+    .map((l) => l.id);
+  const draw = (l) => mA(l.spec.currentMa) * l.qtyPerUnit * scale(l);
+  const drawn = given.filter((l) => !bad.includes(l.id) && !batch.includes(l.id));
+  const sum = (ls) => ls.reduce((s, l) => s + draw(l), 0);
+  return { headMa: sum(drawn.filter((l) => !BASE_LOADS.has(l.role))), totalMa: sum(drawn), missing, bad, batch };
 }
 
 // Shortest planar path with a minimum bend radius R between two poses (y, z, heading), as a
@@ -155,49 +165,30 @@ function andUnheld(check, bom, parts, what) {
 }
 
 export const rules = [
-  // The built-in bom-roles holds design.json's requiredRoles. The built-in usb-power doesn't fit: power-budget holds
-  // every 5 V load against the supply and the USB-C input, and head-voltage the drop up the arm.
-  { id: "usb-power", off: true },
-  {
-    id: "power-budget",
-    title: "5 V load fits the supply with margin",
-    scope: "assembly",
-    needs: ["supplyRatingMa", "inputConnectorRatingMa", "inputConnectorRatingVerified", "powerMarginFactor", "piPeakMa", "cameraMa",
-      "ampMaxOutputW", "ampEfficiencyPct", "supplyVoltageV", "micMaEach", "ledChannelMa", "ledChannelsPerPixel", "talkButtonLedMa",
-      "cameraLedMa", "muteLedMa"],
-    run: ({ p, bom }) => {
-      const l = loads(p, bom, "budget");
-      const limit = Math.min(num(p, "supplyRatingMa"), num(p, "inputConnectorRatingMa"));
-      const need = l.totalMa * num(p, "powerMarginFactor");
-      const parts = { ...l.head, ...l.base };
-      const list = Object.entries(parts).map(([k, v]) => `${k} ${Math.round(v)}`).join(", ");
-      const fits = need <= limit;
-      const verified = num(p, "inputConnectorRatingVerified") === 1;
-      return {
-        status: !fits ? "fail" : verified ? "pass" : "flag",
-        detail:
-          `${Math.round(l.totalMa)} mA worst case with the amp at full output and the light bar white (${list}) x${p.powerMarginFactor} = ` +
-          `${Math.round(need)} mA vs ${limit} mA (supply ${p.supplyRatingMa}, USB-C input ${p.inputConnectorRatingMa}). ` +
-          `Camera figure is an allowance: Raspberry Pi publishes none. Amp efficiency ${p.ampEfficiencyPct} % is an estimate for 4 ohm.` +
-          (verified ? "" : ` The USB-C input figure has no source: ${p.inputConnectorRatingNote}. Load-test the first unit at full volume, light bar white and camera streaming.`),
-      };
-    },
-  },
+  // The built-in bom-roles holds design.json's requiredRoles, and the built-in usb-power each line's own current against
+  // the supply and the USB-C input; head-voltage holds the drop up the arm.
   {
     id: "head-voltage",
     title: "The Pi in the head still sees enough voltage after the supply cable, the base wiring and the arm harness",
     scope: "assembly",
-    needs: ["supplyVoltageV", "supplyLoadRegulationPct", "supplyCableLengthM", "supplyCableOhmPerM", "usbContactOhm", "baseFeedLengthMm",
+    needs: ["supplyLoadRegulationPct", "supplyCableLengthM", "supplyCableOhmPerM", "usbContactOhm", "baseFeedLengthMm",
       "baseFeedOhmPerM", "harnessWireOhmPerM", "harnessCutLengthMm", "harness5vConductors", "harnessGndConductors", "minPiSupplyV",
-      "piPeakMa", "ampVolumeCapW", "ampPeakFactor", "statusLedBrightnessCapPct"],
+      "ampMaxOutputW", "ampVolumeCapW", "ampPeakFactor", "statusLedBrightnessCapPct"],
     run: ({ p, bom }) => {
+      if (!lines(bom, "power-supply").length) return { status: "fail", detail: "Can't run: no line has role power-supply, the supply the drop starts from" };
+      const v0 = Number(specOf(bom, "power-supply", "outputV"));
+      if (!(v0 > 0)) return { status: "fail", detail: "Can't run: the power-supply line gives no spec.outputV, the voltage it gives, as a number" };
       const rCable = 2 * num(p, "supplyCableLengthM") * num(p, "supplyCableOhmPerM");
       const rBase = num(p, "usbContactOhm") + (2 * num(p, "baseFeedLengthMm") / 1000) * num(p, "baseFeedOhmPerM");
       const lenM = num(p, "harnessCutLengthMm") / 1000;
       const rHarness = lenM * num(p, "harnessWireOhmPerM") * (1 / num(p, "harness5vConductors") + 1 / num(p, "harnessGndConductors"));
       const at = (v0, l) => v0 - (l.totalMa / 1000) * (rCable + rBase) - (l.headMa / 1000) * rHarness;
       const typ = loads(p, bom, "typical"), pk = loads(p, bom, "peak");
-      const v0 = num(p, "supplyVoltageV"), vLow0 = v0 * (1 - num(p, "supplyLoadRegulationPct") / 100);
+      const one = (ids) => (ids.length === 1 ? "s" : "");
+      if (typ.missing.length) return { status: "fail", detail: `Can't run: ${typ.missing.join(", ")} draw${one(typ.missing)} current but give${one(typ.missing)} no spec.currentMa, which the drop is worked out from` };
+      if (typ.bad.length) return { status: "fail", detail: `Can't run: ${typ.bad.join(", ")} give${one(typ.bad)} a spec.currentMa that isn't a number of mA, 0 or more` };
+      if (typ.batch.length) return { status: "fail", detail: `Can't run: ${typ.batch.join(", ")} draw${one(typ.batch)} current but ${typ.batch.length === 1 ? "is" : "are"} bought by the batch (qtyPerUnit 0), with no pieces in a unit to count the draw by` };
+      const vLow0 = v0 * (1 - num(p, "supplyLoadRegulationPct") / 100);
       const vTyp = at(v0, typ), vLow = at(vLow0, pk);
       const min = num(p, "minPiSupplyV");
       const status = vLow >= min ? "pass" : vTyp >= min ? "flag" : "fail";
@@ -456,9 +447,14 @@ export const rules = [
     id: "gpio-current",
     title: "LEDs driven straight from a GPIO stay within the pad rating",
     scope: "assembly",
-    needs: ["cameraLedMa", "gpioPinMaxMa"],
-    run: ({ p }) => ok(num(p, "cameraLedMa") <= num(p, "gpioPinMaxMa"),
-      `Camera light ${p.cameraLedMa} mA from GPIO${p.gpioCameraLed} vs ${p.gpioPinMaxMa} mA pad design limit`),
+    needs: ["gpioPinMaxMa"],
+    run: ({ p, bom }) => {
+      if (!lines(bom, "camera-light").length) return { status: "fail", detail: "Can't run: no line has role camera-light, the LED its GPIO drives" };
+      const v = specOf(bom, "camera-light", "currentMa"), ma = mA(v);
+      if (v === undefined || v === "") return { status: "fail", detail: "Can't run: the camera-light line gives no spec.currentMa, the mA its GPIO drives it at" };
+      if (!(ma >= 0)) return { status: "fail", detail: "Can't run: the camera-light line gives a spec.currentMa that isn't a number of mA, 0 or more" };
+      return ok(ma <= num(p, "gpioPinMaxMa"), `Camera light ${ma} mA from GPIO${p.gpioCameraLed} vs ${p.gpioPinMaxMa} mA pad design limit`);
+    },
   },
   {
     id: "amp-speaker",

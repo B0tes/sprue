@@ -9,6 +9,16 @@
       "scope": "part"
     },
     {
+      "id": "usb-power",
+      "title": "Power draw fits the supply",
+      "status": "flag",
+      "detail": "pi 635 mA, cam 250 mA, bonnet 0 mA, mic 2 x 0.6 mA, amp 738 mA, spk 0 mA, stick 480 mA, talk 13.2 mA, ledcam 10 mA and ledmute 6.6 mA: 2134 mA, 2667.5 mA with the 1.25 margin, within the 3000 mA psu gives at its 5.1 V (spec.outputA 3), which a USB-C source gives usbc at most too, at 5 V with only Rd on its CC pins (spec.cc \"5.1 k on CC1 and CC2\"). Counted as drawing none, as nothing in their spec says they draw current: sd, camcable, junction, diode, mute, r220, r1k, harness, arm, coupling, nipbase, niphead, nut, ballast, ins3, scr3, ins25, scr25, feet and wire22. usbc has role power-input, but gives no spec.ratingA, so the draw is not held to what it carries: give the most one piece carries, in A (its maker's rating for it and the board it is on, as 3 for a 3 A USB-C breakout, or spec.ratingMa in mA), or load-test the first unit at its heaviest use. usbc can't tell whether a source advertises 3 A, 1.5 A or default USB power (500 mA once a host configures it, 100 mA before) on its CC pins, as it has only Rd on them, and the parts draw 2134 mA, which a source owes it only where it advertises 3 A: a laptop's port or a weaker charger may give less, and makers seldom say what a supply advertises. Load-test the first unit on the supply it ships with and say on the product that it needs it, or give it a power delivery controller (spec.pdV and spec.pdA)",
+      "lines": [
+        "usbc"
+      ],
+      "scope": "assembly"
+    },
+    {
       "id": "print-walls",
       "title": "Printed walls are thick enough to print",
       "status": "flag",
@@ -59,17 +69,10 @@
       "scope": "part"
     },
     {
-      "id": "power-budget",
-      "title": "5 V load fits the supply with margin",
-      "status": "flag",
-      "detail": "2086 mA worst case with the amp at full output and the light bar white (pi 635, camera 250, amp 738, mics 1, cameraLed 10, muteLed 7, statusLeds 432, buttonLed 13) x1.25 = 2607 mA vs 3000 mA (supply 3000, USB-C input 3000). Camera figure is an allowance: Raspberry Pi publishes none. Amp efficiency 85 % is an estimate for 4 ohm. The USB-C input figure has no source: the Type-C spec rates the connector for 5 A, but Adafruit gives no current rating for the 4090 breakout or its connector, so 3 A, the most a source gives at 5 V without power delivery, is taken as a cautious figure; its 5.1 k CC resistors, one on each pin, ask a source for nothing but let it see a sink, and what the source then owes (default USB power, 1.5 A or 3 A at 5 V) is what it advertises on its own CC pins, which the breakout doesn't read. Load-test the first unit at full volume, light bar white and camera streaming.",
-      "scope": "assembly"
-    },
-    {
       "id": "head-voltage",
       "title": "The Pi in the head still sees enough voltage after the supply cable, the base wiring and the arm harness",
       "status": "flag",
-      "detail": "Typical (supply 5.1 V, amp capped at 2.5 W, light bar at 50 %): 1708 mA in, 1480 mA up the arm, 4.77 V at the head. Worst (supply at its -5 % load-regulation limit, 4.84 V; amp at 3.2 W on its x2 sine peaks; light bar white): 2824 mA in, 2379 mA up the arm, 4.31 V. Minimum 4.75 V (USB 2.0 VBUS low limit). Resistance: supply cable 0.063 ohm, USB-C contacts and base feed 0.043 ohm, harness 0.101 ohm (3+3 x 28 AWG, 690 mm). Measure 5V at the bonnet on the first unit with the volume at full, the light bar white and the camera streaming, and read `vcgencmd get_throttled`. If it dips, lower the volume or brightness caps, or run a 22 AWG pair (from the hook-up wire set) through the arm beside the ribbon if the bore allows.",
+      "detail": "Typical (supply 5.1 V, amp capped at 2.5 W, light bar at 50 %): 1733 mA in, 1479 mA up the arm, 4.77 V at the head. Worst (supply at its -5 % load-regulation limit, 4.84 V; amp at 3.2 W on its x2 sine peaks; light bar white): 2872 mA in, 2379 mA up the arm, 4.30 V. Minimum 4.75 V (USB 2.0 VBUS low limit). Resistance: supply cable 0.063 ohm, USB-C contacts and base feed 0.043 ohm, harness 0.101 ohm (3+3 x 28 AWG, 690 mm). Measure 5V at the bonnet on the first unit with the volume at full, the light bar white and the camera streaming, and read `vcgencmd get_throttled`. If it dips, lower the volume or brightness caps, or run a 22 AWG pair (from the hook-up wire set) through the arm beside the ribbon if the bore allows.",
       "scope": "assembly"
     },
     {

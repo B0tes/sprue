@@ -15,7 +15,8 @@
         "header": "2x20 pre-soldered",
         "sizeMm": "65 x 30",
         "inputPower": "5 V DC 2.5 A (product brief)",
-        "massG": 10.0
+        "massG": 10.0,
+        "currentMa": 635
       },
       "mpn": "SC0721",
       "alternates": [
@@ -23,7 +24,7 @@
         "Mouser 358-SC0721 (backorder, due 2027-01-25)",
         "Seeed 114060102 (the board in a kit with an HDMI adapter, a USB adapter and a heatsink)"
       ],
-      "notes": "Lives in the head. The only orderable offer on 2026-10-13 is Seeed Studio's Basic Kit 114060102 (the board with its header pre-soldered, a mini HDMI adapter, a micro USB OTG adapter and a heatsink, which go unused; its page shows only Seeed's SKU, not SC0721), shipped from China under DAP terms, so US duty is extra and not in the quote. PiShop 112-1 ($20.75) shows no stock text at all, while PiShop's in-stock pages say 'IN STOCK', so it is treated as sold out (ask PiShop before ordering). Adafruit, SparkFun, CanaKit (board only), Pimoroni and Mouser (backorder to 2027-01-25) are out of stock. Lock in supply before anything else. One spare.",
+      "notes": "Lives in the head. The only orderable offer on 2026-10-13 is Seeed Studio's Basic Kit 114060102 (the board with its header pre-soldered, a mini HDMI adapter, a micro USB OTG adapter and a heatsink, which go unused; its page shows only Seeed's SKU, not SC0721), shipped from China under DAP terms, so US duty is extra and not in the quote. PiShop 112-1 ($20.75) shows no stock text at all, while PiShop's in-stock pages say 'IN STOCK', so it is treated as sold out (ask PiShop before ordering). Adafruit, SparkFun, CanaKit (board only), Pimoroni and Mouser (backorder to 2027-01-25) are out of stock. Lock in supply before anything else. One spare. spec.currentMa 635 is the most CNX Software measured on a Zero 2 W running SBC Bench on all four cores, with Wi-Fi and SSH on (https://www.cnx-software.com/2021/12/09/raspberry-pi-zero-2-w-power-consumption/), as Raspberry Pi gives only the 2.5 A supply it asks for. It may not cover Wi-Fi traffic, which CNX measured at about 187 mA over idle on average (iperf), and Ponder sends frames and audio over Wi-Fi; nor the GPU: CNX's stress test, every core with a GPU demo and a USB hard drive on the Pi's port, peaked at 1.46 A. Measure the first unit's 5 V while it streams.",
       "spares": 1
     },
     {
@@ -65,7 +66,8 @@
         "focus": "autofocus, 5 cm to infinity",
         "focalLengthMm": 2.75,
         "sizeMm": "25 x 24 x 12.4",
-        "connector": "15-pin 1 mm FPC"
+        "connector": "15-pin 1 mm FPC",
+        "currentMa": 250
       },
       "mpn": "SC0874",
       "alternates": [
@@ -73,7 +75,7 @@
         "PiShop 527-1 (this camera, PiShop's SKU)",
         "SparkFun SEN-21332 (this camera, SparkFun's SKU)"
       ],
-      "notes": "Ships with a 200 mm standard-standard cable that does not fit the Zero; use line camcable."
+      "notes": "Ships with a 200 mm standard-standard cable that does not fit the Zero; use line camcable. spec.currentMa 250 is an allowance, as Raspberry Pi publishes no current figure for the Camera Module 3."
     },
     {
       "id": "camcable",
@@ -104,10 +106,11 @@
       "qtyPerUnit": 1,
       "spec": {
         "sizeMm": "65.1 x 30.1 x 1.5",
-        "header": "2x20 included, solder yourself"
+        "header": "2x20 included, solder yourself",
+        "currentMa": 0
       },
       "mpn": "Adafruit 3203",
-      "notes": "Carries all head wiring instead of a custom PCB. Stock is thin: Mouser had 21 on 2026-10-13 and 21 are bought (one spare), so recheck right before ordering; Adafruit has 5. Check on the first kit that the 2x20 header is a female socket.",
+      "notes": "Carries all head wiring instead of a custom PCB. Stock is thin: Mouser had 21 on 2026-10-13 and 21 are bought (one spare), so recheck right before ordering; Adafruit has 5. Check on the first kit that the 2x20 header is a female socket. spec.currentMa 0: it carries the head's wiring and draws nothing of its own.",
       "spares": 1
     },
     {
@@ -125,7 +128,8 @@
         "sizeMm": "16.7 x 12.7 x 1.8"
       },
       "mpn": "Adafruit 3421",
-      "spares": 2
+      "spares": 2,
+      "notes": "spec.currentMa 0.6 is the SPH0645LM4H-B's typical supply current at 1.8 V and 3.072 MHz (Knowles datasheet, which gives no maximum); at the 3.3 V it runs on here it may be more, which is negligible beside the rest."
     },
     {
       "id": "amp",
@@ -138,11 +142,12 @@
         "chip": "MAX98357A",
         "outputW": "3.2 W into 4 ohm at 5 V, 10% THD",
         "supplyV": "2.7-5.5",
-        "sizeMm": "19.4 x 17.8 x 3.0"
+        "sizeMm": "19.4 x 17.8 x 3.0",
+        "currentMa": 738
       },
       "mpn": "Adafruit 3006",
       "spares": 1,
-      "notes": "SD_MODE is driven from GPIO16 at 3.3 V, which selects the left channel (MAX98357A datasheet Table 5), not the breakout's (L+R)/2 default, so the client plays mono. Volume capped at 2.5 W in software (asound.conf softvol). Second source (read 2026-11-14): SparkFun DEV-14809 has the same MAX98357A with 1M from SD to VDD, its pins in the same order (LRCLK, BCLK, DIN, GAIN, SD, GND, VDD), bare speaker pads, and is 20.32 x 20.32 mm by SparkFun's board file; the whole-product check run with that size finds what it finds with this board. Its 3-pad stereo jumper must stay open, or SD is tied to 5 V against GPIO16. Adafruit's page now says 3006 ships with its terminal block soldered on (read 2026-11-14): assembly step 15 desolders it, and step 1 measures the board's height on the first unit.",
+      "notes": "SD_MODE is driven from GPIO16 at 3.3 V, which selects the left channel (MAX98357A datasheet Table 5), not the breakout's (L+R)/2 default, so the client plays mono. Volume capped at 2.5 W in software (asound.conf softvol). Second source (read 2026-11-14): SparkFun DEV-14809 has the same MAX98357A with 1M from SD to VDD, its pins in the same order (LRCLK, BCLK, DIN, GAIN, SD, GND, VDD), bare speaker pads, and is 20.32 x 20.32 mm by SparkFun's board file; the whole-product check run with that size finds what it finds with this board. Its 3-pad stereo jumper must stay open, or SD is tied to 5 V against GPIO16. Adafruit's page now says 3006 ships with its terminal block soldered on (read 2026-11-14): assembly step 15 desolders it, and step 1 measures the board's height on the first unit. spec.currentMa 738 is its average draw at full output: 3.2 W into 4 ohm over an 85 % efficiency, at the supply's 5.1 V; on the sine's peaks it draws twice that (ampPeakFactor), which the voltage-drop check holds. The 85 % is an estimate: the MAX98357A datasheet's table gives 92 % for 8 ohm (with 68 uH), and its curve for 4 ohm isn't read here.",
       "alternates": [
         "SparkFun DEV-14809 (the same chip and pins, 20.3 x 20.3 mm; leave its stereo jumper open)"
       ]
@@ -160,13 +165,14 @@
         "impedanceOhm": 4,
         "ratedW": 3,
         "maxW": 4,
-        "massG": 25
+        "massG": 25,
+        "currentMa": 0
       },
       "mpn": "AS04004PR-R",
       "alternates": [
         "Adafruit 3968 (40 mm 4 ohm; Jameco 2516055, 2-week lead; Adafruit out of stock)"
       ],
-      "notes": "PUI Audio. Lives in the base under a grille. Pinned to Master Electronics, the only in-stock source of this part (315, minimum 20, multiples of 20). The cheaper-looking Jameco row is a different speaker (Adafruit 3968: 20 mm tall, 27.3 g, stock not shown, 2-week lead, non-returnable), so it is kept only as an alternate. DigiKey shows 0 with an 18-week lead. Height 18.3 mm is on the PUI product page; the spec sheet gives a 35.6 mm baffle opening, which the grille now matches.",
+      "notes": "PUI Audio. Lives in the base under a grille. Pinned to Master Electronics, the only in-stock source of this part (315, minimum 20, multiples of 20). The cheaper-looking Jameco row is a different speaker (Adafruit 3968: 20 mm tall, 27.3 g, stock not shown, 2-week lead, non-returnable), so it is kept only as an alternate. DigiKey shows 0 with an 18-week lead. Height 18.3 mm is on the PUI product page; the spec sheet gives a 35.6 mm baffle opening, which the grille now matches. spec.currentMa 0: it draws nothing of its own, as the amp's spec.currentMa is what drives it.",
       "pin": {
         "supplier": "Master Electronics",
         "sku": "AS04004PR-R"
@@ -202,7 +208,8 @@
         "sizeMm": "20.4 x 14.2 x 5.0"
       },
       "mpn": "Adafruit 4090",
-      "spares": 1
+      "spares": 1,
+      "notes": "Adafruit gives no current rating for the 4090 breakout or its connector (the Type-C spec rates the connector for 5 A), so the line gives no spec.ratingA and the power check flags it. Its 5.1 k CC resistors, one on each pin, ask a source for nothing but let it see a sink (Adafruit's page says they ask for up to 1.5 A, but by the Type-C spec a source says what it gives on its own CC pins, so that isn't read as a rating), and what the source then owes (default USB power, 1.5 A or 3 A at 5 V) is what it advertises on its own CC pins, which the breakout doesn't read, so the check flags the draw over 500 mA too. Load-test the first unit on the supply it ships with, at full volume, the light bar white and the camera streaming over Wi-Fi."
     },
     {
       "id": "junction",
@@ -232,10 +239,12 @@
         "led": "WS2812B or SK6812",
         "channelMa": 18,
         "sizeMm": "51.1 x 10.22 x 3.19",
-        "supplyV": "4-7"
+        "supplyV": "4-7",
+        "currentMa": 480
       },
       "mpn": "Adafruit 1426",
-      "spares": 1
+      "spares": 1,
+      "notes": "spec.currentMa 480 is all 8 pixels white at full brightness, by Adafruit's rule of thumb of 60 mA a pixel (https://learn.adafruit.com/introducing-feather-rp2040-scorpio/powering-scorpio-neopixel-projects). Its product page says each LED has \"~18mA constant current drive\" (spec.channelMa), not saying whether that is each colour or the whole pixel, and Adafruit's guide gives about 1 mA a pixel even dark."
     },
     {
       "id": "diode",
@@ -264,13 +273,15 @@
         "bodyMm": "18.06 x 18 x 29.4",
         "holeMm": 16,
         "accessibleDimsMm": "15.5 x 15.5 x 5",
-        "retention": "fixed (cap is part of the switch, ring nut inside)"
+        "retention": "fixed (cap is part of the switch, ring nut inside)",
+        "currentMa": 13.2
       },
       "mpn": "Adafruit 1440",
       "alternates": [
         "Adafruit 1439 (red)"
       ],
-      "spares": 1
+      "spares": 1,
+      "notes": "spec.currentMa 13.2 is its green LED through 220 ohm from the base's 5 V: (5.1 V - 2.2 V) / 220 ohm, at the supply's 5.1 V."
     },
     {
       "id": "mute",
@@ -313,10 +324,11 @@
         "vf": "2.2-2.5 V at 20 mA",
         "use": "camera-on light, GPIO25 through two 220 ohm in parallel (about 10 mA)",
         "accessibleDimsMm": "5 x 5 x 3",
-        "retention": "captive (flange inside the head wall)"
+        "retention": "captive (flange inside the head wall)",
+        "currentMa": 10
       },
       "mpn": "Adafruit 298",
-      "notes": "One LED per unit from a pack of 25."
+      "notes": "One LED per unit from a pack of 25. spec.currentMa 10 is GPIO25's 3.3 V through two 220 ohm in parallel: (3.3 V - 2.2 V) / 110 ohm, at the low end of its forward voltage."
     },
     {
       "id": "ledmute",
@@ -329,10 +341,11 @@
         "vf": "1.85-2.5 V at 20 mA",
         "use": "mic-off light, on the toggle's mute throw",
         "accessibleDimsMm": "5 x 5 x 3",
-        "retention": "captive (flange inside the head wall)"
+        "retention": "captive (flange inside the head wall)",
+        "currentMa": 6.6
       },
       "mpn": "Adafruit 299",
-      "notes": "One LED per unit from a pack of 25."
+      "notes": "One LED per unit from a pack of 25. spec.currentMa 6.6 is the Pi's 3.3 V through 220 ohm: (3.3 V - 1.85 V) / 220 ohm, at the low end of its forward voltage."
     },
     {
       "id": "r220",
