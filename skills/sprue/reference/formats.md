@@ -31,8 +31,10 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   The batch needs `qtyPerUnit x units + spares` pieces of a line. `qtyPerBatch` is for one thing the whole batch
   shares (a wire set, a tube of glue): it replaces `qtyPerUnit x units`, and `qtyPerUnit` may then be 0.
   `shortName` is what the figure's readout calls the part ("Hot-swap socket"); the parts list keeps `name`.
-  A line that draws power gives `spec.currentMa`: the most one piece draws, in mA (its datasheet's maximum or peak),
-  or 0 for one that draws nothing of its own (a cable, a connector). `usb-power` adds `currentMa x qtyPerUnit` over
+  A line that draws power gives `spec.currentMa`: the most one piece draws, in mA (its datasheet's maximum or peak);
+  for a part whose draw swings with what it puts out (an audio amp), its average at full output, as Ponder's amp
+  gives, its peaks then held by a rule of the product's own; or 0 for one that draws nothing of its own (a cable, a
+  connector). `usb-power` adds `currentMa x qtyPerUnit` over
   those lines (spares aside) and reads each as drawn from the supply as it is: a ceiling for a part behind a linear
   or buck regulator, but not behind a boost converter, which draws more than it gives, so give such a part the
   current at the converter's input. A bought line or a board (`process` buy or pcb) draws current when its role is

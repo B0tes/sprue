@@ -1088,7 +1088,7 @@ test("a USB-C input is held to its contract: what its CC pins say it gets, or wh
   assert.doesNotMatch(near.detail, /is not held/);
   for (const spec of [{ outputV: 5, outputA: 4 }, { outputA: 4 }] as Record<string, number>[]) assert.match(at({}, [line("psu", "power-supply", spec, { name: "adapter" }), rd(), line("jack", "power-input", { connector: "barrel", ratingA: 5 })], 2500).detail, /: 2500 mA, fits the 3000 mA a USB-C source gives usbc at most, /, JSON.stringify(spec));
 
-  // Ponder's own breakout and supply, its 5.1 k on each CC pin read as Rd, with a 2086 mA draw.
+  // Ponder's own breakout and supply, its 5.1 k on each CC pin read as Rd, under a load of 2086 mA.
   const bom = read<Bom>("ponder", "bom.json"), mine = ["psu", "usbc"].map((id) => bom.lines.find((l) => l.id === id)!);
   const ponder = run({}, [...mine, line("load", "load", { currentMa: 2086 })])("usb-power")!;
   assert.deepEqual([ponder.status, ponder.detail, ponder.lines], ["flag", `load 2086 mA: 2086 mA, 2607.5 mA with the 1.25 margin, within the 3000 mA psu gives at its 5.1 V (spec.outputA 3), which a USB-C source gives usbc at most too, at 5 V with only Rd on its CC pins (spec.cc "5.1 k on CC1 and CC2"). usbc has role power-input, but gives no spec.ratingA, so the draw is not held to what it carries: give the most one piece carries, in A (its maker's rating for it and the board it is on, as 3 for a 3 A USB-C breakout, or spec.ratingMa in mA), or load-test the first unit at its heaviest use. ${owed(2086)}`, ["usbc"]]);
@@ -1463,26 +1463,41 @@ test("Ponder's own rules leave the built-in parts list to read its requiredRoles
   for (const currentMa of [undefined, ""]) {
     assert.equal(check("head-voltage", {}, withSpec("amp", { currentMa }))!.detail, "Can't run: amp draws current but gives no spec.currentMa, which the drop is worked out from");
   }
+  for (const id of ["pi", "cam", "mic", "stick", "talk", "ledcam", "ledmute"]) {
+    assert.equal(check("head-voltage", {}, withSpec(id, { currentMa: undefined }))!.detail, `Can't run: ${id} draws current but gives no spec.currentMa, which the drop is worked out from`);
+  }
   // So does a current that isn't a number of mA, 0 or more, or one drawn by a line bought by the batch.
   assert.equal(check("head-voltage", {}, withSpec("pi", { currentMa: "635 mA" }))!.detail, "Can't run: pi gives a spec.currentMa that isn't a number of mA, 0 or more");
-  assert.equal(check("head-voltage", {}, withSpec("spk", { currentMa: -1 }))!.detail, "Can't run: spk gives a spec.currentMa that isn't a number of mA, 0 or more");
+  for (const currentMa of [-1, " "]) {
+    assert.equal(check("head-voltage", {}, withSpec("spk", { currentMa }))!.detail, "Can't run: spk gives a spec.currentMa that isn't a number of mA, 0 or more", String(currentMa));
+  }
   assert.equal(check("head-voltage", {}, withSpec("wire22", { currentMa: 500 }))!.detail, "Can't run: wire22 draws current but is bought by the batch (qtyPerUnit 0), with no pieces in a unit to count the draw by");
   assert.deepEqual(drop(withSpec("wire22", { currentMa: 0 })), drop(bom));
-  // A spare bought by the batch that gives no current isn't one the drop needs, as the USB check doesn't count it.
-  const spare = { ...bom, lines: [...bom.lines, { ...bom.lines.find((l) => l.id === "ledmute")!, id: "spare", qtyPerUnit: 0, spec: {} }] };
-  assert.deepEqual(drop(spare), drop(bom));
+  // A spare light bought by the batch that gives no current isn't one the drop needs, as the USB check doesn't count it;
+  // a controller bought so is one neither can count, whatever current it gives.
+  const batched = (id: string, spec: Record<string, unknown>) => ({ ...bom, lines: [...bom.lines, { ...bom.lines.find((l) => l.id === id)!, id: "spare", qtyPerUnit: 0, spec: spec as Bom["lines"][number]["spec"] }] });
+  assert.deepEqual(drop(batched("ledmute", {})), drop(bom));
+  for (const spec of [{}, { currentMa: 0 }]) {
+    assert.equal(check("head-voltage", {}, batched("pi", spec))!.detail, "Can't run: spare draws current but is bought by the batch (qtyPerUnit 0), with no pieces in a unit to count the draw by");
+  }
   // The supply's own voltage is the one it starts from.
   assert.match(check("head-voltage", {}, withSpec("psu", { outputV: 5 }))!.detail, /^Typical \(supply 5 V, /);
   assert.match(check("head-voltage", {}, withSpec("psu", { outputV: "5 V" }))!.detail, /^Can't run: the power-supply line gives no spec\.outputV/);
+  const without = (id: string) => ({ ...bom, lines: bom.lines.filter((l) => l.id !== id) });
+  assert.equal(check("head-voltage", {}, without("psu"))!.detail, "Can't run: no line has role power-supply, the supply the drop starts from");
   // The GPIO check reads the camera light's own current.
   assert.equal(check("gpio-current")!.detail, "Camera light 10 mA from GPIO25 vs 16 mA pad design limit");
   assert.equal(check("gpio-current", {}, withSpec("ledcam", { currentMa: 20 }))!.status, "fail");
   assert.equal(check("gpio-current", {}, withSpec("ledcam", { currentMa: 16 }))!.status, "pass");
   assert.equal(check("gpio-current", {}, withSpec("ledcam", { currentMa: 0 }))!.detail, "Camera light 0 mA from GPIO25 vs 16 mA pad design limit");
   assert.equal(check("gpio-current", {}, withSpec("ledcam", { currentMa: "12" }))!.detail, "Camera light 12 mA from GPIO25 vs 16 mA pad design limit");
-  for (const currentMa of [undefined, "", null, "10 mA"]) {
-    assert.match(check("gpio-current", {}, withSpec("ledcam", { currentMa }))!.detail, /^Can't run: the camera-light line gives no spec\.currentMa/, String(currentMa));
+  for (const currentMa of [undefined, ""]) {
+    assert.equal(check("gpio-current", {}, withSpec("ledcam", { currentMa }))!.detail, "Can't run: the camera-light line gives no spec.currentMa, the mA its GPIO drives it at", String(currentMa));
   }
+  for (const currentMa of [null, "10 mA", -5, " "]) {
+    assert.equal(check("gpio-current", {}, withSpec("ledcam", { currentMa }))!.detail, "Can't run: the camera-light line gives a spec.currentMa that isn't a number of mA, 0 or more", String(currentMa));
+  }
+  assert.equal(check("gpio-current", {}, without("ledcam"))!.detail, "Can't run: no line has role camera-light, the LED its GPIO drives");
 });
 
 test("Ponder's rules.ts holds every printed part's walls and skins, each worked out from the params its CAD draws it from", async () => {

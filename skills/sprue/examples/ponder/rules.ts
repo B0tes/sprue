@@ -42,7 +42,9 @@ function loads(p, bom, mode) {
   const missing = counted.filter((l) => DRAWS.has(l.role) && l.qtyPerUnit > 0 && !says(l)).map((l) => l.id);
   const given = counted.filter(says);
   const bad = given.filter((l) => !(mA(l.spec.currentMa) >= 0)).map((l) => l.id);
-  const batch = given.filter((l) => mA(l.spec.currentMa) > 0 && !(l.qtyPerUnit > 0)).map((l) => l.id);
+  // As the built-in check, a controller bought by the batch is one it can't count, whatever current it gives.
+  const batch = counted.filter((l) => !(l.qtyPerUnit > 0) && (l.role === "controller" || (says(l) && mA(l.spec.currentMa) > 0)))
+    .map((l) => l.id);
   const draw = (l) => mA(l.spec.currentMa) * l.qtyPerUnit * scale(l);
   const drawn = given.filter((l) => !bad.includes(l.id) && !batch.includes(l.id));
   const sum = (ls) => ls.reduce((s, l) => s + draw(l), 0);
@@ -173,6 +175,7 @@ export const rules = [
       "baseFeedOhmPerM", "harnessWireOhmPerM", "harnessCutLengthMm", "harness5vConductors", "harnessGndConductors", "minPiSupplyV",
       "ampMaxOutputW", "ampVolumeCapW", "ampPeakFactor", "statusLedBrightnessCapPct"],
     run: ({ p, bom }) => {
+      if (!lines(bom, "power-supply").length) return { status: "fail", detail: "Can't run: no line has role power-supply, the supply the drop starts from" };
       const v0 = Number(specOf(bom, "power-supply", "outputV"));
       if (!(v0 > 0)) return { status: "fail", detail: "Can't run: the power-supply line gives no spec.outputV, the voltage it gives, as a number" };
       const rCable = 2 * num(p, "supplyCableLengthM") * num(p, "supplyCableOhmPerM");
@@ -446,8 +449,10 @@ export const rules = [
     scope: "assembly",
     needs: ["gpioPinMaxMa"],
     run: ({ p, bom }) => {
-      const ma = mA(specOf(bom, "camera-light", "currentMa"));
-      if (!(ma >= 0)) return { status: "fail", detail: "Can't run: the camera-light line gives no spec.currentMa, the mA its GPIO drives it at" };
+      if (!lines(bom, "camera-light").length) return { status: "fail", detail: "Can't run: no line has role camera-light, the LED its GPIO drives" };
+      const v = specOf(bom, "camera-light", "currentMa"), ma = mA(v);
+      if (v === undefined || v === "") return { status: "fail", detail: "Can't run: the camera-light line gives no spec.currentMa, the mA its GPIO drives it at" };
+      if (!(ma >= 0)) return { status: "fail", detail: "Can't run: the camera-light line gives a spec.currentMa that isn't a number of mA, 0 or more" };
       return ok(ma <= num(p, "gpioPinMaxMa"), `Camera light ${ma} mA from GPIO${p.gpioCameraLed} vs ${p.gpioPinMaxMa} mA pad design limit`);
     },
   },

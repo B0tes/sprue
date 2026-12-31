@@ -72,18 +72,18 @@ up and turns about 165 deg into the head's top coupling: at a 40 mm bend radius 
 **Power.** USB-C → 120 mm of 22 AWG → base protoboard → 3 x 5 V up the arm to the bonnet's 5 V rail. Each part gives
 its draw at its heaviest use as its own `currentMa` in bom.json, with its source in the line's notes. The Pi's 635 mA
 is the most [CNX Software measured](https://www.cnx-software.com/2021/12/09/raspberry-pi-zero-2-w-power-consumption/)
-running SBC Bench on all four cores with Wi-Fi connected but idle; Wi-Fi traffic added about 187 mA on average there,
-which Ponder's streaming uses and the figure doesn't cover. The amp's 738 mA is its average at full output, with an
-85 % efficiency into 4 ohm that is an estimate (the datasheet's table gives 92 % for 8 ohm), and its sine peaks draw
-twice that. The light bar's 480 mA is Adafruit's 60 mA a pixel at full white, and the camera's 250 mA is an allowance.
-The built-in `usb-power` check holds the 2134 mA they draw together, 2668 mA with its 1.25 margin, to the adapter's
-3 A, and flags the breakout twice: Adafruit gives no current rating for it, so it has no `spec.ratingA`, and its 5.1 k
-CC resistors can't read what a supply advertises, so a draw over 500 mA rests on the supply it ships with.
+running SBC Bench on all four cores with Wi-Fi and SSH on; Wi-Fi traffic added about 187 mA over idle on average
+there, which Ponder's streaming uses and the figure may not cover. The amp's 738 mA is its average at full output,
+with an 85 % efficiency into 4 ohm that is an estimate (the datasheet's table gives 92 % for 8 ohm), and its sine
+peaks draw twice that. The light bar's 480 mA is Adafruit's 60 mA a pixel at full white, and the camera's 250 mA is an
+allowance. The built-in `usb-power` check holds the 2134 mA they draw together, 2668 mA with its 1.25 margin, to the
+adapter's 3 A, and flags the breakout twice: Adafruit gives no current rating for it, so it has no `spec.ratingA`, and
+its 5.1 k CC resistors can't read what a supply advertises, so a draw over 500 mA rests on the supply it ships with.
 `head-voltage` reads the same figures and models the supply at its -5 % load-regulation limit, the amp's sine-wave
 peaks, the USB-C contacts and the base feed. Typical use (amp capped at 2.5 W, light bar at 50 %) gives 4.77 V at the
-head, just above the 4.75 V USB low limit; with the 187 mA of Wi-Fi traffic it would be 4.73 V, under it. The worst
-case (supply at 4.84 V, full volume, light bar white) gives 4.30 V, so the check is a flag: measure 5 V at the bonnet
-on every unit while it streams over Wi-Fi, and lower the caps if it dips.
+head, just above the 4.75 V USB low limit; with the 187 mA of Wi-Fi traffic added it would be 4.73 V, under it. The
+worst case (supply at 4.84 V, full volume, light bar white) gives 4.30 V, so the check is a flag: measure 5 V at the
+bonnet on every unit while it streams over Wi-Fi, and lower the caps if it dips.
 
 **Audio.** I2S on GPIO18-21 with the Pi as master. Both mics share the clocks (through 1 k resistors) and one data
 line, left and right picked by SEL. The amp shares the clocks and takes GPIO21. Its SD pin is driven at 3.3 V, which
