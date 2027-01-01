@@ -1414,13 +1414,13 @@ test("each part that says what it runs from has a rail at that voltage: its supp
   // What a part runs from is read strictly: voltages, 3V3, a tolerance (as the range it gives), and ranges, a range
   // given high end first the same. Anything else in it, a current, a clock, "min", "abs max" or a comma between digits,
   // leaves it unread, so no stray figure is taken for a voltage.
-  for (const [supplyV, v] of [["3V3", 3.3], ["3.3 V", 3.3], ["12 VDC", 12], ["3.6-1.8", 3.3], ["1.8 V to 3.6 V", 3.3], ["3.3 V ±10%", 3.6], ["3.3 +/- 0.3 V", 3.0], ["5 V ±5%", 5.25]] as const) {
+  for (const [supplyV, v] of [["3V3", 3.3], ["3.3 V", 3.3], ["12 VDC", 12], ["3.6-1.8", 3.3], ["1.8 V to 3.6 V", 3.3], ["3.3 V ±10%", 3.6], ["3.3 +/- 0.3 V", 3.0], ["5 V ±5%", 5.25], ["1.8–3.6 V", 3.3]] as const) {
     assert.equal(near(supplyV, at(v))[0], "pass", `${supplyV} on ${v} V`);
     assert.equal(near(supplyV, at(v * 2))[0], "fail", `${supplyV} on ${v * 2} V`);
   }
   assert.deepEqual([near("5 V ±5%", at(5.5))[0], near("4.75-5.25", at(5.5))[0]], ["flag", "flag"], "a tolerance reads as the range it gives");
   assert.deepEqual([near("3.3 V ±1%", at(3.45))[0], near(3.3, at(3.45))[0]], ["flag", "pass"], "a tolerance tighter than 5% holds");
-  for (const bad of ["three volts", 0, "-", "1.8-3.6 V, 5 µA sleep", "2.7-3.6 V, 5 MHz", "3.3 V (5 ms start-up)", "3.3 typ, 5.5 abs max", "1.8 V min, 3.6 V max", "1.8 V up to 3.6 V", "3,3 V", "3.3 ±5", "5 V 500 mA"])
+  for (const bad of ["three volts", 0, "-", "1.8-3.6 V, 5 µA sleep", "2.7-3.6 V, 5 MHz", "3.3 V (5 ms start-up)", "3.3 typ, 5.5 abs max", "1.8 V min, 3.6 V max", "1.8 V up to 3.6 V", "3,3 V", "3.3 ±5", "5 V 500 mA", "0-5"])
     assert.deepEqual(verdict(sv([psu, part("a", bad)])), ["fail", `Can't run: a's spec.supplyV ${JSON.stringify(bad)} gives no voltage the check can read: give the voltage a part runs from, as 3.3, or the range its datasheet gives, as "1.8-3.6", and nothing else`, ["a"]], String(bad));
   // Two supplies each give a rail; a printed line's railV is none.
   assert.equal(sv([psu, line("psu12", "power-supply", { outputV: 12 }), part("m", "9-14")])!.detail, "m (9-14 V) can run on psu12's 12 V (spec.outputV)");
