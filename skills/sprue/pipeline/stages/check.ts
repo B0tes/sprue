@@ -1049,7 +1049,8 @@ const rules: Rule[] = [
     // Any product whose parts say what they run from: each on a rail that gives it, the supply's or a part's own.
     needs: [],
     skip: (c) => {
-      if (!loads(c.bom).some((x) => filled(x.l.spec.supplyV))) return "no part gives spec.supplyV, the voltage it runs from";
+      // Skipped as the power check is on a product nothing powers, so the two are said together.
+      if (!loads(c.bom).some((x) => filled(x.l.spec.supplyV))) return unpowered(c) ?? "no part gives spec.supplyV, the voltage it runs from";
       const cell = c.bom.lines.find((l) => l.role === "battery");
       return cell ? `${cell.id} has role battery, whose voltage falls as it drains, which the check doesn't read yet` : undefined;
     },

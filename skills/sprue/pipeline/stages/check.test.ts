@@ -1351,7 +1351,7 @@ test("a product nothing in which draws power skips the power check and the stand
   const board = [...bracket, line("pcb", "pcb", { layers: 2 }, { process: "pcb" })];
   for (const lines of [bracket, board, []]) {
     const { all } = run({}, lines);
-    for (const id of ["usb-power", "standards"]) {
+    for (const id of ["usb-power", "standards", "supply-voltage"]) {
       assert.ok(!all.checks.some((c) => c.id === id), id);
       assert.match(all.skipped!.find((s) => s.id === id)!.why!, /^bom\.json shows nothing that draws power: no line with role controller, power-supply, power-input or battery, and no bought part or board whose spec gives a current/);
     }

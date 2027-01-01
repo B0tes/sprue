@@ -113,7 +113,7 @@ test("a failed engineer check makes sprue check exit 1 and say what to do", (t) 
   assert.doesNotMatch(fixed.stdout, /check failed/);
   // The rules skipped are said with why, grouped: the keypad's hold no keys here, nothing in a printed lid draws power,
   // and the lid's own rule, which names no parts, has none of its params.
-  assert.match(fixed.stdout, /^checks: \d+ run, 0 failed, \d+ flagged, 13 skipped \(bom\.json has no keys: no lines with role switch and keycap, and design\.json gives no key grid \(keyRows with keyCols, or one of them with a switch or keycap\)\): key-count, gpio, mx-plate, keys-on-pcb, controller-zone, usb-reach, lid-headroom, socket-headroom, screw-engagement, insert-depth, holes-clear-keys, feet-clear-heads, print-skins, 2 skipped \(bom\.json shows nothing that draws power: .*\): usb-power, standards, 1 skipped \(design\.json has none of their params\): lid-fits$/m);
+  assert.match(fixed.stdout, /^checks: \d+ run, 0 failed, \d+ flagged, 13 skipped \(bom\.json has no keys: no lines with role switch and keycap, and design\.json gives no key grid \(keyRows with keyCols, or one of them with a switch or keycap\)\): key-count, gpio, mx-plate, keys-on-pcb, controller-zone, usb-reach, lid-headroom, socket-headroom, screw-engagement, insert-depth, holes-clear-keys, feet-clear-heads, print-skins, 3 skipped \(bom\.json shows nothing that draws power: .*\): usb-power, supply-voltage, standards, 1 skipped \(design\.json has none of their params\): lid-fits$/m);
 });
 
 test("sprue all exits 1 on a failed check, though it runs to the end", (t) => {
