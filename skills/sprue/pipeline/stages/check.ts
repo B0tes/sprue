@@ -888,8 +888,8 @@ const volts = (v: unknown) => {
   const s = String(v ?? "").trim();
   return /\d\s*v/i.test(s) ? s : `${s} V`;
 };
-/** The rails the parts run from: each supply's one voltage (or, where it lists several, the one a USB-C input's
- * contract asks of it), the voltage a USB-C source gives a USB-C input where no supply is listed, a USB port's 5 V
+/** The rails the parts run from: each supply's one fixed voltage (a range beside it, as a charger's PPS, aside; where
+ * it lists several, the one a USB-C input's contract asks of it), the voltage a USB-C source gives a USB-C input where no supply is listed, a USB port's 5 V
  * (design.json's usbBudgetMa), and each voltage a bought part or a board puts out for others (spec.railV: a regulator,
  * or a Pi's or Pico's 3.3 V pin). */
 function railsOf(c: Ctx): Rail[] | { fail: string; lines: string[] } {
@@ -898,7 +898,7 @@ function railsOf(c: Ctx): Rail[] | { fail: string; lines: string[] } {
   const gets = (k: Contract) => (k.pd ? `by power delivery (spec.pdV ${String(k.l.spec.pdV).trim()})` : "on the Rd on its CC pins");
   for (const l of c.bom.lines.filter((x) => x.role === "power-supply")) {
     const { volts: out, ranges } = outputVolts(l), shown = String(l.spec.outputV ?? "").trim();
-    if (out.length === 1 && !ranges.length) rails.push({ v: out[0], by: `${l.id}'s ${fmt(out[0])} V (spec.outputV)` });
+    if (out.length === 1) rails.push({ v: out[0], by: `${l.id}'s ${fmt(out[0])} V (spec.outputV)` });
     else {
       const k = out.length > 1 ? asks.find((x) => offers(out, x.v)) : undefined;
       if (!k) return {
@@ -915,8 +915,8 @@ function railsOf(c: Ctx): Rail[] | { fail: string; lines: string[] } {
     lines: [],
   };
   for (const l of c.bom.lines.filter((x) => (x.process === "buy" || x.process === "pcb") && filled(x.spec.railV))) {
-    const { volts: out, ranges } = voltsIn(l.spec.railV);
-    if (!out.length || ranges.length || out.some((x) => !(x > 0))) return {
+    const { volts: out } = voltsIn(l.spec.railV);
+    if (!out.length || out.some((x) => !(x > 0))) return {
       fail: `Can't run: ${l.id}'s spec.railV ${JSON.stringify(String(l.spec.railV).trim())} gives no fixed voltage it puts out: give each, as 3.3, or "3.3/1.8"`,
       lines: [l.id],
     };

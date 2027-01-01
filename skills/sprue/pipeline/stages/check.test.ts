@@ -1403,9 +1403,9 @@ test("each part that says what it runs from has a rail at that voltage: its supp
   assert.deepEqual(near(3.3, line("psu", "power-supply", { outputV: 3.15 }))[0], "pass");
   // A tolerance is not a voltage of its own, nor a current or a power; 3V3 is 3.3 V. Each reads as the voltage it is
   // about, within 5%, and a range given high end first reads as the same range.
-  for (const [supplyV, v] of [["3.3 V ±10%", 3.3], ["3.3 +/- 0.3 V", 3.3], ["3V3", 3.3], ["5 V 500 mA", 5], ["3.3 V, 0.5 W", 3.3], ["3.6-1.8", 3.3]] as const) {
+  for (const [supplyV, v] of [["3.3 V ±10%", 3.3], ["3.3 +/- 0.3 V", 3.3], ["3V3", 3.3], ["5 V 500 mA", 5], ["3.3 V, 0.5 W", 3.3], ["3.6-1.8", 3.3], ["3.3 V, within 10%", 3.3], ["3.3 ±5", 3.3], ["3.3 +/-5", 3.3]] as const) {
     assert.equal(near(supplyV, line("psu", "power-supply", { outputV: v }))[0], "pass", `${supplyV} on ${v} V`);
-    assert.equal(near(supplyV, line("psu", "power-supply", { outputV: 10 }))[0], "fail", `${supplyV} on 10 V`);
+    for (const v of [10, 5.1]) assert.equal(near(supplyV, line("psu", "power-supply", { outputV: v }))[0], supplyV === "5 V 500 mA" && v === 5.1 ? "pass" : "fail", `${supplyV} on ${v} V`);
   }
   // Under what it runs from: 5% under a voltage given alone, and the bottom of USB's 4.5 V; a hair past an end is
   // said to the share it is, not as 0%.
@@ -1428,6 +1428,8 @@ test("each part that says what it runs from has a rail at that voltage: its supp
   assert.match(sv([psu, usbc({ cc: "Rd" }), part("b", 3.3)], { usbBudgetMa: 500 })!.detail, /but no rail gives that: the one rail is psu's 5\.1 V \(spec\.outputV\)\. /);
   assert.match(sv([usbc({ cc: "Rd" }), part("b", 3.3)], { usbBudgetMa: 500 })!.detail, /but no rail gives that: the one rail is the 5 V a USB-C source gives usbc on the Rd on its CC pins\. /);
   assert.match(sv([line("psu", "power-supply", { outputA: 3 }), part("a", 5)])!.detail, /^Can't run: psu \(role power-supply\) gives no spec\.outputV, so .*: give the voltage it puts out, as 5\.1$/);
+  // A supply's one fixed voltage is its rail, whatever range it gives beside it (a charger's PPS).
+  assert.equal(sv([line("psu", "power-supply", { outputV: "5 V, PPS 3.3-5.9 V" }), part("a", 5)])!.detail, "a (5 V) can run on psu's 5 V (spec.outputV)");
   assert.match(sv([line("psu", "power-supply", { outputV: "4.5-28 V" }), part("a", 5)])!.detail, /^Can't run: psu \(role power-supply\) gives no one voltage in spec\.outputV "4\.5-28 V"/);
   // With no supply in the BOM, a USB-C input's contract or a USB port gives the rail; with none of them, nothing says
   // the voltage, and the check can't run.
@@ -1438,6 +1440,11 @@ test("each part that says what it runs from has a rail at that voltage: its supp
   // A supplyV or a railV the check can't read fails, naming it.
   for (const bad of ["three volts", 0, "-"]) assert.deepEqual(verdict(sv([psu, part("a", bad)])), ["fail", `a's spec.supplyV ${JSON.stringify(bad)} gives no voltage the check can read: give the voltage a part runs from, as 3.3, or the range it runs from, as "1.8-3.6"`, ["a"]], String(bad));
   for (const bad of ["3.0-3.6", "adjustable", 0]) assert.deepEqual(verdict(sv([psu, part("a", 5), { ...reg, spec: { ...reg.spec, railV: bad } }])), ["fail", `Can't run: reg's spec.railV ${JSON.stringify(String(bad))} gives no fixed voltage it puts out: give each, as 3.3, or "3.3/1.8"`, ["reg"]], String(bad));
+  // A board of the product's own puts a rail out too, and a fixed voltage with its tolerance range is that voltage.
+  assert.equal(sv([psu, line("board", "pcb", { currentMa: 0, railV: 3.3 }, { process: "pcb" }), part("b", 3.3)])!.detail, "b (3.3 V) can run on board's 3.3 V (spec.railV). board gives no spec.supplyV, so the voltage it runs from isn't checked");
+  assert.equal(sv([psu, { ...reg, spec: { ...reg.spec, railV: "3.3 (3.2-3.4 V)" } }, part("b", 3.3)])!.status, "pass");
+  // Where no rail gives a part, each rail is named.
+  assert.match(sv([psu, reg, part("m", 12)])!.detail, /^m runs from 12 V \(spec\.supplyV 12\), but no rail gives that: the rails are psu's 5\.1 V \(spec\.outputV\) and reg's 3\.3 V \(spec\.railV\)\. /);
   // A regulator with two outputs gives both.
   assert.equal(sv([psu, { ...reg, spec: { ...reg.spec, railV: "3.3/1.8" } }, part("core", 1.8)])!.detail, "core (1.8 V) can run on reg's 1.8 V (spec.railV). reg gives no spec.supplyV, so the voltage it runs from isn't checked");
   // Skipped where no part says what it runs from, and where a battery powers the product, saying why.
