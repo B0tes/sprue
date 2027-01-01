@@ -341,13 +341,17 @@ test("a quote accepted before Inspect existed reads as accepted, not as one to b
   }
 });
 
-test("Inspect says where usb-power is listed: under Design while checks.json is from before the scopes", () => {
+test("Inspect says where usb-power and supply-voltage are listed: under Design while checks.json is from before the scopes", () => {
   const usb = { id: "usb-power", title: "USB current", status: "pass" as const, detail: "" };
   const electricity = (ex: Explorer) => rowOf(view({ ...ex, state: at("inspect", "drafting") }).panel("inspect"), "Electricity").textContent;
   const ex = explorer();
   assert.match(electricity({ ...ex, checks: [{ ...usb, scope: "assembly" }] }), /usb-power, under Assembly checks/);
   assert.match(electricity({ ...ex, checks: [usb] }), /usb-power, under Design/);
   assert.match(electricity({ ...ex, checks: [] }), /the built-in usb-power check doesn't apply here/);
+  // The voltage check, where it ran, is named beside it, each where the page lists it.
+  const volts = { id: "supply-voltage", title: "Each part has a rail at its voltage", status: "pass" as const, detail: "" };
+  assert.match(electricity({ ...ex, checks: [{ ...usb, scope: "assembly" }, { ...volts, scope: "assembly" }] }), /Only the current the BOM's lines give, held to its supply, power input or USB port \(usb-power, under Assembly checks\), the voltage each part says it runs from, held to a rail \(supply-voltage, under Assembly checks\) and any assembly rule/);
+  assert.match(electricity({ ...ex, checks: [usb, volts] }), /\(supply-voltage, under Design\)/);
 });
 
 test("seeded faults not measured on this design are a flag, named as the score names them, never a failure", () => {

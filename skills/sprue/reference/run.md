@@ -145,7 +145,7 @@ the detail; they reload the page after each `A figure`.
 **Engineer checks.** `A check <slug>` runs the built-in rules (they cover the keypad, each only where the product has the
 parts it holds, by their BOM roles, and is a keypad, which its switches and keycaps or design.json's key grid make; on any product `print-walls`
 names every printed part none of its walls holds, `bom-roles` finds `requiredRoles` in the BOM, and on any product
-something powers `usb-power` holds the lines' `spec.currentMa` to the lowest of its supply's `spec.outputA`, its input's `spec.ratingA` or USB-C contract and `usbBudgetMa`, `supply-voltage` holds each part that gives `spec.supplyV` to a rail that gives it (the supply's, or a part's `spec.railV`), and `standards` says what selling it
+something powers `usb-power` holds the lines' `spec.currentMa` to the lowest of its supply's `spec.outputA`, its input's `spec.ratingA` or USB-C contract and `usbBudgetMa`, `supply-voltage` holds each part that gives `spec.supplyV` to a rail that gives it (the supply's, a USB-C input's or a USB port's 4.75-5.5 V, or another part's `spec.railV`), and `standards` says what selling it
 needs). For anything else, write the
 rules this product needs in `products/<slug>/rules.ts` as `export const rules = [{ id, title, needs, run }]`, where
 `needs` lists the design params a rule reads, `holds` (optional) the BOM roles of the parts it holds, so it runs only
@@ -261,7 +261,7 @@ you stop to ask):
   parts), strength (no load analysis), materials (only printed lines carry one), and
   heat, a drop, how it sounds (only that the sound gets out) and interference beyond keeping metal off an antenna.
 - With `reference/faults.json`, the seeded faults from `faults.json`, only while `A status` shows it current (its
-  counts, `faults.json (14 of 14 caught, 0 false alarms)`): how many of those run were caught, and the false alarms.
+  counts, `faults.json (15 of 15 caught, 0 false alarms)`): how many of those run were caught, and the false alarms.
   When it shows `(stale)`, `(unreadable)` or `(unchecked)`, say so and that its numbers are of an earlier design or
   earlier gates; with no counts at all (no `faults.json` yet), that they have not been measured. Either way
   `A faults <slug>` (a few minutes) measures them; never give old numbers as current.

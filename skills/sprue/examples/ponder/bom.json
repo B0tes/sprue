@@ -25,7 +25,7 @@
         "Mouser 358-SC0721 (backorder, due 2027-01-25)",
         "Seeed 114060102 (the board in a kit with an HDMI adapter, a USB adapter and a heatsink)"
       ],
-      "notes": "Lives in the head. The only orderable offer on 2026-10-13 is Seeed Studio's Basic Kit 114060102 (the board with its header pre-soldered, a mini HDMI adapter, a micro USB OTG adapter and a heatsink, which go unused; its page shows only Seeed's SKU, not SC0721), shipped from China under DAP terms, so US duty is extra and not in the quote. PiShop 112-1 ($20.75) shows no stock text at all, while PiShop's in-stock pages say 'IN STOCK', so it is treated as sold out (ask PiShop before ordering). Adafruit, SparkFun, CanaKit (board only), Pimoroni and Mouser (backorder to 2027-01-25) are out of stock. Lock in supply before anything else. One spare. spec.currentMa 635 is the most CNX Software measured on a Zero 2 W running SBC Bench on all four cores, with Wi-Fi and SSH on (https://www.cnx-software.com/2021/12/09/raspberry-pi-zero-2-w-power-consumption/), as Raspberry Pi gives only the 2.5 A supply it asks for. It may not cover Wi-Fi traffic, which CNX measured at about 187 mA over idle on average (iperf), and Ponder sends frames and audio over Wi-Fi; nor the GPU: CNX's stress test, every core with a GPU demo and a USB hard drive on the Pi's port, peaked at 1.46 A. Measure the first unit's 5 V while it streams. spec.railV 3.3 is the 3.3 V on its header's 3V3 pins (1 and 17), which the mics run from through the mute switch; Raspberry Pi's documentation gives no current figure for those pins.",
+      "notes": "Lives in the head. The only orderable offer on 2026-10-13 is Seeed Studio's Basic Kit 114060102 (the board with its header pre-soldered, a mini HDMI adapter, a micro USB OTG adapter and a heatsink, which go unused; its page shows only Seeed's SKU, not SC0721), shipped from China under DAP terms, so US duty is extra and not in the quote. PiShop 112-1 ($20.75) shows no stock text at all, while PiShop's in-stock pages say 'IN STOCK', so it is treated as sold out (ask PiShop before ordering). Adafruit, SparkFun, CanaKit (board only), Pimoroni and Mouser (backorder to 2027-01-25) are out of stock. Lock in supply before anything else. One spare. spec.currentMa 635 is the most CNX Software measured on a Zero 2 W running SBC Bench on all four cores, with Wi-Fi and SSH on (https://www.cnx-software.com/2021/12/09/raspberry-pi-zero-2-w-power-consumption/), as Raspberry Pi gives only the 2.5 A supply it asks for. It may not cover Wi-Fi traffic, which CNX measured at about 187 mA over idle on average (iperf), and Ponder sends frames and audio over Wi-Fi; nor the GPU: CNX's stress test, every core with a GPU demo and a USB hard drive on the Pi's port, peaked at 1.46 A. Measure the first unit's 5 V while it streams. spec.railV 3.3 is the 3.3 V on its header's 3V3 pins (1 and 17), which the mics run from through the mute switch; Raspberry Pi's documentation gives no current figure for those pins, only that they \"Provide power to compatible, low-current peripherals\".",
       "spares": 1
     },
     {
@@ -130,7 +130,7 @@
       },
       "mpn": "Adafruit 3421",
       "spares": 2,
-      "notes": "spec.currentMa 0.6 is the SPH0645LM4H-B's typical supply current at 1.8 V and 3.072 MHz (Knowles datasheet, which gives no maximum); at the 3.3 V it runs on here it may be more, which is negligible beside the rest."
+      "notes": "spec.currentMa 0.6 is the SPH0645LM4H-B's typical supply current at 1.8 V and 3.072 MHz (Knowles datasheet, which gives no maximum); at the 3.3 V it runs on here it may be more, which is negligible beside the rest. spec.supplyV 1.62-3.6 is the SPH0645LM4H-B's VDD range in the same datasheet."
     },
     {
       "id": "amp",
@@ -148,7 +148,7 @@
       },
       "mpn": "Adafruit 3006",
       "spares": 1,
-      "notes": "SD_MODE is driven from GPIO16 at 3.3 V, which selects the left channel (MAX98357A datasheet Table 5), not the breakout's (L+R)/2 default, so the client plays mono. Volume capped at 2.5 W in software (asound.conf softvol). Second source (read 2026-11-14): SparkFun DEV-14809 has the same MAX98357A with 1M from SD to VDD, its pins in the same order (LRCLK, BCLK, DIN, GAIN, SD, GND, VDD), bare speaker pads, and is 20.32 x 20.32 mm by SparkFun's board file; the whole-product check run with that size finds what it finds with this board. Its 3-pad stereo jumper must stay open, or SD is tied to 5 V against GPIO16. Adafruit's page now says 3006 ships with its terminal block soldered on (read 2026-11-14): assembly step 15 desolders it, and step 1 measures the board's height on the first unit. spec.currentMa 738 is its average draw at full output: 3.2 W into 4 ohm over an 85 % efficiency, at the supply's 5.1 V; on the sine's peaks it draws twice that (ampPeakFactor), which the voltage-drop check holds. The 85 % is an estimate: the MAX98357A datasheet's table gives 92 % for 8 ohm (with 68 uH), and its curve for 4 ohm isn't read here.",
+      "notes": "SD_MODE is driven from GPIO16 at 3.3 V, which selects the left channel (MAX98357A datasheet Table 5), not the breakout's (L+R)/2 default, so the client plays mono. Volume capped at 2.5 W in software (asound.conf softvol). Second source (read 2026-11-14): SparkFun DEV-14809 has the same MAX98357A with 1M from SD to VDD, its pins in the same order (LRCLK, BCLK, DIN, GAIN, SD, GND, VDD), bare speaker pads, and is 20.32 x 20.32 mm by SparkFun's board file; the whole-product check run with that size finds what it finds with this board. Its 3-pad stereo jumper must stay open, or SD is tied to 5 V against GPIO16. Adafruit's page now says 3006 ships with its terminal block soldered on (read 2026-11-14): assembly step 15 desolders it, and step 1 measures the board's height on the first unit. spec.currentMa 738 is its average draw at full output: 3.2 W into 4 ohm over an 85 % efficiency, at the supply's 5.1 V; on the sine's peaks it draws twice that (ampPeakFactor), which the voltage-drop check holds. The 85 % is an estimate: the MAX98357A datasheet's table gives 92 % for 8 ohm (with 68 uH), and its curve for 4 ohm isn't read here. spec.supplyV 2.7-5.5 is Adafruit's figure for the breakout (\"able to run from 2.7V-5.5VDC\"); the MAX98357A datasheet gives the chip 2.5-5.5 V.",
       "alternates": [
         "SparkFun DEV-14809 (the same chip and pins, 20.3 x 20.3 mm; leave its stereo jumper open)"
       ]
@@ -240,12 +240,12 @@
         "led": "WS2812B or SK6812",
         "channelMa": 18,
         "sizeMm": "51.1 x 10.22 x 3.19",
-        "supplyV": "4-7",
+        "supplyV": "3.5-5.3",
         "currentMa": 480
       },
       "mpn": "Adafruit 1426",
       "spares": 1,
-      "notes": "spec.currentMa 480 is all 8 pixels white at full brightness, by Adafruit's rule of thumb of 60 mA a pixel (https://learn.adafruit.com/introducing-feather-rp2040-scorpio/powering-scorpio-neopixel-projects). Its product page says each LED has \"~18mA constant current drive\" (spec.channelMa), not saying whether that is each colour or the whole pixel, and Adafruit's guide gives about 1 mA a pixel even dark."
+      "notes": "spec.currentMa 480 is all 8 pixels white at full brightness, by Adafruit's rule of thumb of 60 mA a pixel (https://learn.adafruit.com/introducing-feather-rp2040-scorpio/powering-scorpio-neopixel-projects). Its product page says each LED has \"~18mA constant current drive\" (spec.channelMa), not saying whether that is each colour or the whole pixel, and Adafruit's guide gives about 1 mA a pixel even dark. spec.supplyV 3.5-5.3 is the WS2812B datasheet's VDD, +3.5~+5.3 V, under its absolute maximum ratings (its electrical characteristics are given at 4.5-5.5 V); the SK6812 the bar may ship with instead gives +3.5~+5.5 V, and Adafruit's page says \"4-7V works\", more than either datasheet allows. Its VDD comes through the 1N4001 (line diode), about 4.3 V (design.json), inside that range but under the 4.5 V its characteristics are given at; the check can't tell which rail feeds a part, so it names the adapter's 5.1 V."
     },
     {
       "id": "diode",

@@ -33,7 +33,7 @@
       "id": "supply-voltage",
       "title": "Each part has a rail at its voltage",
       "status": "pass",
-      "detail": "ctrl (1.8-5.5 V) can run on the USB port's 5 V (design.json's usbBudgetMa)",
+      "detail": "ctrl (1.8-5.5 V) can run on the USB port's 4.75-5.5 V (design.json's usbBudgetMa)",
       "scope": "assembly"
     },
     {

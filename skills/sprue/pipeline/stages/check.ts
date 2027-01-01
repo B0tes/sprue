@@ -7,11 +7,11 @@
 // keypad (its key count then runs, though the BOM lost its keys); where it runs, a param it needs that the design lacks
 // fails it. One that names none is skipped where the design has none of its params. Either is listed in checks.json
 // `skipped`, and so is one whose own reading of the BOM says it doesn't apply (the power and standards checks on a
-// product nothing says is powered, the voltage check on one whose parts give no voltage or a battery powers), so the
-// same list grows across products on the reference ladder; one with some of its params but not all fails, since that is
-// most often a param left out, and a check that quietly doesn't run is how a fault gets through. A product can add its
-// own rules in products/<slug>/rules.ts (export const rules: Rule[]), which run after these; a rule there with the id
-// of one of these replaces it, and { id, off: true } drops it.
+// product nothing says is powered, the voltage check on one whose parts give no voltage or a battery alone powers), so
+// the same list grows across products on the reference ladder; one with some of its params but not all fails, since
+// that is most often a param left out, and a check that quietly doesn't run is how a fault gets through. A product can
+// add its own rules in products/<slug>/rules.ts (export const rules: Rule[]), which run after these; a rule there with
+// the id of one of these replaces it, and { id, off: true } drops it.
 
 import type { Bom, BomLine, Check, Checks, CheckScope, Design, SkippedCheck } from "../types.ts";
 
@@ -539,12 +539,11 @@ function contractOf(l: BomLine): Contract | { fail: string; lines: string[] } | 
  * version ("PD 3.0"); and the ranges it gives apart from them ("PPS 3.3-21 V", "5-20"), which don't say which fixed
  * voltages it offers. */
 const outputVolts = (l: BomLine) => voltsIn(l.spec.outputV);
-/** The voltages a field's text lists, and the ranges it gives apart from them, as outputVolts reads a supply's. */
+/** The voltages a supply's outputV lists, and the ranges it gives apart from them (label text, read loosely). */
 function voltsIn(v: unknown): { volts: number[]; ranges: [number, number][] } {
-  // A figure in amps, watts or % is not a voltage, nor one after ± or +/- (a tolerance: "3.3 V ±5%" reads as 3.3 V),
-  // and 3V3 is 3.3 V.
+  // A figure in amps, watts or % is not a voltage, nor one after ± or +/- (a tolerance: "5.1 V ±5%" reads as 5.1 V).
   const NOT_V = "(?!\\s*(?:m?A(?:mps?)?|amperes?|W(?:atts?)?)\\b|\\s*%|[\\d.])";
-  let s = String(v ?? "").replace(/\b(?:PD|QC|USB)\s?\d(?:\.\d)?\b(?!\s*V)/gi, " ").replace(/\b(\d)V(\d)\b/gi, "$1.$2 V").replace(/(?:±|\+\/-)\s*\d+(?:\.\d+)?\s*%?/g, " ");
+  let s = String(v ?? "").replace(/\b(?:PD|QC|USB)\s?\d(?:\.\d)?\b(?!\s*V)/gi, " ").replace(/(?:±|\+\/-)\s*\d+(?:\.\d+)?\s*%?/g, " ");
   const ranges: [number, number][] = [];
   s = s.replace(new RegExp(`(\\d+(?:\\.\\d+)?)\\s*V?\\s*(?:[-\u2013\u2014~]|\\bto\\b)\\s*(\\d+(?:\\.\\d+)?)\\s*V?${NOT_V}`, "gi"), (m, a, b) => {
     ranges.push([Number(a), Number(b)]);
@@ -858,110 +857,153 @@ function usbPower(c: Ctx): Omit<Check, "id" | "title" | "scope"> {
   };
 }
 
-/** A voltage the parts can run from, and what gives it. */
-type Rail = { v: number; by: string };
-type Runs = { volts: number[]; ranges: [number, number][] };
-/** What a part runs from as bands: each range it gives, each voltage it gives alone within 5% of it, or, for one from
- * 4.5 to 5.5 V, anywhere in that band (USB's 5 V). */
-type Band = { lo: number; hi: number; as: "range" | "usb" | "nominal"; v?: number };
-const bandsOf = (runs: Runs): Band[] => [
-  ...runs.ranges.map(([a, b]): Band => ({ lo: Math.min(a, b), hi: Math.max(a, b), as: "range" })),
-  ...runs.volts.map((v): Band => (v >= 4.5 && v <= 5.5 ? { lo: 4.5, hi: 5.5, as: "usb" } : { lo: 0.95 * v, hi: 1.05 * v, as: "nominal", v })),
-];
-/** How far a rail at r is past the nearest band a part runs from, as a share of that band's end (0 inside one), and
- * which end. */
-function offBy(runs: Runs, r: number): { by: number; over: boolean; end: number; band: Band } {
-  return bandsOf(runs)
-    .map((band) => (r < band.lo - 1e-9 ? { by: (band.lo - r) / band.lo, over: false, end: band.lo, band }
-      : { by: r > band.hi + 1e-9 ? (r - band.hi) / band.hi : 0, over: r > band.hi + 1e-9, end: band.hi, band }))
+/** What a USB port gives on VBUS: 4.75-5.5 V, since USB-IF's VBUS Max Limit ECNs (USB 3.1's sets Table 11-2's port
+ * maximum to 5.50 V, from 5.25 V; USB 2.0 has one of the same name), and read as the same for a USB-C source's 5 V. A
+ * device may get less at the end of its cable, which the check doesn't take off. */
+const USB_V: [number, number] = [4.75, 5.5];
+/** A voltage the parts can run from: lo to hi (the same for one fixed voltage), what gives it, and the line that puts
+ * it out where a part does (spec.railV), whose own rail is not its supply. */
+type Rail = { lo: number; hi: number; by: string; from?: string };
+/** One item of a supplyV or a railV: a voltage, a voltage with its tolerance, or a range. */
+type Said = { kind: "fixed" | "tol" | "range"; v?: number; lo: number; hi: number };
+/** A supplyV or a railV read strictly: voltages ("3.3", "5 V", "12 VDC", 3V3 for 3.3 V), each with a tolerance or not
+ * ("3.3 V ±5%", "3.3 +/- 0.3 V"), and ranges ("1.8-5.5", "4.5 to 5.5 V"), separated by "/", ";", "or" or a comma and a
+ * space. Anything else (a current, a clock, "min", "abs max", a comma between digits, a voltage at or under 0) leaves
+ * it unread, so a stray figure is never taken for a voltage. */
+function voltsOf(x: unknown): Said[] | undefined {
+  if (typeof x === "number") return x > 0 && Number.isFinite(x) ? [{ kind: "fixed", v: x, lo: x, hi: x }] : undefined;
+  if (typeof x !== "string" || !x.trim()) return undefined;
+  const N = "(\\d+(?:\\.\\d+)?)", U = "\\s*(?:V(?:\\s*DC)?|volts?)?";
+  const range = new RegExp(`^${N}${U}\\s*(?:-|to)\\s*${N}${U}$`, "i"), tol = new RegExp(`^${N}${U}\\s*±\\s*${N}\\s*(%|V)?$`, "i");
+  const out: Said[] = [];
+  for (const it of x.trim().replace(/[\u2013\u2014~]/g, "-").replace(/\+\/-/g, "±").split(/\s*(?:\/|;|,\s+|\s+or\s+)\s*/i)) {
+    let m: RegExpMatchArray | null;
+    if ((m = it.match(range))) out.push({ kind: "range", lo: Math.min(+m[1], +m[2]), hi: Math.max(+m[1], +m[2]) });
+    else if ((m = it.match(tol))) {
+      const v = +m[1], d = m[3] === "%" ? (v * +m[2]) / 100 : +m[2];
+      out.push({ kind: "tol", v, lo: v - d, hi: v + d });
+    } else if ((m = it.match(/^(\d)V(\d+)$/i))) { const v = Number(`${m[1]}.${m[2]}`); out.push({ kind: "fixed", v, lo: v, hi: v }); }
+    else if ((m = it.match(new RegExp(`^${N}${U}$`, "i")))) out.push({ kind: "fixed", v: +m[1], lo: +m[1], hi: +m[1] });
+    else return undefined;
+  }
+  return out.every((s) => s.lo > 0 && Number.isFinite(s.hi)) ? out : undefined;
+}
+/** What a part runs from, as bands: a range or a tolerance as given, and a voltage given alone within 5% of it. */
+type Band = { lo: number; hi: number; v?: number };
+const bandsOf = (said: Said[]): Band[] => said.map((s) => (s.kind === "fixed" ? { lo: 0.95 * s.v!, hi: 1.05 * s.v!, v: s.v } : { lo: s.lo, hi: s.hi }));
+/** How far a rail goes past the nearest band a part runs from, as a share of that band's end (0 where the whole rail is
+ * inside one), which way, to what voltage, and that end. */
+function offBy(bands: Band[], r: Rail): { by: number; over: boolean; at: number; end: number; band: Band } {
+  return bands
+    .map((band) => {
+      const over = r.hi > band.hi + 1e-9 ? (r.hi - band.hi) / band.hi : 0, under = r.lo < band.lo - 1e-9 ? (band.lo - r.lo) / band.lo : 0;
+      return over >= under ? { by: over, over: over > 0, at: r.hi, end: band.hi, band } : { by: under, over: false, at: r.lo, end: band.lo, band };
+    })
     .reduce((m, x) => (x.by < m.by ? x : m));
 }
-/** The end of a band a rail misses, as a person reads it (to the mV, so 5% over 3.3 V reads 3.465, not 3.46). */
-const endOf = (x: { over: boolean; end: number; band: Band }) => {
-  const mv = (v: number) => String(Number(v.toFixed(3)));
-  return x.band.as === "range" ? `its ${x.over ? "top" : "bottom"}, ${mv(x.end)} V`
-    : x.band.as === "usb" ? `${mv(x.end)} V, the ${x.over ? "top" : "bottom"} of USB's 4.5-5.5 V its 5 V is read as`
-      : `${mv(x.end)} V, 5% ${x.over ? "over" : "under"} its ${mv(x.band.v!)} V`;
-};
+/** A voltage to the mV, so 5% over 3.3 V reads 3.465, not 3.46. */
+const mv = (v: number) => String(Number(v.toFixed(3)));
+/** The end of a band a rail goes past, as a person reads it. */
+const endOf = (x: { over: boolean; end: number; band: Band }) =>
+  x.band.v === undefined ? `its ${x.over ? "top" : "bottom"}, ${mv(x.end)} V` : `${mv(x.end)} V, 5% ${x.over ? "over" : "under"} its ${mv(x.band.v)} V`;
 /** A voltage as it is written, with V after it where it has none. */
 const volts = (v: unknown) => {
   const s = String(v ?? "").trim();
   return /\d\s*v/i.test(s) ? s : `${s} V`;
 };
+/** A rail's voltage as a person reads it: one voltage, or lo-hi. */
+const railV = (r: Rail) => (r.lo === r.hi ? `${fmt(r.lo)} V` : `${mv(r.lo)}-${mv(r.hi)} V`);
 /** The rails the parts run from: each supply's one fixed voltage (a range beside it, as a charger's PPS, aside; where
- * it lists several, the one a USB-C input's contract asks of it), the voltage a USB-C source gives a USB-C input where no supply is listed, a USB port's 5 V
- * (design.json's usbBudgetMa), and each voltage a bought part or a board puts out for others (spec.railV: a regulator,
- * or a Pi's or Pico's 3.3 V pin). */
+ * it lists several, the one a USB-C input's contract asks of it), the voltage a USB-C input gets where it feeds a supply
+ * module (a buck or boost converter) or where no supply is listed, a USB port's where design.json gives usbBudgetMa and
+ * nothing before gives one, and each voltage a bought part or a board puts out for others (spec.railV: a regulator, or
+ * a Pi's or Pico's 3.3 V pin). 5 V from USB, by a port or by Rd or power delivery at 5 V, is USB_V; power delivery's
+ * other voltages are read as fixed, their tolerance not read. */
 function railsOf(c: Ctx): Rail[] | { fail: string; lines: string[] } {
   const rails: Rail[] = [];
-  const asks = c.bom.lines.filter((l) => l.role === "power-input").map(contractOf).filter((k): k is Contract => !!k && !("fail" in k));
+  const all = c.bom.lines.filter((l) => l.role === "power-input").map(contractOf);
+  const asks = all.filter((k): k is Contract => !!k && !("fail" in k));
+  // A contract that can't be read stops the check where it needs one, with why.
+  const unread = all.find((k): k is { fail: string; lines: string[] } => !!k && "fail" in k);
+  const needAsk = () => (unread ? { fail: `Can't run: ${unread.fail}`, lines: unread.lines } : undefined);
   const gets = (k: Contract) => (k.pd ? `by power delivery (spec.pdV ${String(k.l.spec.pdV).trim()})` : "on the Rd on its CC pins");
+  const range = (v: number): [number, number] => (v <= 5.5 ? USB_V : [v, v]);
+  const of = (k: Contract, by: (v: string) => string): Rail => { const [lo, hi] = range(k.v); return { lo, hi, by: by(railV({ lo, hi, by: "" })) }; };
   for (const l of c.bom.lines.filter((x) => x.role === "power-supply")) {
     const { volts: out } = outputVolts(l), shown = String(l.spec.outputV ?? "").trim();
-    if (out.length === 1) rails.push({ v: out[0], by: `${l.id}'s ${fmt(out[0])} V (spec.outputV)` });
+    if (out.length === 1) rails.push({ lo: out[0], hi: out[0], by: `${l.id}'s ${fmt(out[0])} V (spec.outputV)` });
     else {
+      if (out.length > 1 && !asks.length && needAsk()) return needAsk()!;
       const k = out.length > 1 ? asks.find((x) => offers(out, x.v)) : undefined;
       if (!k) return {
         fail: `Can't run: ${l.id} (role power-supply) ${!shown ? "gives no spec.outputV" : out.length > 1 ? `lists ${list(out.map((x) => `${fmt(x)} V`))} (spec.outputV ${JSON.stringify(shown)})` : `gives no one voltage in spec.outputV ${JSON.stringify(shown)}`}, so the check can't tell which voltage the parts get: give ${out.length > 1 ? "the voltage it is set to, or the USB-C input it plugs into spec.pdV (or spec.cc \"Rd\" for 5 V)" : "the voltage it puts out, as 5.1"}`,
         lines: [l.id],
       };
-      rails.push({ v: k.v, by: `the ${fmt(k.v)} V ${k.l.id} gets from ${l.id} ${gets(k)}` });
+      rails.push(of(k, (v) => `the ${v} ${k.l.id} gets from ${l.id} ${gets(k)}`));
     }
+    // A module the input feeds: what comes in is a rail inside the product too, beside what the module puts out.
+    if (fedSupply(l)) for (const k of asks) rails.push(of(k, (v) => `the ${v} a USB-C source gives ${k.l.id} ${gets(k)}, which feeds ${l.id}`));
   }
-  if (!rails.length) for (const k of asks) rails.push({ v: k.v, by: `the ${fmt(k.v)} V a USB-C source gives ${k.l.id} ${gets(k)}` });
-  if (!rails.length && "usbBudgetMa" in c.p) rails.push({ v: 5, by: "the USB port's 5 V (design.json's usbBudgetMa)" });
+  if (!rails.length) {
+    if (!asks.length && needAsk()) return needAsk()!;
+    for (const k of asks) rails.push(of(k, (v) => `the ${v} a USB-C source gives ${k.l.id} ${gets(k)}`));
+  }
+  if (!rails.length && "usbBudgetMa" in c.p) rails.push({ lo: USB_V[0], hi: USB_V[1], by: `the USB port's ${USB_V[0]}-${USB_V[1]} V (design.json's usbBudgetMa)` });
   if (!rails.length) return {
     fail: "Can't run: nothing says the voltage the power comes in at: no line with role power-supply, no USB-C power input the check can read (spec.cc or spec.pdV), and design.json has no usbBudgetMa. Give the supply's line role power-supply and spec.outputV, the voltage it puts out",
     lines: [],
   };
   for (const l of c.bom.lines.filter((x) => (x.process === "buy" || x.process === "pcb") && filled(x.spec.railV))) {
-    const { volts: out } = voltsIn(l.spec.railV);
-    if (!out.length || out.some((x) => !(x > 0))) return {
-      fail: `Can't run: ${l.id}'s spec.railV ${JSON.stringify(String(l.spec.railV).trim())} gives no fixed voltage it puts out: give each, as 3.3, or "3.3/1.8"`,
+    const said = voltsOf(l.spec.railV);
+    if (!said || said.some((s) => s.kind === "range")) return {
+      fail: `Can't run: ${l.id}'s spec.railV ${JSON.stringify(typeof l.spec.railV === "string" ? l.spec.railV.trim() : l.spec.railV)} gives no fixed voltage the check can read: give each it puts out, as 3.3, or "3.3/1.8"`,
       lines: [l.id],
     };
-    for (const v of out) rails.push({ v, by: `${l.id}'s ${fmt(v)} V (spec.railV)` });
+    for (const s of said) rails.push({ lo: s.v!, hi: s.v!, by: `${l.id}'s ${fmt(s.v!)} V (spec.railV)`, from: l.id });
   }
   return rails;
 }
-/** Each part that says what it runs from (spec.supplyV, a voltage or a range) on a rail that gives it (railsOf). */
+/** Each part that says what it runs from (spec.supplyV) on a rail that gives it (railsOf), any of them, as the BOM
+ * doesn't say which rail a part is wired to; a part's own railV is not its supply. Beside a battery, whose voltage
+ * the check doesn't read, a part no rail gives is a person's call rather than a fail. */
 function supplyVoltage(c: Ctx): Omit<Check, "id" | "title" | "scope"> {
   const rails = railsOf(c);
   if ("fail" in rails) return { status: "fail", detail: rails.fail, ...(rails.lines.length ? { lines: rails.lines } : {}) };
   const all = loads(c.bom).map((x) => x.l), said = all.filter((l) => filled(l.spec.supplyV));
   const shown = (l: BomLine) => `${volts(l.spec.supplyV)} (spec.supplyV ${JSON.stringify(typeof l.spec.supplyV === "string" ? l.spec.supplyV.trim() : l.spec.supplyV)})`;
-  const runs = (l: BomLine): Runs => voltsIn(l.spec.supplyV);
-  const bad = said.filter((l) => {
-    const r = runs(l);
-    return !(r.volts.length || r.ranges.length) || r.volts.some((v) => !(v > 0)) || r.ranges.some(([a, b]) => !(a >= 0 && b > 0));
-  });
+  const bad = said.filter((l) => !voltsOf(l.spec.supplyV));
   if (bad.length) return {
     status: "fail",
-    detail: `${list(bad.map((l) => `${l.id}'s spec.supplyV ${JSON.stringify(l.spec.supplyV)}`))} ${bad.length > 1 ? "give" : "gives"} no voltage the check can read: give the voltage a part runs from, as 3.3, or the range it runs from, as "1.8-3.6"`,
+    detail: `Can't run: ${list(bad.map((l) => `${l.id}'s spec.supplyV ${JSON.stringify(l.spec.supplyV)}`))} ${bad.length > 1 ? "give" : "gives"} no voltage the check can read: give the voltage a part runs from, as 3.3, or the range its datasheet gives, as "1.8-3.6", and nothing else`,
     lines: bad.map((l) => l.id),
   };
-  const railList = rails.length > 1 ? `the rails are ${list(rails.map((r) => r.by))}` : `the one rail is ${rails[0].by}`;
-  const on = new Map<Rail, BomLine[]>(), near: ({ l: BomLine; r: Rail } & ReturnType<typeof offBy>)[] = [], none: BomLine[] = [];
+  const cell = c.bom.lines.find((l) => l.role === "battery");
+  const theirs = (l: BomLine) => rails.filter((r) => r.from !== l.id);
+  type Off = { l: BomLine; r: Rail } & ReturnType<typeof offBy>;
+  // How far the nearest rail goes past what a part runs from, as a person reads it.
+  const howFar = (x: Off) => `${x.r.lo === x.r.hi ? "is " : `goes ${x.over ? "up" : "down"} to ${mv(x.at)} V, `}${fmt(x.by * 100, 0)}% ${x.over ? "over" : "under"} ${endOf(x)}`;
+  const railList = (x: Off) => { const rs = theirs(x.l); return rs.length > 1 ? `the rails are ${list(rs.map((r) => r.by))}; the nearest, ${x.r.by}, ${howFar(x)}` : `the one rail is ${rs[0].by}, which ${howFar(x)}`; };
+  const on = new Map<Rail, BomLine[]>(), near: Off[] = [], none: Off[] = [];
   for (const l of said) {
-    const fit = rails.find((r) => offBy(runs(l), r.v).by <= 0);
+    const bands = bandsOf(voltsOf(l.spec.supplyV)!), rs = theirs(l);
+    const fit = rs.find((r) => offBy(bands, r).by <= 0);
     if (fit) { on.set(fit, [...(on.get(fit) ?? []), l]); continue; }
-    const best = rails.map((r) => ({ r, ...offBy(runs(l), r.v) })).reduce((m, x) => (x.by < m.by ? x : m));
-    if (best.by <= 0.05 + 1e-9) near.push({ l, ...best });
-    else none.push(l);
+    const best = rs.map((r) => ({ r, ...offBy(bands, r) })).reduce((m, x) => (x.by < m.by ? x : m));
+    (best.by <= 0.05 + 1e-9 ? near : none).push({ l, ...best });
   }
   const unsaid = all.filter((l) => !said.includes(l)).map((l) => l.id);
+  const own = (l: BomLine) => (rails.some((r) => r.from === l.id) ? `; its own spec.railV is what it puts out, not what it runs from` : "");
   const parts = [
-    // Which rail a part is wired to, nothing in the BOM says: any rail that gives it passes it, and the others are named.
-    ...none.map((l) => `${l.id} runs from ${shown(l)}, but no rail gives that: ${railList}. Put a regulator that makes it in the BOM and give its line spec.railV, or give spec.railV to the board that puts it out (as a Pi's or a Pico's 3.3 V pin)`),
-    ...near.map((x) => `${x.l.id} runs from ${shown(x.l)}, and the nearest rail, ${x.r.by}, is ${fmt(x.by * 100, 0)}% ${x.over ? "over" : "under"} ${endOf(x)}: ${x.over ? "check its datasheet's absolute maximum" : "check it still works there"}, or put a regulator in front of it that gives what it runs from`),
+    ...none.map((x) => `${x.l.id} runs from ${shown(x.l)}, but no rail gives that: ${railList(x)}${own(x.l)}. ${cell ? `${cell.id} (role battery) may give it, but its voltage falls as it drains, which the check doesn't read: check it, or put` : "Put"} a regulator that makes it in the BOM, fed from the supply, and give its line spec.railV (a board's 3.3 V pin will do within its current limit, as the Pico datasheet's 300 mA on its 3V3 pin, which this check doesn't sum yet)`),
+    ...near.map((x) => `${x.l.id} runs from ${shown(x.l)}, and the nearest rail, ${x.r.by}, ${howFar(x)}: ${x.over ? "check its datasheet's absolute maximum" : "check it still works there"}, or put a regulator in front of it that gives what it runs from`),
     ...(on.size ? [list([...on].map(([r, ls], i) => `${list(ls.map((l) => `${l.id} (${volts(l.spec.supplyV)})`))} ${i ? "" : "can run "}on ${r.by}`))] : []),
     ...(unsaid.length ? [`${list(unsaid)} ${unsaid.length > 1 ? "give" : "gives"} no spec.supplyV, so the voltage ${unsaid.length > 1 ? "they run" : "it runs"} from isn't checked`] : []),
   ];
-  const status = none.length ? "fail" : near.length ? "flag" : "pass";
+  const status = none.length && !cell ? "fail" : none.length || near.length ? "flag" : "pass";
   return {
     status,
-    detail: `${parts.join(". ")}`,
-    ...(status === "pass" ? {} : { lines: [...none, ...near.map((x) => x.l)].map((l) => l.id) }),
+    detail: parts.join(". "),
+    ...(status === "pass" ? {} : { lines: [...none, ...near].map((x) => x.l.id) }),
   };
 }
 
@@ -1051,8 +1093,9 @@ const rules: Rule[] = [
     skip: (c) => {
       // Skipped as the power check is on a product nothing powers, so the two are said together.
       if (!loads(c.bom).some((x) => filled(x.l.spec.supplyV))) return unpowered(c) ?? "no part gives spec.supplyV, the voltage it runs from";
-      const cell = c.bom.lines.find((l) => l.role === "battery");
-      return cell ? `${cell.id} has role battery, whose voltage falls as it drains, which the check doesn't read yet` : undefined;
+      // A battery alone: nothing else says the voltage the power comes in at. Beside a supply, the check runs.
+      const cell = batteryOnly(c) && c.bom.lines.find((l) => l.role === "battery");
+      return cell ? `${cell.id} has role battery and nothing else powers the product (no line with role power-supply or power-input, none that names USB, and no usbBudgetMa), and a cell's voltage falls as it drains, which the check doesn't read yet` : undefined;
     },
     run: supplyVoltage,
   },

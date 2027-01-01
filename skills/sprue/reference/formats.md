@@ -37,7 +37,7 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   connector). `usb-power` adds `currentMa x qtyPerUnit` over
   those lines (spares aside) and reads each as drawn from the supply as it is: a ceiling for a part behind a linear
   or buck regulator, but not behind a boost converter, which draws more than it gives, so give such a part the
-  current at the converter's input. A line gives the voltage it runs from in `spec.supplyV` (3.3, or its datasheet's
+  current at the converter's input. A line gives the voltage it runs from in `spec.supplyV` (3.3, or its maker's
   range, as "1.8-5.5"), and a bought part or a board that puts a voltage out for other parts (a regulator, a Pi's
   3.3 V pin) gives each in `spec.railV` (3.3, or "3.3/1.8"), both read by `supply-voltage` below; each ends in V, so
   its line gives `currentMa` too. A bought line or a board (`process` buy or pcb) draws current when its role is
@@ -382,21 +382,31 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   the figures the check holds to its 5.1 V 3 A adapter;
   design.json's `controllerCurrentMa`, a typical figure an older keypad gave and the check once doubled, is not
   read, and the check says to take it out.
-  `supply-voltage` holds each part that says what it runs from in `spec.supplyV` (a voltage, as 3.3 or 5, which it
-  gets within 5%, or anywhere from 4.5 to 5.5 V for USB's 5 V; or a range from its maker's datasheet, as "1.8-3.6") to
-  a rail that gives it: the one voltage of each line with role `power-supply` (`spec.outputV`; where it lists several,
-  the one a USB-C input asks of it, by `spec.pdV`, or 5 V on Rd), the voltage a USB-C source gives a USB-C input where
-  no supply is listed, a USB port's 5 V where design.json gives `usbBudgetMa`, and each voltage a bought part or a
-  board puts out for others in `spec.railV` (a regulator, or a Pi's or a Pico's 3.3 V pin: 3.3, or "3.3/1.8"). Which
-  rail a part is wired to the BOM doesn't say, so a part passes where any rail gives it. One no rail gives fails,
-  naming the rails; one the nearest rail misses by no more than 5% past the end of what it runs from is flagged, to
-  check against its datasheet; and the parts `usb-power` counts as drawing that give no `supplyV` are named as not
-  checked. A supply with no one voltage the check can read, a `supplyV` or `railV` that gives none, and a product where
-  nothing says the voltage the power comes in at fail as "Can't run". It is skipped where no part gives `supplyV`, and
-  on a product with a battery, whose voltage falls as it drains. The keypad's Pico runs from 1.8-5.5 V (VSYS, its
-  datasheet's section 2.1) on the USB port's 5 V, and Ponder's mics from 1.62-3.6 V on its Pi's 3.3 V pins
-  (`spec.railV` 3.3). It doesn't yet sum what each rail carries, nor take off what is lost on the way (Ponder's
-  `head-voltage` does, up its arm).
+  `supply-voltage` holds each part that says what it runs from in `spec.supplyV` to a rail that gives all of it. It
+  reads `supplyV` strictly: a voltage (3.3, "5 V", "12 VDC", or 3V3), which it holds within 5%; a voltage with its
+  tolerance ("3.3 V ±5%", "3.3 +/- 0.3 V"), as the range that gives; or a range ("1.8-5.5", "1.8 V to 5.5 V"), as its
+  maker gives it; several of them separated by "/", "or" or a comma and a space. Anything else in it (a current, a
+  clock, "min", "abs max", a comma between digits) leaves it unread, and the check fails as "Can't run" naming it, so a
+  stray figure is never taken for a voltage. The rails are the one fixed voltage of each line with role `power-supply`
+  (`spec.outputV`, whose tolerance isn't read; a range beside it, as a charger's PPS, aside; where it lists several, the
+  one a USB-C input asks of it, by `spec.pdV`, or on Rd alone), the voltage a USB-C input gets where it feeds a supply
+  module (a buck or boost converter, as `usb-power` reads one) or where no supply is listed, a USB port's where
+  design.json gives `usbBudgetMa` and neither a supply nor a USB-C input gives one, and each voltage a bought part or a
+  board puts out for others in `spec.railV` (a regulator, or a Pi's or a Pico's 3.3 V pin: 3.3, or "3.3/1.8"). USB's
+  5 V, at a port or from a USB-C source on Rd or by power delivery at 5 V, is read as 4.75-5.5 V, what a port may give
+  since USB-IF's VBUS Max Limit ECNs (less may reach a part after its cable, which the check doesn't take off); power
+  delivery's other voltages are read as fixed. Which rail a part is wired to the BOM doesn't say, so a part passes where
+  any rail gives it, but never its own `railV`, which is what it puts out. One no rail gives fails, naming the rails and
+  how far the nearest goes past what it runs from; one the nearest rail goes no more than 5% past is flagged, to check
+  against its datasheet; and the parts `usb-power` counts as drawing that give no `supplyV` are named as not checked. A
+  supply with no one voltage the check can read, a `supplyV`, `railV` or `spec.pdV` it can't read, and a product where
+  nothing says the voltage the power comes in at fail as "Can't run". It is skipped where no part gives `supplyV` (with
+  `usb-power`'s reason on a product nothing powers), and where a battery alone powers the product; beside a supply, a
+  part no rail gives is flagged rather than failed, as the battery may give it and the check doesn't read a cell's
+  voltage, which falls as it drains. The keypad's Pico runs from 1.8-5.5 V (VSYS, its datasheet's section 2.1) on the
+  USB port's 4.75-5.5 V, and Ponder's mics from 1.62-3.6 V on its Pi's 3.3 V pins (`spec.railV` 3.3), each line citing
+  its figure in its notes. It doesn't yet sum what each rail carries (a Pico's 3V3 pin is for under 300 mA by its
+  datasheet), nor take off what is lost on the way (Ponder's `head-voltage` does, up its arm).
   `standards` flags what selling the
   product needs: each transmitter's FCC ID and the radio directive for a line with `spec.radio`, a USB keyboard's,
   a digital device's with a controller (a line with role `controller`, or whose spec gives `mcu` or `soc`), or what
