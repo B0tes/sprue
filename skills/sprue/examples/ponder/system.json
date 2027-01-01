@@ -1,7 +1,7 @@
 {
   "slug": "ponder",
   "ok": false,
-  "generatedAt": "2026-12-31T08:47:44+00:00",
+  "generatedAt": "2027-01-01T09:11:09+00:00",
   "parts": 62,
   "envelopes": 56,
   "minClearanceMm": 0.2,
@@ -2543,7 +2543,7 @@
   ],
   "model": {
     "file": "previews/system.glb",
-    "inputs": "38df1056602c5acd532a43b5fcc0c87470e341c7b436391bca7e5c3136071144",
+    "inputs": "310c8593a3690fde99acdc7cf85ab5877ed6926572da9bd105c11dd6774d9e82",
     "triangles": 50646
   },
   "gates": [
@@ -3274,7 +3274,7 @@
     "cad/shutter.py": "bd0285380bd87d4c16c9a0ac4ce0201f7bcf3a2f9e8db46ad66ea9d117d73fa5",
     "sprue:cad/system.py": "8f12840839e250e4f938595c51b13a0ab4feffaf457bfd2b7d974fd14e403b93",
     "design.json params": "e933e0acd9645e01b399e6df87ffc3c1a975179d5f689c5164b80eb0d3e1803d",
-    "bom.json for one unit": "185cfa65500f6982c5341d3357c9eaf5dc61f51ee10211f9b69504509b94be7d"
+    "bom.json for one unit": "d7ea590e56351d7c6c69eb506011a0e166de1e0c3ecbc8d98f5fc2a8141661f1"
   },
-  "seconds": 100.4
+  "seconds": 103.3
 }
