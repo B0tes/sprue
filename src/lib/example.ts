@@ -702,7 +702,7 @@ export function runView(ex: Explorer): RunView {
         : []),
       { text: `Not checked yet: electricity beyond ${list([
         ...(usb ? ["the current the BOM's lines give, held to its supply, power input or USB port (`usb-power`)"] : []),
-        ...(volts ? ["the voltage each part says it runs from, held to its rail (`supply-voltage`)"] : []),
+        ...(volts ? ["the voltage each part says it runs from, held to a rail (`supply-voltage`; any rail the BOM gives, as which feeds it isn't known)"] : []),
         "the checks of the parts together the product writes for itself",
       ])}, strength and materials.` },
       { text: "No price yet: that is stage 3." },

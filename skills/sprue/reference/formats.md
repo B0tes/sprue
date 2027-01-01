@@ -382,31 +382,41 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   the figures the check holds to its 5.1 V 3 A adapter;
   design.json's `controllerCurrentMa`, a typical figure an older keypad gave and the check once doubled, is not
   read, and the check says to take it out.
-  `supply-voltage` holds each part that says what it runs from in `spec.supplyV` to a rail that gives all of it. It
-  reads `supplyV` strictly: a voltage (3.3, "5 V", "12 VDC", or 3V3), which it holds within 5%; a voltage with its
-  tolerance ("3.3 V ±5%", "3.3 +/- 0.3 V"), as the range that gives; or a range ("1.8-5.5", "1.8 V to 5.5 V"), as its
-  maker gives it; several of them separated by "/", "or" or a comma and a space. Anything else in it (a current, a
-  clock, "min", "abs max", a comma between digits) leaves it unread, and the check fails as "Can't run" naming it, so a
-  stray figure is never taken for a voltage. The rails are the one fixed voltage of each line with role `power-supply`
-  (`spec.outputV`, whose tolerance isn't read; a range beside it, as a charger's PPS, aside; where it lists several, the
-  one a USB-C input asks of it, by `spec.pdV`, or on Rd alone), the voltage a USB-C input gets where it feeds a supply
-  module (a buck or boost converter, as `usb-power` reads one) or where no supply is listed, a USB port's where
-  design.json gives `usbBudgetMa` and neither a supply nor a USB-C input gives one, and each voltage a bought part or a
-  board puts out for others in `spec.railV` (a regulator, or a Pi's or a Pico's 3.3 V pin: 3.3, or "3.3/1.8"). USB's
-  5 V, at a port or from a USB-C source on Rd or by power delivery at 5 V, is read as 4.75-5.5 V, what a port may give
-  since USB-IF's VBUS Max Limit ECNs (less may reach a part after its cable, which the check doesn't take off); power
-  delivery's other voltages are read as fixed. Which rail a part is wired to the BOM doesn't say, so a part passes where
-  any rail gives it, but never its own `railV`, which is what it puts out. One no rail gives fails, naming the rails and
-  how far the nearest goes past what it runs from; one the nearest rail goes no more than 5% past is flagged, to check
-  against its datasheet; and the parts `usb-power` counts as drawing that give no `supplyV` are named as not checked. A
-  supply with no one voltage the check can read, a `supplyV`, `railV` or `spec.pdV` it can't read, and a product where
-  nothing says the voltage the power comes in at fail as "Can't run". It is skipped where no part gives `supplyV` (with
-  `usb-power`'s reason on a product nothing powers), and where a battery alone powers the product; beside a supply, a
-  part no rail gives is flagged rather than failed, as the battery may give it and the check doesn't read a cell's
-  voltage, which falls as it drains. The keypad's Pico runs from 1.8-5.5 V (VSYS, its datasheet's section 2.1) on the
+  `supply-voltage` holds each part that says what it runs from in `spec.supplyV` to a rail that gives all of it. The
+  parts are the lines `usb-power` counts as drawing: a source's `supplyV` (a supply's, an input's or a battery's), a
+  printed part's and a batch line's aren't read. It reads `supplyV` strictly: a voltage (3.3, "5 V", "12 VDC", or 3V3),
+  which it holds within 5%; a voltage with its tolerance in % or V ("3.3 V ±5%", "3.3 +/- 0.3 V"), as the range that
+  gives; or a range ("1.8-5.5", "1.8 V to 5.5 V"), as its maker gives it; several of them separated by "/", ";", "or"
+  or a comma and a space. Anything else in it (a current, a clock, "min", "abs max", a comma between digits, a
+  tolerance with no unit, as "12 ±10") leaves it unread, and the check fails as "Can't run" naming it, so a stray
+  figure is never taken for a voltage. The rails are the one fixed voltage of each line with role `power-supply`
+  (`spec.outputV`, 3V3 as 3.3; a range beside it, as a charger's PPS, aside; where it lists several, the one a USB-C
+  input asks of it, by `spec.pdV`, or on Rd alone), what comes into a supply module the input feeds (a buck or boost
+  converter, as `usb-power` reads one: a USB-C input's contract, or with none the module's `spec.inputV` where it is
+  one fixed voltage), a USB-C input's contract where no supply is listed, a USB port's where design.json gives
+  `usbBudgetMa` and neither a supply nor a USB-C input gives one, and each voltage a bought part or a board puts out
+  for others in `spec.railV` (a regulator, or a Pi's or a Pico's 3.3 V pin: 3.3, or "3.3/1.8"; a battery's isn't
+  read). USB's 5 V is read as 4.75-5.5 V: at a port, on a USB-C input by Rd or by power delivery at 5 V, and from a
+  supply that is a USB-C source (its `spec.connector` or name says USB-C, or it plugs into such an input) and gives one
+  voltage from 4.5 to 5.5 V, whatever its label says, as USB-IF's VBUS Max Limit ECNs give a source 4.75 V to 5.50 V.
+  Less may reach a part after its cable, and a low-power port (a bus-powered hub's) may give 4.40 V, neither of which
+  the check takes off. Power delivery's other voltages, and any other supply's, are read as fixed, their tolerance not
+  read. Which rail a part is wired to the BOM doesn't say, so a part passes where any rail gives it, but never its own
+  `railV`, which is what it puts out. One no rail gives fails, naming the rails and how far the nearest goes past what
+  it runs from, and the check says once what to put in (a regulator, or for 3.3 V a board's 3.3 V pin); one the
+  nearest rail goes no more than 5% past is flagged, naming each end it goes past, to check against its datasheet; and
+  the parts `usb-power` counts as drawing that give no `supplyV` are named as not checked. A supply with no one
+  voltage the check can read, one that lists several where the check can't tell which it gives (a module the input
+  feeds, or no input asks for one it lists), a `supplyV` or `railV` it can't read, a USB-C input whose `spec.pdV` or
+  `spec.pdA` `usb-power` can't read, and a product where nothing says the voltage the power comes in at fail as "Can't
+  run". It is skipped where no part gives `supplyV` (with `usb-power`'s reason on a product nothing powers), and where
+  a battery alone powers the product; beside a supply, a battery bought for each unit turns a part no rail gives into
+  a flag rather than a fail, as the battery may give it and the check doesn't read a cell's voltage, which falls as it
+  drains, nor which parts it feeds. The keypad's Pico runs from 1.8-5.5 V (VSYS, its datasheet's section 2.1) on the
   USB port's 4.75-5.5 V, and Ponder's mics from 1.62-3.6 V on its Pi's 3.3 V pins (`spec.railV` 3.3), each line citing
-  its figure in its notes. It doesn't yet sum what each rail carries (a Pico's 3V3 pin is for under 300 mA by its
-  datasheet), nor take off what is lost on the way (Ponder's `head-voltage` does, up its arm).
+  its figure in its notes; Ponder's light bar, 4.5-5.3 V, is flagged on its USB-C adapter's 5.5 V, as its VDD comes
+  through a diode the check doesn't see. It doesn't yet sum what each rail carries (a Pico's 3V3 pin is for under
+  300 mA by its datasheet), nor take off what is lost on the way (Ponder's `head-voltage` does, up its arm).
   `standards` flags what selling the
   product needs: each transmitter's FCC ID and the radio directive for a line with `spec.radio`, a USB keyboard's,
   a digital device's with a controller (a line with role `controller`, or whose spec gives `mcu` or `soc`), or what
