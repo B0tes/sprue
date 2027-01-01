@@ -897,7 +897,7 @@ function railsOf(c: Ctx): Rail[] | { fail: string; lines: string[] } {
   const asks = c.bom.lines.filter((l) => l.role === "power-input").map(contractOf).filter((k): k is Contract => !!k && !("fail" in k));
   const gets = (k: Contract) => (k.pd ? `by power delivery (spec.pdV ${String(k.l.spec.pdV).trim()})` : "on the Rd on its CC pins");
   for (const l of c.bom.lines.filter((x) => x.role === "power-supply")) {
-    const { volts: out, ranges } = outputVolts(l), shown = String(l.spec.outputV ?? "").trim();
+    const { volts: out } = outputVolts(l), shown = String(l.spec.outputV ?? "").trim();
     if (out.length === 1) rails.push({ v: out[0], by: `${l.id}'s ${fmt(out[0])} V (spec.outputV)` });
     else {
       const k = out.length > 1 ? asks.find((x) => offers(out, x.v)) : undefined;
