@@ -37,7 +37,10 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   connector). `usb-power` adds `currentMa x qtyPerUnit` over
   those lines (spares aside) and reads each as drawn from the supply as it is: a ceiling for a part behind a linear
   or buck regulator, but not behind a boost converter, which draws more than it gives, so give such a part the
-  current at the converter's input. A bought line or a board (`process` buy or pcb) draws current when its role is
+  current at the converter's input. A line gives the voltage it runs from in `spec.supplyV` (3.3, or its datasheet's
+  range, as "1.8-5.5"), and a bought part or a board that puts a voltage out for other parts (a regulator, a Pi's
+  3.3 V pin) gives each in `spec.railV` (3.3, or "3.3/1.8"), both read by `supply-voltage` below; each ends in V, so
+  its line gives `currentMa` too. A bought line or a board (`process` buy or pcb) draws current when its role is
   `controller` or its spec gives a current, a voltage or a power: a key that ends in its unit after a lowercase
   letter, a digit or `_` (`Ma`, `V`, `W` or `Vf`, as `peakMa`, `supplyV`, `outputW`, `ledVf`), or in `MA` or `mA`
   (`maxMA`, `peak_mA`), the bare key `mA` or `mW`, a key that ends in `A` with a figure in amps (`stallA: 1.2`,
@@ -268,7 +271,8 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   tipping), which the inspect gate holds; every gate from Inspect's on holds both. A rule with no `scope` is read as
   part, and `sprue check` names it in one line; a `scope` that is neither fails as `rules:<id>:scope`. The built-in
   rules (their ids are in `checks.json`) are the keypad's, but for `print-walls` and `bom-roles`, which run on any
-  product, and `usb-power` and `standards`, which run on any product something in the BOM powers. `holds` names the
+  product, `usb-power` and `standards`, which run on any product something in the BOM powers, and `supply-voltage`, which
+  runs on any product whose parts give `spec.supplyV`. `holds` names the
   parts a rule holds, each a BOM role or a list of roles any one of which will do: the rule runs only on a product
   whose BOM has a line for each, and is skipped on any other, whatever its params, with the first it has none of in
   `skipped` (`bom.json has no line with role feet`); where it runs, any of its `needs` design.json lacks fails it
@@ -293,7 +297,7 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   none. Of scope part are `bom-roles`, `key-count`, `gpio`,
   `mx-plate`, `keys-on-pcb`, `print-walls`, `print-skins` and `standards`, and of scope assembly `controller-zone`,
   `usb-reach`, `lid-headroom`, `socket-headroom`, `screw-engagement`, `insert-depth`, `holes-clear-keys`,
-  `feet-clear-heads` and `usb-power`. A product is powered when a line has role `controller`, `power-supply`,
+  `feet-clear-heads`, `usb-power` and `supply-voltage`. A product is powered when a line has role `controller`, `power-supply`,
   `power-input` or `battery`, or draws current as `spec.currentMa` above says, or design.json gives `usbBudgetMa`;
   `usb-power` and `standards` are skipped on any other product, with that reason in `skipped` (`standards` too on a
   product whose only sign of power is `usbBudgetMa`, since it doesn't make a bracket electrical). `usb-power`
@@ -377,7 +381,23 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   bar's by their caps in typical use and the amp's by its sine peaks at the worst, so the drop up its arm starts from
   the figures the check holds to its 5.1 V 3 A adapter;
   design.json's `controllerCurrentMa`, a typical figure an older keypad gave and the check once doubled, is not
-  read, and the check says to take it out. `standards` flags what selling the
+  read, and the check says to take it out.
+  `supply-voltage` holds each part that says what it runs from in `spec.supplyV` (a voltage, as 3.3 or 5, which it
+  gets within 5%, or anywhere from 4.5 to 5.5 V for USB's 5 V; or a range from its maker's datasheet, as "1.8-3.6") to
+  a rail that gives it: the one voltage of each line with role `power-supply` (`spec.outputV`; where it lists several,
+  the one a USB-C input asks of it, by `spec.pdV`, or 5 V on Rd), the voltage a USB-C source gives a USB-C input where
+  no supply is listed, a USB port's 5 V where design.json gives `usbBudgetMa`, and each voltage a bought part or a
+  board puts out for others in `spec.railV` (a regulator, or a Pi's or a Pico's 3.3 V pin: 3.3, or "3.3/1.8"). Which
+  rail a part is wired to the BOM doesn't say, so a part passes where any rail gives it. One no rail gives fails,
+  naming the rails; one the nearest rail misses by no more than 5% past the end of what it runs from is flagged, to
+  check against its datasheet; and the parts `usb-power` counts as drawing that give no `supplyV` are named as not
+  checked. A supply with no one voltage the check can read, a `supplyV` or `railV` that gives none, and a product where
+  nothing says the voltage the power comes in at fail as "Can't run". It is skipped where no part gives `supplyV`, and
+  on a product with a battery, whose voltage falls as it drains. The keypad's Pico runs from 1.8-5.5 V (VSYS, its
+  datasheet's section 2.1) on the USB port's 5 V, and Ponder's mics from 1.62-3.6 V on its Pi's 3.3 V pins
+  (`spec.railV` 3.3). It doesn't yet sum what each rail carries, nor take off what is lost on the way (Ponder's
+  `head-voltage` does, up its arm).
+  `standards` flags what selling the
   product needs: each transmitter's FCC ID and the radio directive for a line with `spec.radio`, a USB keyboard's,
   a digital device's with a controller (a line with role `controller`, or whose spec gives `mcu` or `soc`), or what
   may apply with none. `bom-roles` finds `requiredRoles` in the BOM, holds a keypad that gives none to a keypad's

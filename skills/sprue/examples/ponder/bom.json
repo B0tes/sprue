@@ -16,7 +16,8 @@
         "sizeMm": "65 x 30",
         "inputPower": "5 V DC 2.5 A (product brief)",
         "massG": 10.0,
-        "currentMa": 635
+        "currentMa": 635,
+        "railV": 3.3
       },
       "mpn": "SC0721",
       "alternates": [
@@ -24,7 +25,7 @@
         "Mouser 358-SC0721 (backorder, due 2027-01-25)",
         "Seeed 114060102 (the board in a kit with an HDMI adapter, a USB adapter and a heatsink)"
       ],
-      "notes": "Lives in the head. The only orderable offer on 2026-10-13 is Seeed Studio's Basic Kit 114060102 (the board with its header pre-soldered, a mini HDMI adapter, a micro USB OTG adapter and a heatsink, which go unused; its page shows only Seeed's SKU, not SC0721), shipped from China under DAP terms, so US duty is extra and not in the quote. PiShop 112-1 ($20.75) shows no stock text at all, while PiShop's in-stock pages say 'IN STOCK', so it is treated as sold out (ask PiShop before ordering). Adafruit, SparkFun, CanaKit (board only), Pimoroni and Mouser (backorder to 2027-01-25) are out of stock. Lock in supply before anything else. One spare. spec.currentMa 635 is the most CNX Software measured on a Zero 2 W running SBC Bench on all four cores, with Wi-Fi and SSH on (https://www.cnx-software.com/2021/12/09/raspberry-pi-zero-2-w-power-consumption/), as Raspberry Pi gives only the 2.5 A supply it asks for. It may not cover Wi-Fi traffic, which CNX measured at about 187 mA over idle on average (iperf), and Ponder sends frames and audio over Wi-Fi; nor the GPU: CNX's stress test, every core with a GPU demo and a USB hard drive on the Pi's port, peaked at 1.46 A. Measure the first unit's 5 V while it streams.",
+      "notes": "Lives in the head. The only orderable offer on 2026-10-13 is Seeed Studio's Basic Kit 114060102 (the board with its header pre-soldered, a mini HDMI adapter, a micro USB OTG adapter and a heatsink, which go unused; its page shows only Seeed's SKU, not SC0721), shipped from China under DAP terms, so US duty is extra and not in the quote. PiShop 112-1 ($20.75) shows no stock text at all, while PiShop's in-stock pages say 'IN STOCK', so it is treated as sold out (ask PiShop before ordering). Adafruit, SparkFun, CanaKit (board only), Pimoroni and Mouser (backorder to 2027-01-25) are out of stock. Lock in supply before anything else. One spare. spec.currentMa 635 is the most CNX Software measured on a Zero 2 W running SBC Bench on all four cores, with Wi-Fi and SSH on (https://www.cnx-software.com/2021/12/09/raspberry-pi-zero-2-w-power-consumption/), as Raspberry Pi gives only the 2.5 A supply it asks for. It may not cover Wi-Fi traffic, which CNX measured at about 187 mA over idle on average (iperf), and Ponder sends frames and audio over Wi-Fi; nor the GPU: CNX's stress test, every core with a GPU demo and a USB hard drive on the Pi's port, peaked at 1.46 A. Measure the first unit's 5 V while it streams. spec.railV 3.3 is the 3.3 V on its header's 3V3 pins (1 and 17), which the mics run from through the mute switch; Raspberry Pi's documentation gives no current figure for those pins.",
       "spares": 1
     },
     {

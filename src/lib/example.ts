@@ -664,7 +664,7 @@ export function runView(ex: Explorer): RunView {
   const partFails = fromRecord ? fromRecord.partFailed : partFailed.length;
   const faults = ins ? ins.faults : ex.score?.faults;
   const pose = report?.stability?.[0];
-  const usb = ex.checks.some((c) => c.id === "usb-power");
+  const usb = ex.checks.some((c) => c.id === "usb-power"), volts = ex.checks.some((c) => c.id === "supply-voltage");
   const inspectRan = ran("inspect", "inspect");
   const g2: Gate = {
     n: 2,
@@ -700,7 +700,11 @@ export function runView(ex: Explorer): RunView {
               (pose && pose.estimatedG > 0 ? `; ${Math.round(pose.estimatedG)} g of its ${Math.round(pose.massG)} g is estimated, and its stability with it.` : "."),
           }]
         : []),
-      { text: `Not checked yet: electricity beyond ${usb ? "the current the BOM's lines give, held to its supply, power input or USB port (`usb-power`), and the checks of the parts together the product writes for itself" : "the checks of the parts together the product writes for itself"}, strength and materials.` },
+      { text: `Not checked yet: electricity beyond ${list([
+        ...(usb ? ["the current the BOM's lines give, held to its supply, power input or USB port (`usb-power`)"] : []),
+        ...(volts ? ["the voltage each part says it runs from, held to its rail (`supply-voltage`)"] : []),
+        "the checks of the parts together the product writes for itself",
+      ])}, strength and materials.` },
       { text: "No price yet: that is stage 3." },
     ],
     options: [

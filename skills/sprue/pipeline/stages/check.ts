@@ -7,7 +7,7 @@
 // keypad (its key count then runs, though the BOM lost its keys); where it runs, a param it needs that the design lacks
 // fails it. One that names none is skipped where the design has none of its params. Either is listed in
 // checks.json `skipped`, and so is one whose own reading of the BOM says it doesn't apply (the power and standards
-// checks on a product nothing says is powered), so the same list grows across products on the reference ladder; one
+// checks on a product nothing says is powered, the voltage check on one whose parts give no voltage or a battery powers), so the same list grows across products on the reference ladder; one
 // with some of its params but not all fails, since that is most often a param left out, and a check that quietly
 // doesn't run is how a fault gets through. A product can add its own rules in
 // products/<slug>/rules.ts (export const rules: Rule[]), which run after these; a rule there with the id of
@@ -538,9 +538,11 @@ function contractOf(l: BomLine): Contract | { fail: string; lines: string[] } | 
 /** The voltages a supply lists in spec.outputV ("5/9/15/20", "5.1"), not a current or a power beside them, nor a
  * version ("PD 3.0"); and the ranges it gives apart from them ("PPS 3.3-21 V", "5-20"), which don't say which fixed
  * voltages it offers. */
-function outputVolts(l: BomLine): { volts: number[]; ranges: [number, number][] } {
+const outputVolts = (l: BomLine) => voltsIn(l.spec.outputV);
+/** The voltages a field's text lists, and the ranges it gives apart from them, as outputVolts reads a supply's. */
+function voltsIn(v: unknown): { volts: number[]; ranges: [number, number][] } {
   const NOT_V = "(?!\\s*(?:m?A(?:mps?)?|amperes?|W(?:atts?)?)\\b|[\\d.])";
-  let s = String(l.spec.outputV ?? "").replace(/\b(?:PD|QC|USB)\s?\d(?:\.\d)?\b(?!\s*V)/gi, " ");
+  let s = String(v ?? "").replace(/\b(?:PD|QC|USB)\s?\d(?:\.\d)?\b(?!\s*V)/gi, " ");
   const ranges: [number, number][] = [];
   s = s.replace(new RegExp(`(\\d+(?:\\.\\d+)?)\\s*V?\\s*(?:[-\u2013\u2014~]|\\bto\\b)\\s*(\\d+(?:\\.\\d+)?)\\s*V?${NOT_V}`, "gi"), (m, a, b) => {
     ranges.push([Number(a), Number(b)]);
@@ -854,6 +856,113 @@ function usbPower(c: Ctx): Omit<Check, "id" | "title" | "scope"> {
   };
 }
 
+/** A voltage the parts can run from, and what gives it. */
+type Rail = { v: number; by: string };
+type Runs = { volts: number[]; ranges: [number, number][] };
+/** What a part runs from as bands: each range it gives, each voltage it gives alone within 5% of it, or, for one from
+ * 4.5 to 5.5 V, anywhere in that band (USB's 5 V). */
+type Band = { lo: number; hi: number; as: "range" | "usb" | "nominal"; v?: number };
+const bandsOf = (runs: Runs): Band[] => [
+  ...runs.ranges.map(([a, b]): Band => ({ lo: Math.min(a, b), hi: Math.max(a, b), as: "range" })),
+  ...runs.volts.map((v): Band => (v >= 4.5 && v <= 5.5 ? { lo: 4.5, hi: 5.5, as: "usb" } : { lo: 0.95 * v, hi: 1.05 * v, as: "nominal", v })),
+];
+/** How far a rail at r is past the nearest band a part runs from, as a share of that band's end (0 inside one), and
+ * which end. */
+function offBy(runs: Runs, r: number): { by: number; over: boolean; end: number; band: Band } {
+  return bandsOf(runs)
+    .map((band) => (r < band.lo - 1e-9 ? { by: (band.lo - r) / band.lo, over: false, end: band.lo, band }
+      : { by: r > band.hi + 1e-9 ? (r - band.hi) / band.hi : 0, over: r > band.hi + 1e-9, end: band.hi, band }))
+    .reduce((m, x) => (x.by < m.by ? x : m));
+}
+/** The end of a band a rail misses, as a person reads it (to the mV, so 5% over 3.3 V reads 3.465, not 3.46). */
+const endOf = (x: { over: boolean; end: number; band: Band }) => {
+  const mv = (v: number) => String(Number(v.toFixed(3)));
+  return x.band.as === "range" ? `its ${x.over ? "top" : "bottom"}, ${mv(x.end)} V`
+    : x.band.as === "usb" ? `${mv(x.end)} V, the ${x.over ? "top" : "bottom"} of USB's 4.5-5.5 V its 5 V is read as`
+      : `${mv(x.end)} V, 5% ${x.over ? "over" : "under"} its ${mv(x.band.v!)} V`;
+};
+/** A voltage as it is written, with V after it where it has none. */
+const volts = (v: unknown) => {
+  const s = String(v ?? "").trim();
+  return /\d\s*v/i.test(s) ? s : `${s} V`;
+};
+/** The rails the parts run from: each supply's one voltage (or, where it lists several, the one a USB-C input's
+ * contract asks of it), the voltage a USB-C source gives a USB-C input where no supply is listed, a USB port's 5 V
+ * (design.json's usbBudgetMa), and each voltage a bought part or a board puts out for others (spec.railV: a regulator,
+ * or a Pi's or Pico's 3.3 V pin). */
+function railsOf(c: Ctx): Rail[] | { fail: string; lines: string[] } {
+  const rails: Rail[] = [];
+  const asks = c.bom.lines.filter((l) => l.role === "power-input").map(contractOf).filter((k): k is Contract => !!k && !("fail" in k));
+  const gets = (k: Contract) => (k.pd ? `by power delivery (spec.pdV ${String(k.l.spec.pdV).trim()})` : "on the Rd on its CC pins");
+  for (const l of c.bom.lines.filter((x) => x.role === "power-supply")) {
+    const { volts: out, ranges } = outputVolts(l), shown = String(l.spec.outputV ?? "").trim();
+    if (out.length === 1 && !ranges.length) rails.push({ v: out[0], by: `${l.id}'s ${fmt(out[0])} V (spec.outputV)` });
+    else {
+      const k = out.length > 1 ? asks.find((x) => offers(out, x.v)) : undefined;
+      if (!k) return {
+        fail: `Can't run: ${l.id} (role power-supply) ${!shown ? "gives no spec.outputV" : out.length > 1 ? `lists ${list(out.map((x) => `${fmt(x)} V`))} (spec.outputV ${JSON.stringify(shown)})` : `gives no one voltage in spec.outputV ${JSON.stringify(shown)}`}, so the check can't tell which voltage the parts get: give ${out.length > 1 ? "the voltage it is set to, or the USB-C input it plugs into spec.pdV (or spec.cc \"Rd\" for 5 V)" : "the voltage it puts out, as 5.1"}`,
+        lines: [l.id],
+      };
+      rails.push({ v: k.v, by: `the ${fmt(k.v)} V ${k.l.id} gets from ${l.id} ${gets(k)}` });
+    }
+  }
+  if (!rails.length) for (const k of asks) rails.push({ v: k.v, by: `the ${fmt(k.v)} V a USB-C source gives ${k.l.id} ${gets(k)}` });
+  if (!rails.length && "usbBudgetMa" in c.p) rails.push({ v: 5, by: "the USB port's 5 V (design.json's usbBudgetMa)" });
+  if (!rails.length) return {
+    fail: "Can't run: nothing says the voltage the power comes in at: no line with role power-supply, no USB-C power input the check can read (spec.cc or spec.pdV), and design.json has no usbBudgetMa. Give the supply's line role power-supply and spec.outputV, the voltage it puts out",
+    lines: [],
+  };
+  for (const l of c.bom.lines.filter((x) => (x.process === "buy" || x.process === "pcb") && filled(x.spec.railV))) {
+    const { volts: out, ranges } = voltsIn(l.spec.railV);
+    if (!out.length || ranges.length || out.some((x) => !(x > 0))) return {
+      fail: `Can't run: ${l.id}'s spec.railV ${JSON.stringify(String(l.spec.railV).trim())} gives no fixed voltage it puts out: give each, as 3.3, or "3.3/1.8"`,
+      lines: [l.id],
+    };
+    for (const v of out) rails.push({ v, by: `${l.id}'s ${fmt(v)} V (spec.railV)` });
+  }
+  return rails;
+}
+/** Each part that says what it runs from (spec.supplyV, a voltage or a range) on a rail that gives it (railsOf). */
+function supplyVoltage(c: Ctx): Omit<Check, "id" | "title" | "scope"> {
+  const rails = railsOf(c);
+  if ("fail" in rails) return { status: "fail", detail: rails.fail, ...(rails.lines.length ? { lines: rails.lines } : {}) };
+  const all = loads(c.bom).map((x) => x.l), said = all.filter((l) => filled(l.spec.supplyV));
+  const shown = (l: BomLine) => `${volts(l.spec.supplyV)} (spec.supplyV ${JSON.stringify(typeof l.spec.supplyV === "string" ? l.spec.supplyV.trim() : l.spec.supplyV)})`;
+  const runs = (l: BomLine): Runs => voltsIn(l.spec.supplyV);
+  const bad = said.filter((l) => {
+    const r = runs(l);
+    return !(r.volts.length || r.ranges.length) || r.volts.some((v) => !(v > 0)) || r.ranges.some(([a, b]) => !(a >= 0 && b > 0));
+  });
+  if (bad.length) return {
+    status: "fail",
+    detail: `${list(bad.map((l) => `${l.id}'s spec.supplyV ${JSON.stringify(l.spec.supplyV)}`))} ${bad.length > 1 ? "give" : "gives"} no voltage the check can read: give the voltage a part runs from, as 3.3, or the range it runs from, as "1.8-3.6"`,
+    lines: bad.map((l) => l.id),
+  };
+  const railList = rails.length > 1 ? `the rails are ${list(rails.map((r) => r.by))}` : `the one rail is ${rails[0].by}`;
+  const on = new Map<Rail, BomLine[]>(), near: ({ l: BomLine; r: Rail } & ReturnType<typeof offBy>)[] = [], none: BomLine[] = [];
+  for (const l of said) {
+    const fit = rails.find((r) => offBy(runs(l), r.v).by <= 0);
+    if (fit) { on.set(fit, [...(on.get(fit) ?? []), l]); continue; }
+    const best = rails.map((r) => ({ r, ...offBy(runs(l), r.v) })).reduce((m, x) => (x.by < m.by ? x : m));
+    if (best.by <= 0.05 + 1e-9) near.push({ l, ...best });
+    else none.push(l);
+  }
+  const unsaid = all.filter((l) => !said.includes(l)).map((l) => l.id);
+  const parts = [
+    // Which rail a part is wired to, nothing in the BOM says: any rail that gives it passes it, and the others are named.
+    ...none.map((l) => `${l.id} runs from ${shown(l)}, but no rail gives that: ${railList}. Put a regulator that makes it in the BOM and give its line spec.railV, or give spec.railV to the board that puts it out (as a Pi's or a Pico's 3.3 V pin)`),
+    ...near.map((x) => `${x.l.id} runs from ${shown(x.l)}, and the nearest rail, ${x.r.by}, is ${fmt(x.by * 100, 0)}% ${x.over ? "over" : "under"} ${endOf(x)}: ${x.over ? "check its datasheet's absolute maximum" : "check it still works there"}, or put a regulator in front of it that gives what it runs from`),
+    ...(on.size ? [list([...on].map(([r, ls], i) => `${list(ls.map((l) => `${l.id} (${volts(l.spec.supplyV)})`))} ${i ? "" : "can run "}on ${r.by}`))] : []),
+    ...(unsaid.length ? [`${list(unsaid)} ${unsaid.length > 1 ? "give" : "gives"} no spec.supplyV, so the voltage ${unsaid.length > 1 ? "they run" : "it runs"} from isn't checked`] : []),
+  ];
+  const status = none.length ? "fail" : near.length ? "flag" : "pass";
+  return {
+    status,
+    detail: `${parts.join(". ")}`,
+    ...(status === "pass" ? {} : { lines: [...none, ...near.map((x) => x.l)].map((l) => l.id) }),
+  };
+}
+
 /** What spec.radio says when a part has none. */
 const NO_RADIO = /^\s*$|^\s*(none|no|not|n\/a|na|false|0|-)(?![a-z0-9.])/i;
 /** The standards a powered product falls under, for a person to act on before selling it: a radio's, a keypad's, a
@@ -930,6 +1039,19 @@ const rules: Rule[] = [
     needs: [],
     skip: (c) => unpowered(c) ?? batteryOnly(c),
     run: usbPower,
+  },
+  {
+    id: "supply-voltage",
+    title: "Each part has a rail at its voltage",
+    scope: "assembly",
+    // Any product whose parts say what they run from: each on a rail that gives it, the supply's or a part's own.
+    needs: [],
+    skip: (c) => {
+      if (!loads(c.bom).some((x) => filled(x.l.spec.supplyV))) return "no part gives spec.supplyV, the voltage it runs from";
+      const cell = c.bom.lines.find((l) => l.role === "battery");
+      return cell ? `${cell.id} has role battery, whose voltage falls as it drains, which the check doesn't read yet` : undefined;
+    },
+    run: supplyVoltage,
   },
   {
     id: "mx-plate",
