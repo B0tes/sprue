@@ -1401,6 +1401,17 @@ test("each part that says what it runs from has a rail at that voltage: its supp
   assert.deepEqual(near(5, line("psu", "power-supply", { outputV: 5.6 })), ["flag", `c runs from 5 V (spec.supplyV 5), and the nearest rail, psu's 5.6 V (spec.outputV), is 1.82% over 5.5 V, the top of USB's 4.5-5.5 V its 5 V is read as: check its datasheet's absolute maximum${tail}`, ["c"]]);
   assert.deepEqual(near(3.3, line("psu", "power-supply", { outputV: 3.5 })), ["flag", `c runs from 3.3 V (spec.supplyV 3.3), and the nearest rail, psu's 3.5 V (spec.outputV), is 1.01% over 3.465 V, 5% over its 3.3 V: check its datasheet's absolute maximum${tail}`, ["c"]]);
   assert.deepEqual(near(3.3, line("psu", "power-supply", { outputV: 3.15 }))[0], "pass");
+  // A tolerance is not a voltage of its own, nor a current or a power; 3V3 is 3.3 V. Each reads as the voltage it is
+  // about, within 5%, and a range given high end first reads as the same range.
+  for (const [supplyV, v] of [["3.3 V ±10%", 3.3], ["3.3 +/- 0.3 V", 3.3], ["3V3", 3.3], ["5 V 500 mA", 5], ["3.3 V, 0.5 W", 3.3], ["3.6-1.8", 3.3]] as const) {
+    assert.equal(near(supplyV, line("psu", "power-supply", { outputV: v }))[0], "pass", `${supplyV} on ${v} V`);
+    assert.equal(near(supplyV, line("psu", "power-supply", { outputV: 10 }))[0], "fail", `${supplyV} on 10 V`);
+  }
+  // Under what it runs from: 5% under a voltage given alone, and the bottom of USB's 4.5 V; a hair past an end is
+  // said to the share it is, not as 0%.
+  assert.deepEqual(near(3.3, line("psu", "power-supply", { outputV: 3.1 })), ["flag", `c runs from 3.3 V (spec.supplyV 3.3), and the nearest rail, psu's 3.1 V (spec.outputV), is 1.12% under 3.135 V, 5% under its 3.3 V: check it still works there${tail}`, ["c"]]);
+  assert.deepEqual(near(5, line("psu", "power-supply", { outputV: 4.4 })), ["flag", `c runs from 5 V (spec.supplyV 5), and the nearest rail, psu's 4.4 V (spec.outputV), is 2.22% under 4.5 V, the bottom of USB's 4.5-5.5 V its 5 V is read as: check it still works there${tail}`, ["c"]]);
+  assert.match(near("1.8-3.3", line("psu", "power-supply", { outputV: 3.3001 }))[1] as string, /, is 0\.003% over its top, 3\.3 V: /);
   for (const [supplyV, v] of [["3-5", 5.3], [5, 5.8], [3.3, 3.7], ["5.3-6", 5]] as const) assert.equal(near(supplyV, line("psu", "power-supply", { outputV: v }))[0], "fail", `${supplyV} on ${v} V`);
   // Two supplies each give a rail; a printed line's railV is none.
   assert.equal(sv([psu, line("psu12", "power-supply", { outputV: 12 }), part("m", "9-14")])!.detail, "m (9-14 V) can run on psu12's 12 V (spec.outputV)");
@@ -1412,6 +1423,10 @@ test("each part that says what it runs from has a rail at that voltage: its supp
   assert.equal(sv([charger, usbc({ pdV: 9 }), part("m", "7-12")])!.detail, "m (7-12 V) can run on the 9 V usbc gets from psu by power delivery (spec.pdV 9)");
   assert.equal(sv([charger, usbc({ cc: "Rd" }), part("a", 5)])!.detail, "a (5 V) can run on the 5 V usbc gets from psu on the Rd on its CC pins");
   assert.deepEqual(verdict(sv([charger, part("a", 5)])), ["fail", "Can't run: psu (role power-supply) lists 5 V, 9 V, 12 V, 15 V and 20 V (spec.outputV \"5/9/12/15/20\"), so the check can't tell which voltage the parts get: give the voltage it is set to, or the USB-C input it plugs into spec.pdV (or spec.cc \"Rd\" for 5 V)", ["psu"]]);
+  assert.match(sv([charger, usbc({ pdV: 28 }), part("a", 5)])!.detail, /^Can't run: psu \(role power-supply\) lists 5 V, 9 V, 12 V, 15 V and 20 V /);
+  // Where the BOM has a supply, it is the rail: a USB-C input or a USB budget beside it adds none.
+  assert.match(sv([psu, usbc({ cc: "Rd" }), part("b", 3.3)], { usbBudgetMa: 500 })!.detail, /but no rail gives that: the one rail is psu's 5\.1 V \(spec\.outputV\)\. /);
+  assert.match(sv([usbc({ cc: "Rd" }), part("b", 3.3)], { usbBudgetMa: 500 })!.detail, /but no rail gives that: the one rail is the 5 V a USB-C source gives usbc on the Rd on its CC pins\. /);
   assert.match(sv([line("psu", "power-supply", { outputA: 3 }), part("a", 5)])!.detail, /^Can't run: psu \(role power-supply\) gives no spec\.outputV, so .*: give the voltage it puts out, as 5\.1$/);
   assert.match(sv([line("psu", "power-supply", { outputV: "4.5-28 V" }), part("a", 5)])!.detail, /^Can't run: psu \(role power-supply\) gives no one voltage in spec\.outputV "4\.5-28 V"/);
   // With no supply in the BOM, a USB-C input's contract or a USB port gives the rail; with none of them, nothing says

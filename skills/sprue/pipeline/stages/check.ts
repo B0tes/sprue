@@ -541,8 +541,10 @@ function contractOf(l: BomLine): Contract | { fail: string; lines: string[] } | 
 const outputVolts = (l: BomLine) => voltsIn(l.spec.outputV);
 /** The voltages a field's text lists, and the ranges it gives apart from them, as outputVolts reads a supply's. */
 function voltsIn(v: unknown): { volts: number[]; ranges: [number, number][] } {
-  const NOT_V = "(?!\\s*(?:m?A(?:mps?)?|amperes?|W(?:atts?)?)\\b|[\\d.])";
-  let s = String(v ?? "").replace(/\b(?:PD|QC|USB)\s?\d(?:\.\d)?\b(?!\s*V)/gi, " ");
+  // A figure in amps, watts or % is not a voltage, nor one after ± or +/- (a tolerance: "3.3 V ±5%" reads as 3.3 V),
+  // and 3V3 is 3.3 V.
+  const NOT_V = "(?!\\s*(?:m?A(?:mps?)?|amperes?|W(?:atts?)?)\\b|\\s*%|[\\d.])";
+  let s = String(v ?? "").replace(/\b(?:PD|QC|USB)\s?\d(?:\.\d)?\b(?!\s*V)/gi, " ").replace(/\b(\d)V(\d)\b/gi, "$1.$2 V").replace(/(?:±|\+\/-)\s*\d+(?:\.\d+)?\s*%?/g, " ");
   const ranges: [number, number][] = [];
   s = s.replace(new RegExp(`(\\d+(?:\\.\\d+)?)\\s*V?\\s*(?:[-\u2013\u2014~]|\\bto\\b)\\s*(\\d+(?:\\.\\d+)?)\\s*V?${NOT_V}`, "gi"), (m, a, b) => {
     ranges.push([Number(a), Number(b)]);
