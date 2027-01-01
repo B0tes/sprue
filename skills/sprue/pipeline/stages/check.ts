@@ -5,13 +5,13 @@
 // board, controller, case, screws or feet) runs only on a product that has them, and is skipped on any other whatever
 // its params are called, so no param that shares a keypad name pulls one in but design.json's key grid, which makes a
 // keypad (its key count then runs, though the BOM lost its keys); where it runs, a param it needs that the design lacks
-// fails it. One that names none is skipped where the design has none of its params. Either is listed in
-// checks.json `skipped`, and so is one whose own reading of the BOM says it doesn't apply (the power and standards
-// checks on a product nothing says is powered, the voltage check on one whose parts give no voltage or a battery powers), so the same list grows across products on the reference ladder; one
-// with some of its params but not all fails, since that is most often a param left out, and a check that quietly
-// doesn't run is how a fault gets through. A product can add its own rules in
-// products/<slug>/rules.ts (export const rules: Rule[]), which run after these; a rule there with the id of
-// one of these replaces it, and { id, off: true } drops it.
+// fails it. One that names none is skipped where the design has none of its params. Either is listed in checks.json
+// `skipped`, and so is one whose own reading of the BOM says it doesn't apply (the power and standards checks on a
+// product nothing says is powered, the voltage check on one whose parts give no voltage or a battery powers), so the
+// same list grows across products on the reference ladder; one with some of its params but not all fails, since that is
+// most often a param left out, and a check that quietly doesn't run is how a fault gets through. A product can add its
+// own rules in products/<slug>/rules.ts (export const rules: Rule[]), which run after these; a rule there with the id
+// of one of these replaces it, and { id, off: true } drops it.
 
 import type { Bom, BomLine, Check, Checks, CheckScope, Design, SkippedCheck } from "../types.ts";
 
