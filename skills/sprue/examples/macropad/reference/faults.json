@@ -99,6 +99,13 @@
       "expect": ["ctrl", "currentMa"]
     },
     {
+      "id": "volts-3v3",
+      "area": "bom",
+      "fault": "the controller's line says it runs from 1.8-3.6 V, as a bare 3.3 V board with no regulator of its own would, so the 5 V the USB port gives would be too much for it",
+      "edit": [{ "file": "bom.json", "set": { "lines[id=ctrl].spec.supplyV": "1.8-3.6" } }],
+      "expect": ["ctrl", "supplyV"]
+    },
+    {
       "id": "feet-undrawn",
       "area": "figure",
       "fault": "the figure leaves out the rubber feet the BOM buys, neither drawing them nor saying why they are hidden (only the figure reads what it draws)",

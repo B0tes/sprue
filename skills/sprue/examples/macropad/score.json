@@ -22,7 +22,7 @@
   "checks": {
     "failed": 0,
     "flagged": 3,
-    "ran": 17,
+    "ran": 18,
     "skipped": []
   },
   "cost": {
@@ -56,9 +56,9 @@
   },
   "faults": {
     "ok": true,
-    "detail": "14 of 14 seeded faults caught (100%), 0 false alarms on the clean design",
-    "ran": 14,
-    "caught": 14,
+    "detail": "15 of 15 seeded faults caught (100%), 0 false alarms on the clean design",
+    "ran": 15,
+    "caught": 15,
     "pct": 100,
     "missed": [],
     "falseAlarms": 0

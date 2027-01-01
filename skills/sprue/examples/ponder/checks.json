@@ -19,6 +19,16 @@
       "scope": "assembly"
     },
     {
+      "id": "supply-voltage",
+      "title": "Each part has a rail at its voltage",
+      "status": "flag",
+      "detail": "stick runs from 4.5-5.3 V (spec.supplyV \"4.5-5.3\"), and the nearest rail, psu's 5.1 V (spec.outputV), read as 4.75-5.5 V, what a USB-C source may give at 5 V (its name says USB-C), goes up to 5.5 V, 3.77% over its top, 5.3 V: check its datasheet's absolute maximum, or put a regulator in front of it that gives what it runs from. mic (1.62-3.6 V) can run on pi's 3.3 V (spec.railV) and amp (2.7-5.5 V) on psu's 5.1 V (spec.outputV), read as 4.75-5.5 V, what a USB-C source may give at 5 V (its name says USB-C). pi, cam, bonnet, spk, talk, ledcam and ledmute give no spec.supplyV, so the voltage they run from isn't checked",
+      "lines": [
+        "stick"
+      ],
+      "scope": "assembly"
+    },
+    {
       "id": "print-walls",
       "title": "Printed walls are thick enough to print",
       "status": "flag",
@@ -231,7 +241,7 @@
     }
   ],
   "failed": 0,
-  "flagged": 11,
+  "flagged": 12,
   "skipped": [
     {
       "id": "key-count",

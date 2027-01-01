@@ -25,13 +25,14 @@
         "holePitchXMm": 47,
         "holePitchYMm": 11.4,
         "usbWidthMm": 7.5,
-        "usbDepthMm": 5
+        "usbDepthMm": 5,
+        "supplyV": "1.8-5.5"
       },
       "mpn": "SC0915",
       "alternates": [
         "Raspberry Pi Pico H (SC0917, headers fitted; needs a socket, raises height)"
       ],
-      "notes": "currentMa 96: the Pico datasheet (Raspberry Pi, release 22, section 3.1, table 2) measures up to 95.6 mA from VBUS at 5 V on one board, running a video demo with power saving off and a VGA board on it, which it counts in; its figures are typical, not guaranteed maxima, and the keypad drives no screen, so it likely draws less"
+      "notes": "currentMa 96: the Pico datasheet (Raspberry Pi, release 22, section 3.1, table 2) measures up to 95.6 mA from VBUS at 5 V on one board, running a video demo with power saving off and a VGA board on it, which it counts in; its figures are typical, not guaranteed maxima, and the keypad drives no screen, so it likely draws less. spec.supplyV 1.8-5.5 is the range VSYS, the Pico's main input, is allowed (Pico datasheet, section 2.1), which the USB port's 5 V on VBUS feeds."
     },
     {
       "id": "sw",

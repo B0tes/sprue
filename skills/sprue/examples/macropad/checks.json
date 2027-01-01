@@ -30,6 +30,13 @@
       "scope": "assembly"
     },
     {
+      "id": "supply-voltage",
+      "title": "Each part has a rail at its voltage",
+      "status": "pass",
+      "detail": "ctrl (1.8-5.5 V) can run on the USB port's 4.75-5.5 V (design.json's usbBudgetMa)",
+      "scope": "assembly"
+    },
+    {
       "id": "mx-plate",
       "title": "Plate matches the MX switch standard",
       "status": "pass",

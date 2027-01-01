@@ -1,9 +1,9 @@
 {
   "slug": "macropad",
   "ok": true,
-  "generatedAt": "2026-12-31T08:33:28Z",
-  "ran": 14,
-  "caught": 14,
+  "generatedAt": "2027-01-01T09:21:48Z",
+  "ran": 15,
+  "caught": 15,
   "pct": 100,
   "missed": [],
   "falseAlarms": 0,
@@ -336,6 +336,24 @@
       "stale": []
     },
     {
+      "id": "volts-3v3",
+      "area": "bom",
+      "fault": "the controller's line says it runs from 1.8-3.6 V, as a bare 3.3 V board with no regulator of its own would, so the 5 V the USB port gives would be too much for it",
+      "ran": true,
+      "caught": true,
+      "by": [
+        "checks"
+      ],
+      "got": "checks: supply-voltage: ctrl runs from 1.8-3.6 V (spec.supplyV \"1.8-3.6\"), but no rail gives that: the one rail is the USB port's 4.75-5.5 V (design.json's usbBudgetMa), which goes up to 5.5 V, 52.78% over its top, 3.6 V. Put a regulator that makes it in the BOM, fed from the supply, and give its line spec.railV (for 3.3 V, a board's 3.3 V pin will do within what it can give: the Pico datasheet recommends under 300 mA on its 3V3 pin, its most depending on the RP2040's load and VSYS, and this check doesn't sum the current yet)",
+      "new": [
+        {
+          "gate": "checks",
+          "text": "supply-voltage: ctrl runs from 1.8-3.6 V (spec.supplyV \"1.8-3.6\"), but no rail gives that: the one rail is the USB port's 4.75-5.5 V (design.json's usbBudgetMa), which goes up to 5.5 V, 52.78% over its top, 3.6 V. Put a regulator that makes it in the BOM, fed from the supply, and give its line spec.railV (for 3.3 V, a board's 3.3 V pin will do within what it can give: the Pico datasheet recommends under 300 mA on its 3V3 pin, its most depending on the RP2040's load and VSYS, and this check doesn't sum the current yet)"
+        }
+      ],
+      "stale": []
+    },
+    {
       "id": "feet-undrawn",
       "area": "figure",
       "fault": "the figure leaves out the rubber feet the BOM buys, neither drawing them nor saying why they are hidden (only the figure reads what it draws)",
@@ -373,7 +391,7 @@
     }
   ],
   "inputs": {
-    "bom.json": "a95c5d5925790cf263c16a6d551146e6619c1d2a083f38d169f8466a35a2a732",
+    "bom.json": "f5bc4a33855196976408e5dcba52fc8a470ddf3f44be1cd2a1cfe5cab17da274",
     "cad/_params.py": "9373bfafd9394f8107c4fda9fd5a4cdd0998562fdebac702365665b9dc9503b2",
     "cad/_system.py": "1e16476f394ebaa73502e9544e9249abf135f7a17ee7f53824c55171382e1cbd",
     "cad/bottom.py": "a9fcd5fcaeb3bfbc2fe99d0a446f7454229150a7be640f9820cd9d38156d6dc3",
@@ -383,10 +401,10 @@
     "design.json": "c0d9570d1feaa12bf618e1dd9ccf943607bc2e861d86226992d464db3abc4310",
     "design.md": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "figure.mjs": "76879ecbefba8c21042e8aa65e490658d87e5746655eac76ae20d153666eb10f",
-    "reference/faults.json": "80eb3a544c1d2e78670daed2575f5f1ce348faa2e0ea4aad4ebf1419a1105969",
+    "reference/faults.json": "7c0ec5e7b6445b9f4dae0285593a1bb74b52c4749758f782ea7b9aacf310ac62",
     "reference/reference.json": "68d5e87b29745fb215e66556f075c52d2361d455a299278cd10dcbb7a001c1c5",
     "request.json": "6b8e430c526298374e74c9c278eaaf7a75281cc28d78f616c1b08393ffabbf32",
-    "sprue:gates": "2c8892795ec99702a5845eae99ffc1a908e15eb2542301449da01af2f4acf87c"
+    "sprue:gates": "4e00e182483485f06fc442fd4a2c0dfe6231b0809fb8d318efb953dbf362650f"
   },
-  "seconds": 477
+  "seconds": 480.6
 }

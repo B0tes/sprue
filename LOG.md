@@ -2,6 +2,49 @@
 
 Newest entry first. Each run adds one entry; Tobias can reply inline.
 
+## 2027-01-01 (each part's voltage is held to a rail that gives it)
+**Shipped:** the voltage part of PLAN's item on engineer checks that fit any product.
+- A new built-in check, `supply-voltage` ("Each part has a rail at its voltage"), runs on any product whose parts
+  give `spec.supplyV`, the voltage each runs from. It holds each part to a rail that gives all of it: a supply's one
+  voltage, what a USB-C input's contract or a USB port gives, what comes into a module the input feeds, or a voltage
+  another part puts out (`spec.railV`: a regulator, or a board's 3.3 V pin). A part's own `railV` is never its supply.
+  A part no rail gives fails, saying what to put in; one the nearest rail goes no more than 5% past is flagged, naming
+  each end it goes past.
+- `supplyV` is read strictly: a voltage (held within 5%), its maker's range ("1.8-5.5"), or a voltage with its
+  tolerance in % or V. Anything else, such as a current beside it, "abs max", "3,3 V" or a tolerance with no unit,
+  stops the check with "Can't run" naming it, so no stray figure is taken for a voltage.
+- USB's 5 V is read as 4.75-5.5 V: at a port, on a USB-C input, and from a supply that is a USB-C source. This follows
+  USB-IF's VBUS Max Limit ECN, which gives a host's or hub's source 4.75 V to 5.50 V, where it was 5.25 V at the top.
+  Power delivery's other voltages are read as fixed; their ±5% is a PLAN item, to be read from the spec itself.
+- The keypad's Pico gives 1.8-5.5 V (VSYS, its datasheet's section 2.1) and passes on the port. A 15th seeded fault
+  gives it a bare 3.3 V board's 1.8-3.6 V, which the check fails.
+- Ponder's mics (1.62-3.6 V, Knowles' datasheet) run on its Pi's 3.3 V pins, now `railV` 3.3, and its amp on the
+  adapter. Its light bar is held from 4.5 V, where the WS2812B datasheet's characteristics start, to 5.3 V, its
+  absolute maximum. It is flagged, as its USB-C adapter may give 5.5 V. Its VDD actually comes through a diode at about
+  4.3 V, which the check doesn't see and its note now says. The amp's note now credits its two figures as Adafruit
+  gives them.
+- Beside a battery bought for each unit, a part no rail gives is flagged rather than failed, as the check doesn't read
+  a cell's voltage. A battery alone skips the check, saying why.
+- Deferred: each rail's current (a regulator's `railMa`, the Pico's 3V3 under the 300 mA its datasheet recommends),
+  and a battery's voltage and currents.
+
+**Checked:** the full suite (see the PR), lint and build; the keypad's seeded faults, 15 of 15 caught with 0 false
+alarms; 126 faults planted in the new code over four rounds, all caught but one that changes nothing, ten of them once a
+test was added; `sprue cad` and `sprue all` on both products, `sprue verify` on the keypad.
+**Review:** one round of three reviewers (the code, the figures against their sources, the docs), each finding checked
+by another: 26 found, 24 confirmed and 2 in part, all fixed. Among them: a voltage followed by a current or a clock was
+read as a voltage; USB's 5 V was read as exactly 5 V; a part passed on its own 3.3 V pin; a battery anywhere in the BOM
+skipped the check; an unreadable `pdV` was dropped without a word. A check of those fixes by three fresh reviewers,
+each checked by another: 26 found, 23 confirmed and 3 in part. Among them: "12 ±10" was read as 2-22 V; the same
+USB-C charger was read as 5 V or 4.75-5.5 V by how its label was written; a coin cell turned every fail into a flag;
+a rail past both ends of a range named only one; the light bar's top was its absolute maximum, which the flag's advice
+didn't fit. All are fixed except power delivery's ±5%, documented as not read and now in PLAN.
+**Preview:** https://anatomy-2-git-claude-2027-01-01-supply-voltage-b0tes-projects.vercel.app
+**PR:** #95, stacked on #94
+**Metric:** keypad score PASS: coverage 100%, 0 failed of 18 checks, $83.34 (+23.5%), files 3/3, the whole product
+ok, seeded faults 15 of 15 caught with 0 false alarms. Ponder not yet (its whole-product check), $5,372.09 (+16.2%),
+29 run, 0 failed, 12 flagged, 12 skipped.
+
 ## 2026-12-31 (Ponder's power is held by the built-in check, from each part's own current)
 **Shipped:** Ponder's part of PLAN's item on engineer checks that fit any product.
 - Ponder's own `power-budget` rule is gone and the built-in `usb-power` check is on for it again. Each of its parts

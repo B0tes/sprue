@@ -158,15 +158,15 @@ BOM line; a pick of another shop, spares or a cost note does not count), prints 
 proposes the stage only when nothing fails. `sprue all` runs it after the checks, and the inspect gate and every
 gate after it are refused while it fails. `sprue score` fails a product with made parts until `system.json` passes
 on the files as they are. Not checked yet: electricity beyond the current the BOM's lines give, held to the supply, the power input (its rating, or what a USB-C source gives it)
-or the USB port (no netlist across the parts), strength (no load analysis), materials (only printed parts carry one), heat, a drop, and fields beyond
+or the USB port, and the voltage each part says it runs from, held to a rail (`supply-voltage`; no netlist across the parts), strength (no load analysis), materials (only printed parts carry one), heat, a drop, and fields beyond
 keeping metal off an antenna (`research/system-testing.md` has the plan).
 
 ## Checking the checks
 
-A check that passes everything proves nothing. `sprue faults macropad` breaks copies of the keypad in fourteen ways
+A check that passes everything proves nothing. `sprue faults macropad` breaks copies of the keypad in fifteen ways
 listed in `reference/faults.json` (the Pico 0.5 mm higher, a boss 1 mm off its hole, a thin wall, tight switch
 cutouts, two keys' GPIOs swapped, a board hole 1 mm off, a thin track, the base's STL copied over the lid's after
-sprue cad, a missing cable, an unpriced Pico, a switch short, the Pico's current left out of its line, the rubber
+sprue cad, a missing cable, an unpriced Pico, a switch short, the Pico's current left out of its line, its line saying it runs from 1.8-3.6 V as a bare 3.3 V board would, the rubber
 feet left out of the figure, a keycap drawn with NaN from a misspelt spec field), runs every gate on each copy and on a clean one, and counts a fault caught only by a problem the clean copy
 does not have that names what it broke. The clean keypad's own problems must each be listed with why, or they
 count as false alarms. The share caught and the false alarms go in `faults.json` and the score.
