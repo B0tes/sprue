@@ -1000,7 +1000,9 @@
       "failed": 0,
       "flagged": 3,
       "ran": 18,
-      "skipped": []
+      "skipped": [
+        "rail-current"
+      ]
     },
     "cost": {
       "batchUsd": 83.34,
@@ -1221,5 +1223,5 @@
       }
     }
   },
-  "generatedAt": "2027-01-01T09:22:28.902Z"
+  "generatedAt": "2027-01-02T08:40:03.358Z"
 }

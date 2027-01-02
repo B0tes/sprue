@@ -158,7 +158,7 @@ BOM line; a pick of another shop, spares or a cost note does not count), prints 
 proposes the stage only when nothing fails. `sprue all` runs it after the checks, and the inspect gate and every
 gate after it are refused while it fails. `sprue score` fails a product with made parts until `system.json` passes
 on the files as they are. Not checked yet: electricity beyond the current the BOM's lines give, held to the supply, the power input (its rating, or what a USB-C source gives it)
-or the USB port, and the voltage each part says it runs from, held to a rail (`supply-voltage`; no netlist across the parts), strength (no load analysis), materials (only printed parts carry one), heat, a drop, and fields beyond
+or the USB port, the voltage each part says it runs from, held to a rail (`supply-voltage`), and what each rail a part puts out carries, held to what it gives (`rail-current`; no netlist across the parts), strength (no load analysis), materials (only printed parts carry one), heat, a drop, and fields beyond
 keeping metal off an antenna (`research/system-testing.md` has the plan).
 
 ## Checking the checks

@@ -664,7 +664,7 @@ export function runView(ex: Explorer): RunView {
   const partFails = fromRecord ? fromRecord.partFailed : partFailed.length;
   const faults = ins ? ins.faults : ex.score?.faults;
   const pose = report?.stability?.[0];
-  const usb = ex.checks.some((c) => c.id === "usb-power"), volts = ex.checks.some((c) => c.id === "supply-voltage");
+  const usb = ex.checks.some((c) => c.id === "usb-power"), volts = ex.checks.some((c) => c.id === "supply-voltage"), rail = ex.checks.some((c) => c.id === "rail-current");
   const inspectRan = ran("inspect", "inspect");
   const g2: Gate = {
     n: 2,
@@ -702,7 +702,8 @@ export function runView(ex: Explorer): RunView {
         : []),
       { text: `Not checked yet: electricity beyond ${list([
         ...(usb ? ["the current the BOM's lines give, held to its supply, power input or USB port (`usb-power`)"] : []),
-        ...(volts ? ["the voltage each part says it runs from, held to a rail (`supply-voltage`; any rail the BOM gives, as which feeds it isn't known)"] : []),
+        ...(volts ? ["the voltage each part says it runs from, held to a rail (`supply-voltage`; the rails of the line a part's `spec.fedBy` names, or any rail the BOM gives)"] : []),
+        ...(rail ? ["what each rail a part puts out carries, held to what it gives (`rail-current`)"] : []),
         "the checks of the parts together the product writes for itself",
       ])}, strength and materials.` },
       { text: "No price yet: that is stage 3." },

@@ -68,7 +68,8 @@
         "focalLengthMm": 2.75,
         "sizeMm": "25 x 24 x 12.4",
         "connector": "15-pin 1 mm FPC",
-        "currentMa": 250
+        "currentMa": 250,
+        "fedBy": "pi"
       },
       "mpn": "SC0874",
       "alternates": [
@@ -76,7 +77,7 @@
         "PiShop 527-1 (this camera, PiShop's SKU)",
         "SparkFun SEN-21332 (this camera, SparkFun's SKU)"
       ],
-      "notes": "Ships with a 200 mm standard-standard cable that does not fit the Zero; use line camcable. spec.currentMa 250 is an allowance, as Raspberry Pi publishes no current figure for the Camera Module 3."
+      "notes": "Ships with a 200 mm standard-standard cable that does not fit the Zero; use line camcable. spec.currentMa 250 is an allowance, as Raspberry Pi publishes no current figure for the Camera Module 3. spec.fedBy pi: it runs from the 3.3 V the Pi gives on its camera connector (Raspberry Pi's pinout gives pin 22 of the Zero's 22-pin connector, 3V3, as a 3.3 V supply out of the Pi, and the Camera Module 3 reference schematic feeds its regulators from that 3V3), so its allowance is counted on the Pi's 3.3 V rail."
     },
     {
       "id": "camcable",
@@ -144,11 +145,12 @@
         "outputW": "3.2 W into 4 ohm at 5 V, 10% THD",
         "supplyV": "2.7-5.5",
         "sizeMm": "19.4 x 17.8 x 3.0",
-        "currentMa": 738
+        "currentMa": 738,
+        "fedBy": "psu"
       },
       "mpn": "Adafruit 3006",
       "spares": 1,
-      "notes": "SD_MODE is driven from GPIO16 at 3.3 V, which selects the left channel (MAX98357A datasheet Table 5), not the breakout's (L+R)/2 default, so the client plays mono. Volume capped at 2.5 W in software (asound.conf softvol). Second source (read 2026-11-14): SparkFun DEV-14809 has the same MAX98357A with 1M from SD to VDD, its pins in the same order (LRCLK, BCLK, DIN, GAIN, SD, GND, VDD), bare speaker pads, and is 20.32 x 20.32 mm by SparkFun's board file; the whole-product check run with that size finds what it finds with this board. Its 3-pad stereo jumper must stay open, or SD is tied to 5 V against GPIO16. Adafruit's page now says 3006 ships with its terminal block soldered on (read 2026-11-14): assembly step 15 desolders it, and step 1 measures the board's height on the first unit. spec.currentMa 738 is its average draw at full output: 3.2 W into 4 ohm over an 85 % efficiency, at the supply's 5.1 V; on the sine's peaks it draws twice that (ampPeakFactor), which the voltage-drop check holds. The 85 % is an estimate: the MAX98357A datasheet's table gives 92 % for 8 ohm (with 68 uH), and its curve for 4 ohm isn't read here. spec.supplyV 2.7-5.5 is the narrower of two figures: Adafruit's product page says the class D controller inside the chip is \"able to run from 2.7V-5.5VDC\", while its pinouts guide gives the breakout's Vin as \"2.5V up to 5.5V\", as the MAX98357A datasheet gives the chip (2.5-5.5 V).",
+      "notes": "SD_MODE is driven from GPIO16 at 3.3 V, which selects the left channel (MAX98357A datasheet Table 5), not the breakout's (L+R)/2 default, so the client plays mono. Volume capped at 2.5 W in software (asound.conf softvol). Second source (read 2026-11-14): SparkFun DEV-14809 has the same MAX98357A with 1M from SD to VDD, its pins in the same order (LRCLK, BCLK, DIN, GAIN, SD, GND, VDD), bare speaker pads, and is 20.32 x 20.32 mm by SparkFun's board file; the whole-product check run with that size finds what it finds with this board. Its 3-pad stereo jumper must stay open, or SD is tied to 5 V against GPIO16. Adafruit's page now says 3006 ships with its terminal block soldered on (read 2026-11-14): assembly step 15 desolders it, and step 1 measures the board's height on the first unit. spec.currentMa 738 is its average draw at full output: 3.2 W into 4 ohm over an 85 % efficiency, at the supply's 5.1 V; on the sine's peaks it draws twice that (ampPeakFactor), which the voltage-drop check holds. The 85 % is an estimate: the MAX98357A datasheet's table gives 92 % for 8 ohm (with 68 uH), and its curve for 4 ohm isn't read here. spec.supplyV 2.7-5.5 is the narrower of two figures: Adafruit's product page says the class D controller inside the chip is \"able to run from 2.7V-5.5VDC\", while its pinouts guide gives the breakout's Vin as \"2.5V up to 5.5V\", as the MAX98357A datasheet gives the chip (2.5-5.5 V). spec.fedBy psu: its Vin is on the bonnet's 5 V from the USB-C adapter, as Adafruit's Raspberry Pi wiring guide has it, not on the Pi's 3.3 V, which its range takes too.",
       "alternates": [
         "SparkFun DEV-14809 (the same chip and pins, 20.3 x 20.3 mm; leave its stereo jumper open)"
       ]
@@ -241,11 +243,12 @@
         "channelMa": 18,
         "sizeMm": "51.1 x 10.22 x 3.19",
         "supplyV": "4.5-5.3",
-        "currentMa": 480
+        "currentMa": 480,
+        "fedBy": "psu"
       },
       "mpn": "Adafruit 1426",
       "spares": 1,
-      "notes": "spec.currentMa 480 is all 8 pixels white at full brightness, by Adafruit's rule of thumb of 60 mA a pixel (https://learn.adafruit.com/introducing-feather-rp2040-scorpio/powering-scorpio-neopixel-projects). Its product page says each LED has \"~18mA constant current drive\" (spec.channelMa), not saying whether that is each colour or the whole pixel, and Adafruit's guide gives about 1 mA a pixel even dark. spec.supplyV 4.5-5.3: the WS2812B datasheet (V1.0) gives its electrical characteristics at VDD 4.5-5.5 V and its absolute maximum VDD as +3.5~+5.3 V (the later WS2812B-V5 sheet, +3.7~+5.3 V), so it is held from the 4.5 V its characteristics start at to the 5.3 V it must not pass. Adafruit's page says the stick came with WS2812B LEDs and as of April 20, 2023 comes with SK6812 (\"SKC6812\") LEDs, and that it may ship with either; the SK6812 gives +3.5~+5.5 V, and Adafruit's \"4-7V works\" is more than either datasheet allows. Its VDD comes through the 1N4001 (line diode), about 4.3 V (design.json), under the 4.5 V its characteristics start at, which the check doesn't see: it can't tell which rail feeds a part, so it holds the stick to the adapter's 5 V, which as a USB-C source may give up to 5.5 V, and flags it for a person."
+      "notes": "spec.currentMa 480 is all 8 pixels white at full brightness, by Adafruit's rule of thumb of 60 mA a pixel (https://learn.adafruit.com/introducing-feather-rp2040-scorpio/powering-scorpio-neopixel-projects). Its product page says each LED has \"~18mA constant current drive\" (spec.channelMa), not saying whether that is each colour or the whole pixel, and Adafruit's guide gives about 1 mA a pixel even dark. spec.supplyV 4.5-5.3: the WS2812B datasheet (V1.0) gives its electrical characteristics at VDD 4.5-5.5 V and its absolute maximum VDD as +3.5~+5.3 V (the later WS2812B-V5 sheet, +3.7~+5.3 V), so it is held from the 4.5 V its characteristics start at to the 5.3 V it must not pass. Adafruit's page says the stick came with WS2812B LEDs and as of April 20, 2023 comes with SK6812 (\"SKC6812\") LEDs, and that it may ship with either; the SK6812 gives +3.5~+5.5 V, and Adafruit's \"4-7V works\" is more than either datasheet allows. Its VDD comes through the 1N4001 (line diode), about 4.3 V (design.json), under the 4.5 V its characteristics start at, which the check doesn't see: no line in the BOM puts out the diode's 4.3 V, so the stick is held to the adapter's 5 V behind it (spec.fedBy psu), which as a USB-C source may give up to 5.5 V, and flagged for a person."
     },
     {
       "id": "diode",
@@ -275,14 +278,15 @@
         "holeMm": 16,
         "accessibleDimsMm": "15.5 x 15.5 x 5",
         "retention": "fixed (cap is part of the switch, ring nut inside)",
-        "currentMa": 13.2
+        "currentMa": 13.2,
+        "fedBy": "psu"
       },
       "mpn": "Adafruit 1440",
       "alternates": [
         "Adafruit 1439 (red)"
       ],
       "spares": 1,
-      "notes": "spec.currentMa 13.2 is its green LED through 220 ohm from the base's 5 V: (5.1 V - 2.2 V) / 220 ohm, at the supply's 5.1 V."
+      "notes": "spec.currentMa 13.2 is its green LED through 220 ohm from the base's 5 V: (5.1 V - 2.2 V) / 220 ohm, at the supply's 5.1 V. spec.fedBy psu: the base's 5 V is the adapter's."
     },
     {
       "id": "mute",
@@ -326,10 +330,11 @@
         "use": "camera-on light, GPIO25 through two 220 ohm in parallel (about 10 mA)",
         "accessibleDimsMm": "5 x 5 x 3",
         "retention": "captive (flange inside the head wall)",
-        "currentMa": 10
+        "currentMa": 10,
+        "fedBy": "pi"
       },
       "mpn": "Adafruit 298",
-      "notes": "One LED per unit from a pack of 25. spec.currentMa 10 is GPIO25's 3.3 V through two 220 ohm in parallel: (3.3 V - 2.2 V) / 110 ohm, at the low end of its forward voltage."
+      "notes": "One LED per unit from a pack of 25. spec.currentMa 10 is GPIO25's 3.3 V through two 220 ohm in parallel: (3.3 V - 2.2 V) / 110 ohm, at the low end of its forward voltage. spec.fedBy pi: a GPIO pin's current comes from the Pi's 3.3 V rail."
     },
     {
       "id": "ledmute",
@@ -343,10 +348,11 @@
         "use": "mic-off light, on the toggle's mute throw",
         "accessibleDimsMm": "5 x 5 x 3",
         "retention": "captive (flange inside the head wall)",
-        "currentMa": 6.6
+        "currentMa": 6.6,
+        "fedBy": "pi"
       },
       "mpn": "Adafruit 299",
-      "notes": "One LED per unit from a pack of 25. spec.currentMa 6.6 is the Pi's 3.3 V through 220 ohm: (3.3 V - 1.85 V) / 220 ohm, at the low end of its forward voltage."
+      "notes": "One LED per unit from a pack of 25. spec.currentMa 6.6 is the Pi's 3.3 V through 220 ohm: (3.3 V - 1.85 V) / 220 ohm, at the low end of its forward voltage. spec.fedBy pi."
     },
     {
       "id": "r220",

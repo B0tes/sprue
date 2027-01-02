@@ -29,6 +29,20 @@
       "scope": "assembly"
     },
     {
+      "id": "rail-current",
+      "title": "Each rail a part puts out gives what its parts draw",
+      "status": "flag",
+      "detail": "pi's 3.3 V (spec.railV): cam 250 mA, mic 2 x 0.6 mA, ledcam 10 mA and ledmute 6.6 mA: 267.8 mA, 334.75 mA with the 1.25 margin; but pi gives no spec.railMa, the most its rail gives other parts: give it from its datasheet (Raspberry Pi gives no figure for the 3V3 pins of a Pi's 40-pin header), or measure it",
+      "lines": [
+        "pi",
+        "cam",
+        "mic",
+        "ledcam",
+        "ledmute"
+      ],
+      "scope": "assembly"
+    },
+    {
       "id": "print-walls",
       "title": "Printed walls are thick enough to print",
       "status": "flag",
@@ -241,7 +255,7 @@
     }
   ],
   "failed": 0,
-  "flagged": 12,
+  "flagged": 13,
   "skipped": [
     {
       "id": "key-count",

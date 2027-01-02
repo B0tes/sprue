@@ -44,8 +44,8 @@
   },
   "checks": {
     "failed": 0,
-    "flagged": 12,
-    "ran": 29,
+    "flagged": 13,
+    "ran": 30,
     "skipped": [
       "key-count",
       "gpio",

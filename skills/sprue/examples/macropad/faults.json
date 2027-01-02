@@ -1,7 +1,7 @@
 {
   "slug": "macropad",
   "ok": true,
-  "generatedAt": "2027-01-01T09:21:48Z",
+  "generatedAt": "2027-01-02T08:38:22Z",
   "ran": 15,
   "caught": 15,
   "pct": 100,
@@ -344,11 +344,11 @@
       "by": [
         "checks"
       ],
-      "got": "checks: supply-voltage: ctrl runs from 1.8-3.6 V (spec.supplyV \"1.8-3.6\"), but no rail gives that: the one rail is the USB port's 4.75-5.5 V (design.json's usbBudgetMa), which goes up to 5.5 V, 52.78% over its top, 3.6 V. Put a regulator that makes it in the BOM, fed from the supply, and give its line spec.railV (for 3.3 V, a board's 3.3 V pin will do within what it can give: the Pico datasheet recommends under 300 mA on its 3V3 pin, its most depending on the RP2040's load and VSYS, and this check doesn't sum the current yet)",
+      "got": "checks: supply-voltage: ctrl runs from 1.8-3.6 V (spec.supplyV \"1.8-3.6\"), but no rail gives that: the one rail is the USB port's 4.75-5.5 V (design.json's usbBudgetMa), which goes up to 5.5 V, 52.78% over its top, 3.6 V. Put a regulator that makes it in the BOM, fed from the supply, and give its line spec.railV (for 3.3 V, a board's 3.3 V pin will do within what it can give, which rail-current holds to its spec.railMa: the Pico datasheet recommends under 300 mA on its 3V3 pin, its most depending on the RP2040's load and VSYS)",
       "new": [
         {
           "gate": "checks",
-          "text": "supply-voltage: ctrl runs from 1.8-3.6 V (spec.supplyV \"1.8-3.6\"), but no rail gives that: the one rail is the USB port's 4.75-5.5 V (design.json's usbBudgetMa), which goes up to 5.5 V, 52.78% over its top, 3.6 V. Put a regulator that makes it in the BOM, fed from the supply, and give its line spec.railV (for 3.3 V, a board's 3.3 V pin will do within what it can give: the Pico datasheet recommends under 300 mA on its 3V3 pin, its most depending on the RP2040's load and VSYS, and this check doesn't sum the current yet)"
+          "text": "supply-voltage: ctrl runs from 1.8-3.6 V (spec.supplyV \"1.8-3.6\"), but no rail gives that: the one rail is the USB port's 4.75-5.5 V (design.json's usbBudgetMa), which goes up to 5.5 V, 52.78% over its top, 3.6 V. Put a regulator that makes it in the BOM, fed from the supply, and give its line spec.railV (for 3.3 V, a board's 3.3 V pin will do within what it can give, which rail-current holds to its spec.railMa: the Pico datasheet recommends under 300 mA on its 3V3 pin, its most depending on the RP2040's load and VSYS)"
         }
       ],
       "stale": []
@@ -404,7 +404,7 @@
     "reference/faults.json": "7c0ec5e7b6445b9f4dae0285593a1bb74b52c4749758f782ea7b9aacf310ac62",
     "reference/reference.json": "68d5e87b29745fb215e66556f075c52d2361d455a299278cd10dcbb7a001c1c5",
     "request.json": "6b8e430c526298374e74c9c278eaaf7a75281cc28d78f616c1b08393ffabbf32",
-    "sprue:gates": "4e00e182483485f06fc442fd4a2c0dfe6231b0809fb8d318efb953dbf362650f"
+    "sprue:gates": "027e2509cfce02f197f7ef118da2a1887f91f884569971366f58661684ca0cfa"
   },
-  "seconds": 480.6
+  "seconds": 694.9
 }
