@@ -144,5 +144,12 @@
   ],
   "failed": 0,
   "flagged": 3,
-  "skipped": []
+  "skipped": [
+    {
+      "id": "rail-current",
+      "title": "Each rail a part puts out gives what its parts draw",
+      "missing": [],
+      "why": "no bought part or board, other than a battery, gives spec.railV, a voltage it puts out for other parts"
+    }
+  ]
 }

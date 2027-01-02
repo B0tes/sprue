@@ -36,17 +36,19 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   gives, its peaks then held by a rule of the product's own; or 0 for one that draws nothing of its own (a cable, a
   connector). `usb-power` adds `currentMa x qtyPerUnit` over
   those lines (spares aside) and reads each as drawn from the supply as it is: a ceiling for a part behind a linear
-  or buck regulator, but not behind a boost converter, which draws more than it gives, so give such a part the
-  current at the converter's input. A line gives the voltage it runs from in `spec.supplyV` (3.3, or its maker's
+  or buck regulator, but not behind a boost converter, which draws more than it gives, so give the converter's own
+  `currentMa` what it takes in beyond what its parts draw (its input current less their draw), and each part its
+  own draw, which `rail-current` holds to what the converter gives. A line gives the voltage it runs from in `spec.supplyV` (3.3, or its maker's
   range, as "1.8-5.5"), and a bought part or a board that puts a voltage out for other parts (a regulator, a Pi's
-  3.3 V pin) gives each in `spec.railV` (3.3, or "3.3/1.8"), both read by `supply-voltage` below; each ends in V, so
-  its line gives `currentMa` too. A bought line or a board (`process` buy or pcb) draws current when its role is
+  3.3 V pin) gives each in `spec.railV` (3.3, or "3.3/1.8") and the most it gives other parts, in all, in `spec.railMa`
+  (or `spec.railA`); a part may name the line whose rail feeds it in `spec.fedBy` (its id). All are read by
+  `supply-voltage` and `rail-current` below; each says the line draws current, so its line gives `currentMa` too. A bought line or a board (`process` buy or pcb) draws current when its role is
   `controller` or its spec gives a current, a voltage or a power: a key that ends in its unit after a lowercase
   letter, a digit or `_` (`Ma`, `V`, `W` or `Vf`, as `peakMa`, `supplyV`, `outputW`, `ledVf`), or in `MA` or `mA`
   (`maxMA`, `peak_mA`), the bare key `mA` or `mW`, a key that ends in `A` with a figure in amps (`stallA: 1.2`,
   `peakA: "1.5 A"`, but not `endA: "USB-C"`), or a key named for one (`maxCurrent`, `supplyVoltage`, `powerDraw`,
   `inputPower`, but not a lens's `power`); or it says how it is wired in (`vf`, `mcu`, `soc`, `gpio`, `i2cAddress`,
-  `connector`, `header`). Such a line fails the check with no `currentMa`. A printed, machined or sheet part draws
+  `connector`, `header`, `fedBy`). Such a line fails the check with no `currentMa`. A printed, machined or sheet part draws
   none, whatever its spec says, and what gives the product its power is told by its role, `power-supply`,
   `power-input` or `battery`, never by its fields. The line with role `power-supply` (a wall adapter, a supply
   module) gives what one piece puts out in `spec.outputA`, in A (3 for a 5 V 3 A adapter), or `spec.outputMa`, which
@@ -271,8 +273,9 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   tipping), which the inspect gate holds; every gate from Inspect's on holds both. A rule with no `scope` is read as
   part, and `sprue check` names it in one line; a `scope` that is neither fails as `rules:<id>:scope`. The built-in
   rules (their ids are in `checks.json`) are the keypad's, but for `print-walls` and `bom-roles`, which run on any
-  product, `usb-power` and `standards`, which run on any product something in the BOM powers, and `supply-voltage`, which
-  runs on any product whose parts give `spec.supplyV`. `holds` names the
+  product, `usb-power` and `standards`, which run on any product something in the BOM powers, `supply-voltage`, which
+  runs on any product whose parts give `spec.supplyV`, and `rail-current`, which runs on any product where a bought
+  part or a board other than a battery gives `spec.railV`. `holds` names the
   parts a rule holds, each a BOM role or a list of roles any one of which will do: the rule runs only on a product
   whose BOM has a line for each, and is skipped on any other, whatever its params, with the first it has none of in
   `skipped` (`bom.json has no line with role feet`); where it runs, any of its `needs` design.json lacks fails it
@@ -297,7 +300,7 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   none. Of scope part are `bom-roles`, `key-count`, `gpio`,
   `mx-plate`, `keys-on-pcb`, `print-walls`, `print-skins` and `standards`, and of scope assembly `controller-zone`,
   `usb-reach`, `lid-headroom`, `socket-headroom`, `screw-engagement`, `insert-depth`, `holes-clear-keys`,
-  `feet-clear-heads`, `usb-power` and `supply-voltage`. A product is powered when a line has role `controller`, `power-supply`,
+  `feet-clear-heads`, `usb-power`, `supply-voltage` and `rail-current`. A product is powered when a line has role `controller`, `power-supply`,
   `power-input` or `battery`, or draws current as `spec.currentMa` above says, or design.json gives `usbBudgetMa`;
   `usb-power` and `standards` are skipped on any other product, with that reason in `skipped` (`standards` too on a
   product whose only sign of power is `usbBudgetMa`, since it doesn't make a bracket electrical). `usb-power`
@@ -401,22 +404,45 @@ All files are JSON in `products/<slug>/` unless noted. `?` marks an optional fie
   voltage from 4.5 to 5.5 V, whatever its label says, as USB-IF's VBUS Max Limit ECNs give a source 4.75 V to 5.50 V.
   Less may reach a part after its cable, and a low-power port (a bus-powered hub's) may give 4.40 V, neither of which
   the check takes off. Power delivery's other voltages, and any other supply's, are read as fixed, their tolerance not
-  read. Which rail a part is wired to the BOM doesn't say, so a part passes where any rail gives it, but never its own
-  `railV`, which is what it puts out. One no rail gives fails, naming the rails and how far the nearest goes past what
-  it runs from, and the check says once what to put in (a regulator, or for 3.3 V a board's 3.3 V pin); one the
+  read. A part whose `spec.fedBy` names a line is held to that line's rails alone; with none, as the BOM doesn't say
+  which rail a part is wired to, it passes where any rail gives it, but never its own `railV`, which is what it puts
+  out. One no rail gives fails, naming the rails and how far the nearest goes past what it runs from, and the check says
+  once what to put in (a regulator, or for 3.3 V a board's 3.3 V pin), or where another line's rail gives it, to name
+  that line in `spec.fedBy`; one the
   nearest rail goes no more than 5% past is flagged, naming each end it goes past, to check against its datasheet; and
   the parts `usb-power` counts as drawing that give no `supplyV` are named as not checked. A supply with no one
   voltage the check can read, one that lists several where the check can't tell which it gives (a module the input
   feeds, or no input asks for one it lists), a `supplyV` or `railV` it can't read, a USB-C input whose `spec.pdV` or
-  `spec.pdA` `usb-power` can't read, and a product where nothing says the voltage the power comes in at fail as "Can't
-  run". It is skipped where no part gives `supplyV` (with `usb-power`'s reason on a product nothing powers), and where
-  a battery alone powers the product; beside a supply, a battery bought for each unit turns a part no rail gives into
+  `spec.pdA` `usb-power` can't read, a `spec.fedBy` that names no line that gives a rail (one not in the BOM, the
+  part's own, a USB-C input a supply plugs into: a supply, a line with `railV`, or the power input where no supply is
+  listed or where it feeds a supply module will do), and a product where nothing says the voltage the
+  power comes in at fail as "Can't run". It is skipped where no part gives `supplyV` (with `usb-power`'s reason on a product nothing powers), and where
+  a battery alone powers the product; beside a supply, a battery bought for each unit turns a part no rail gives, unless its `fedBy` names what feeds it, into
   a flag rather than a fail, as the battery may give it and the check doesn't read a cell's voltage, which falls as it
   drains, nor which parts it feeds. The keypad's Pico runs from 1.8-5.5 V (VSYS, its datasheet's section 2.1) on the
   USB port's 4.75-5.5 V, and Ponder's mics from 1.62-3.6 V on its Pi's 3.3 V pins (`spec.railV` 3.3), each line citing
   its figure in its notes; Ponder's light bar, 4.5-5.3 V, is flagged on its USB-C adapter's 5.5 V, as its VDD comes
-  through a diode the check doesn't see. It doesn't yet sum what each rail carries (a Pico's 3V3 pin is for under
-  300 mA by its datasheet), nor take off what is lost on the way (Ponder's `head-voltage` does, up its arm).
+  through a diode the check doesn't see. It doesn't take off what is lost on the way (Ponder's `head-voltage` does, up
+  its arm).
+  `rail-current` holds what each line that puts a voltage out for other parts (`spec.railV`) carries to the most it
+  says it gives them, in all, over every voltage it puts out (`spec.railMa`, or `spec.railA`, read as `usb-power` reads
+  a supply's figure), with the same 1.25 margin. A part is on it where its `spec.fedBy` names the line, or where every
+  rail that gives what it runs from, or comes within 5% of it, is that line's; one another rail may give too is counted
+  only where that changes the verdict, and named, to give it `spec.fedBy`. Each part on it adds `currentMa x
+  qtyPerUnit`. Over the figure fails; over it only with the margin is flagged, to measure the first unit at its
+  heaviest use. A line with no figure is flagged where what is on it draws current, to give one from its datasheet or
+  measure it (for a line named as a Pico, the Pico datasheet recommends under 300 mA on its 3V3 pin; for one named as
+  a Pi, Raspberry Pi gives no figure for the 3V3 pins of its 40-pin header); so is one that feeds another line that
+  puts a rail out, as what that takes in depends on what kind of regulator it is (a linear one takes in what it gives,
+  a buck converter less, a boost converter more), which the check doesn't read yet. A part that draws current and
+  gives neither `supplyV` nor `fedBy` is named as not counted, and so is a line that puts a rail out where another
+  does, as it may run on that one. A figure it can't read or given in both keys, a counted part's current or count it
+  can't read, and a `supplyV`, `railV` or `fedBy` that `supply-voltage` can't run on fail as "Can't run". It needs no
+  voltage the power comes in at, so it runs where a battery alone powers the product, and is skipped only where no
+  bought part or board other than a battery gives `railV` (with `usb-power`'s reason on a product nothing powers).
+  The keypad gives no `railV`, so it is skipped there; Ponder's Pi gives its camera (by its camera connector's 3V3
+  pin), both mics and both lights 3.3 V, 267.8 mA, 334.75 mA with the margin, and no figure, so it is flagged until
+  the first unit is measured.
   `standards` flags what selling the
   product needs: each transmitter's FCC ID and the radio directive for a line with `spec.radio`, a USB keyboard's,
   a digital device's with a controller (a line with role `controller`, or whose spec gives `mcu` or `soc`), or what

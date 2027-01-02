@@ -1382,7 +1382,7 @@ test("each part that says what it runs from has a rail at that voltage: its supp
   const part = (id: string, supplyV: unknown, more: Line["spec"] = {}) => line(id, "sensor", { currentMa: 10, supplyV, ...more } as Line["spec"]);
   const verdict = (c: ReturnType<typeof sv>) => [c!.status, c!.detail, c!.lines];
   const at = (v: number | string) => line("psu", "power-supply", { outputV: v });
-  const advice = "Put a regulator that makes it in the BOM, fed from the supply, and give its line spec.railV (for 3.3 V, a board's 3.3 V pin will do within what it can give: the Pico datasheet recommends under 300 mA on its 3V3 pin, its most depending on the RP2040's load and VSYS, and this check doesn't sum the current yet)";
+  const advice = "Put a regulator that makes it in the BOM, fed from the supply, and give its line spec.railV (for 3.3 V, a board's 3.3 V pin will do within what it can give, which rail-current holds to its spec.railMa: the Pico datasheet recommends under 300 mA on its 3V3 pin, its most depending on the RP2040's load and VSYS)";
   // The keypad's Pico runs from VSYS's 1.8-5.5 V, all of the 4.75-5.5 V a USB port gives; the one line that draws says so.
   const kp = runChecks(keypad, keypadBom).checks.find((c) => c.id === "supply-voltage")!;
   assert.deepEqual([kp.title, kp.scope, kp.status, kp.detail, kp.lines], ["Each part has a rail at its voltage", "assembly", "pass", "ctrl (1.8-5.5 V) can run on the USB port's 4.75-5.5 V (design.json's usbBudgetMa)", undefined]);
@@ -1501,7 +1501,7 @@ test("each part that says what it runs from has a rail at that voltage: its supp
   assert.deepEqual(skip([psu, line("a", "sensor", { currentMa: 10 })]), [false, "no part gives spec.supplyV, the voltage it runs from"]);
   assert.deepEqual(skip([part("a", 3.3), line("cell", "battery", { mAh: 1000 })], {}), [false, "cell has role battery and nothing else powers the product (no line with role power-supply or power-input, none that names USB, and no usbBudgetMa), and a cell's voltage falls as it drains, which the check doesn't read yet"]);
   const cell = line("cell", "battery", { mAh: 1000 });
-  assert.deepEqual(verdict(sv([psu, part("a", 5), part("b", 3.3), cell])), ["flag", `b runs from 3.3 V (spec.supplyV 3.3), but no rail gives that: the one rail is psu's 5.1 V (spec.outputV), which is 47.19% over 3.465 V, 5% over its 3.3 V. cell (role battery) may give it, but its voltage falls as it drains, which the check doesn't read: check it, or put a regulator that makes it in the BOM, fed from the supply, and give its line spec.railV (for 3.3 V, a board's 3.3 V pin will do within what it can give: the Pico datasheet recommends under 300 mA on its 3V3 pin, its most depending on the RP2040's load and VSYS, and this check doesn't sum the current yet). a (5 V) can run on psu's 5.1 V (spec.outputV)`, ["b"]]);
+  assert.deepEqual(verdict(sv([psu, part("a", 5), part("b", 3.3), cell])), ["flag", `b runs from 3.3 V (spec.supplyV 3.3), but no rail gives that: the one rail is psu's 5.1 V (spec.outputV), which is 47.19% over 3.465 V, 5% over its 3.3 V. cell (role battery) may give it, but its voltage falls as it drains, which the check doesn't read: check it, or put a regulator that makes it in the BOM, fed from the supply, and give its line spec.railV (for 3.3 V, a board's 3.3 V pin will do within what it can give, which rail-current holds to its spec.railMa: the Pico datasheet recommends under 300 mA on its 3V3 pin, its most depending on the RP2040's load and VSYS). a (5 V) can run on psu's 5.1 V (spec.outputV)`, ["b"]]);
   assert.equal(sv([psu, part("a", 5), cell])!.status, "pass");
   // A battery bought by the batch powers no unit, so the fail stands; a cell's railV is not read, so its voltage, which
   // falls as it drains, is not taken for a rail.
@@ -1509,6 +1509,139 @@ test("each part that says what it runs from has a rail at that voltage: its supp
   assert.match(sv([psu, part("a", "1.8-3.8"), { ...cell, spec: { ...cell.spec, railV: 3.7 } }])!.detail, /^a runs from 1\.8-3\.8 V .*, but no rail gives that: the one rail is psu's 5\.1 V \(spec\.outputV\), which .*\. cell \(role battery\) may give it, /);
   // A source's own supplyV is not a part's: a supply that gives one alone skips it.
   assert.deepEqual(skip([{ ...psu, spec: { ...psu.spec, supplyV: "100-240" } }]), [false, "no part gives spec.supplyV, the voltage it runs from"]);
+});
+
+test("each rail a part puts out gives what the parts on it draw, with the margin, held to the most it says it gives", () => {
+  const rc = (lines: Line[], params: Design["params"] = {}) => run(params, lines)("rail-current");
+  const verdict = (c: ReturnType<typeof rc>) => [c!.status, c!.detail, c!.lines];
+  const psu = line("psu", "power-supply", { outputV: 5.1, outputA: 3 });
+  const reg = (spec: Line["spec"] = {}) => line("reg", "regulator", { currentMa: 0, railV: 3.3, railMa: 300, ...spec });
+  const part = (id: string, currentMa: unknown, more: Line["spec"] = {}, qtyPerUnit = 1) => line(id, "sensor", { currentMa, supplyV: 3.3, ...more } as Line["spec"], { qtyPerUnit });
+  const bare = line("reg", "regulator", { currentMa: 0, railV: 3.3 });
+  const ask = "give it from its datasheet, or measure it";
+  // The parts that run from what a regulator puts out are summed, every piece in a unit, and held with the 1.25 margin
+  // to the most it gives, in mA or in A; at the margin exactly, it fits.
+  const r = rc([psu, reg(), part("a", 20), part("b", 5, {}, 2)])!;
+  assert.deepEqual([r.title, r.scope, ...verdict(r)], ["Each rail a part puts out gives what its parts draw", "assembly", "pass", "reg's 3.3 V (spec.railV): a 20 mA and b 2 x 5 mA: 30 mA, 37.5 mA with the 1.25 margin, within its 300 mA (spec.railMa)", undefined]);
+  assert.equal(rc([psu, reg({ railMa: 100 }), part("a", 80)])!.detail, "reg's 3.3 V (spec.railV): a 80 mA: 80 mA, 100 mA with the 1.25 margin, within its 100 mA (spec.railMa)");
+  assert.equal(rc([psu, line("reg", "regulator", { currentMa: 0, railV: 3.3, railA: 0.1 }), part("a", 80)])!.detail, "reg's 3.3 V (spec.railV): a 80 mA: 80 mA, 100 mA with the 1.25 margin, within its 100 mA (spec.railA)");
+  // Over what it gives, a fail; over it only with the margin, a person's call.
+  assert.deepEqual(verdict(rc([psu, reg({ railMa: 100 }), part("a", 80), part("b", 30)])), ["fail", "reg's 3.3 V (spec.railV): a 80 mA and b 30 mA: 110 mA, 137.5 mA with the 1.25 margin, over its 100 mA (spec.railMa): feed some of them from another rail, or from a regulator of their own (a line with spec.railV and spec.railMa)", ["reg", "a", "b"]]);
+  assert.deepEqual(verdict(rc([psu, reg({ railMa: 100 }), part("a", 85)])), ["flag", "reg's 3.3 V (spec.railV): a 85 mA: 85 mA, 106.25 mA with the 1.25 margin, which fits its 100 mA (spec.railMa) but not with the margin: measure the first unit at its heaviest use, or feed it from another rail", ["reg", "a"]]);
+  // A rail that doesn't say what it gives is a person's call where a part is on it, and passes with none on it.
+  assert.deepEqual(verdict(rc([psu, bare, part("a", 20)])), ["flag", `reg's 3.3 V (spec.railV): a 20 mA: 20 mA, 25 mA with the 1.25 margin; but reg gives no spec.railMa, the most its rail gives other parts: ${ask}`, ["reg", "a"]]);
+  assert.deepEqual(verdict(rc([psu, bare, part("a", 20, { supplyV: 5 })])), ["pass", "reg's 3.3 V (spec.railV): no part is counted on it", undefined]);
+  // What a Pico's or a Pi's maker says of its 3.3 V is named, by the line's name, short name or part number.
+  const board = (more: Partial<Line>) => line("ctrl", "controller", { currentMa: 50, railV: 3.3 }, more);
+  assert.match(rc([psu, board({ name: "Raspberry Pi Pico" }), part("a", 20)])!.detail, /gives no spec\.railMa, the most its rail gives other parts: give it from its datasheet \(the Pico datasheet recommends under 300 mA on its 3V3 pin\), or measure it$/);
+  assert.match(rc([psu, board({ name: "ctrl", mpn: "SC0721", shortName: "Pi Zero 2 W" }), part("a", 20)])!.detail, /give it from its datasheet \(Raspberry Pi gives no figure for the 3V3 pins of a Pi's 40-pin header\), or measure it$/);
+  // What it gives is read as the power check reads a figure: one key, a bare number over 0.
+  for (const [spec, why] of [[{ railA: 0.3 }, "reg gives both spec.railA and spec.railMa: give one"], [{ railMa: "300 mA" }, 'reg\'s spec.railMa "300 mA" is not a bare number of mA over 0 (as 300, not "300 mA")'], [{ railMa: 0 }, "reg's spec.railMa 0 is not a bare number of mA over 0 (as 300, not \"300 mA\")"]] as const)
+    assert.deepEqual(verdict(rc([psu, reg(spec), part("a", 20)])), ["fail", `Can't run: ${why}`, ["reg"]], JSON.stringify(spec));
+  // A part another rail may give too is counted where that changes the verdict, and named with the rail.
+  const wide = (id: string, mA: number, more: Line["spec"] = {}) => part(id, mA, { supplyV: "3-5.5", ...more });
+  assert.deepEqual(verdict(rc([psu, reg({ railMa: 100 }), part("a", 60), wide("m", 30)])), ["flag", "reg's 3.3 V (spec.railV): a 60 mA: 60 mA, 75 mA with the 1.25 margin, within its 100 mA (spec.railMa), but 112.5 mA with the margin counting m (30 mA), which may run on it or on psu's 5.1 V (spec.outputV), over it: give it spec.fedBy, the line that feeds it", ["reg", "a", "m"]]);
+  assert.equal(rc([psu, reg({ railMa: 100 }), part("a", 60), wide("m", 10)])!.detail, "reg's 3.3 V (spec.railV): a 60 mA: 60 mA, 75 mA with the 1.25 margin, and 87.5 mA with the margin counting m (10 mA), which may run on it or on psu's 5.1 V (spec.outputV), within its 100 mA (spec.railMa)");
+  assert.deepEqual(verdict(rc([psu, reg({ railMa: 100 }), wide("m", 90)])), ["flag", "reg's 3.3 V (spec.railV): 112.5 mA with the margin counting m (90 mA), which may run on it or on psu's 5.1 V (spec.outputV), over its 100 mA (spec.railMa): give it spec.fedBy, the line that feeds it", ["reg", "m"]]);
+  assert.equal(rc([psu, bare, wide("m", 30)])!.detail, `reg's 3.3 V (spec.railV): 37.5 mA with the margin counting m (30 mA), which may run on it or on psu's 5.1 V (spec.outputV); but reg gives no spec.railMa, the most its rail gives other parts: ${ask}`);
+  // A rail within 5% of what a part runs from may give it too; two supplies at 3.3 V make a part on either a maybe.
+  assert.match(rc([line("psu", "power-supply", { outputV: 3.3, outputA: 3 }), reg({ railMa: 100 }), part("a", 90)])!.detail, /^reg's 3\.3 V \(spec\.railV\): 112\.5 mA with the margin counting a \(90 mA\), which may run on it or on psu's 3\.3 V \(spec\.outputV\), over /);
+  assert.equal(rc([psu, reg({ railMa: 100 }), part("a", 60), wide("m", 30, { supplyV: "3.4-5" })])!.status, "flag");
+  // spec.fedBy says which: the line it names, whether or not the part says what it runs from.
+  assert.equal(rc([psu, reg({ railMa: 100 }), part("a", 60), wide("m", 30, { fedBy: "psu" })])!.detail, "reg's 3.3 V (spec.railV): a 60 mA: 60 mA, 75 mA with the 1.25 margin, within its 100 mA (spec.railMa)");
+  assert.match(rc([psu, reg({ railMa: 100 }), part("a", 60), wide("m", 30, { fedBy: " reg " })])!.detail, /^reg's 3\.3 V \(spec\.railV\): a 60 mA and m 30 mA: 90 mA, 112\.5 mA with the 1\.25 margin, which fits /);
+  assert.equal(rc([psu, reg(), line("led", "indicator", { currentMa: 5, fedBy: "reg" })])!.detail, "reg's 3.3 V (spec.railV): led 5 mA: 5 mA, 6.25 mA with the 1.25 margin, within its 300 mA (spec.railMa)");
+  // A part that says neither is named, unless it draws nothing of its own.
+  assert.equal(rc([psu, reg(), line("led", "indicator", { currentMa: 5 }), line("spk", "speaker", { currentMa: 0 })])!.detail, "reg's 3.3 V (spec.railV): no part is counted on it. led gives neither spec.supplyV nor spec.fedBy, so it isn't counted on a rail a part puts out");
+  assert.match(rc([psu, reg(), line("led", "indicator", { currentMa: 5 }), line("led2", "indicator", { currentMa: 5 })])!.detail, /\. led and led2 give neither spec\.supplyV nor spec\.fedBy, so none is counted on a rail a part puts out$/);
+  // A line that puts out two voltages gives what it says in all, over both; each line is held on its own, and only
+  // the ones flagged or failed, with their parts, are named.
+  assert.equal(rc([psu, reg({ railV: "3.3/1.8" }), part("core", 50, { supplyV: 1.8 }), part("a", 20)])!.detail, "reg's 3.3 V and 1.8 V (spec.railV): core 50 mA and a 20 mA: 70 mA, 87.5 mA with the 1.25 margin, within its 300 mA (spec.railMa)");
+  const ldo = (spec: Line["spec"] = {}) => line("ldo", "regulator", { currentMa: 0, railV: 1.8, ...spec });
+  assert.deepEqual(verdict(rc([psu, reg({ railMa: 100, fedBy: "psu" }), ldo({ fedBy: "psu" }), part("a", 20), part("core", 10, { supplyV: 1.8 })])), ["flag", `reg's 3.3 V (spec.railV): a 20 mA: 20 mA, 25 mA with the 1.25 margin, within its 100 mA (spec.railMa). ldo's 1.8 V (spec.railV): core 10 mA: 10 mA, 12.5 mA with the 1.25 margin; but ldo gives no spec.railMa, the most its rail gives other parts: ${ask}`, ["ldo", "core"]]);
+  // A regulator that runs on another's rail takes in for its own what the check doesn't read yet: a person's call.
+  assert.deepEqual(verdict(rc([psu, reg({ railMa: 100, fedBy: "psu" }), ldo({ currentMa: 1, railMa: 50, supplyV: 3.3 }), part("core", 10, { supplyV: 1.8 })])), ["flag", "reg's 3.3 V (spec.railV): ldo 1 mA: 1 mA, 1.25 mA with the 1.25 margin, within its 100 mA (spec.railMa). ldo puts out a rail of its own, and what it takes in for it depends on what kind of regulator it is, which the check doesn't read yet: check reg's rail gives it that too. ldo's 1.8 V (spec.railV): core 10 mA: 10 mA, 12.5 mA with the 1.25 margin, within its 50 mA (spec.railMa)", ["reg", "ldo"]]);
+  // Beside another, a line that puts a rail out and says neither what it runs from nor which feeds it is named, as it
+  // may run on the other's rail, whatever it draws of its own; alone, it needn't say.
+  assert.equal(rc([psu, reg({ railMa: 400, fedBy: "psu" }), ldo({ railMa: 300, currentMa: 200 }), part("a", 20)])!.detail, "reg's 3.3 V (spec.railV): a 20 mA: 20 mA, 25 mA with the 1.25 margin, within its 400 mA (spec.railMa). ldo's 1.8 V (spec.railV): no part is counted on it. ldo gives neither spec.supplyV nor spec.fedBy, so it isn't counted on a rail a part puts out");
+  assert.match(rc([psu, reg(), ldo(), part("a", 20)])!.detail, /\. reg and ldo give neither spec\.supplyV nor spec\.fedBy, so none is counted on a rail a part puts out$/);
+  // The lines named are those the verdict's sentence names: a part that may run on another rail isn't, where the
+  // parts on it for certain are over already.
+  assert.deepEqual(rc([psu, reg({ railMa: 100 }), part("a", 110), wide("m", 30)])!.lines, ["reg", "a"]);
+  assert.deepEqual(((c) => [c.status, c.lines])(rc([psu, reg({ railMa: 100 }), part("a", 85), wide("m", 30)])!), ["flag", ["reg", "a"]]);
+  // Several parts that may run on the same other rail are named together, with it once.
+  assert.equal(rc([psu, reg({ railMa: 100 }), wide("m", 30), wide("n", 30), wide("o", 30)])!.detail, "reg's 3.3 V (spec.railV): 112.5 mA with the margin counting m (30 mA), n (30 mA) and o (30 mA), which may run on it or on psu's 5.1 V (spec.outputV), over its 100 mA (spec.railMa): give them spec.fedBy, the line that feeds each");
+  // With no figure, a rail whose parts draw nothing of their own needs none, unless one of them puts a rail out.
+  assert.equal(rc([psu, { ...bare, spec: { ...bare.spec, fedBy: "psu" } }, ldo({ supplyV: 3.3, railMa: 50 })])!.status, "flag");
+  assert.deepEqual(verdict(rc([psu, bare, line("btn", "switch", { currentMa: 0, fedBy: "reg" })])), ["pass", "reg's 3.3 V (spec.railV): btn 0 mA: 0 mA, 0 mA with the 1.25 margin, which needs no figure for what it gives", undefined]);
+  // A line whose spec.fedBy is its one sign of wiring draws current too, so it gives spec.currentMa, or the check stops.
+  assert.deepEqual(verdict(rc([psu, reg(), line("led", "indicator", { fedBy: "nope" })])), ["fail", "Can't run: led's spec.fedBy \"nope\" names no line that gives it a rail: name the line whose rail feeds it, other than its own: a supply (role power-supply), a line with spec.railV, or the power input, where no supply is listed or where it feeds a supply module (one with spec.inputV)", ["led"]]);
+  assert.match(rc([psu, reg(), line("led", "indicator", { fedBy: "reg" })])!.detail, /^Can't run: led runs on a rail a part puts out, but gives no spec\.currentMa /);
+  assert.match(run({}, [psu, reg(), line("led", "indicator", { fedBy: "reg" })])("usb-power")!.detail, /^led \(spec\.fedBy\) draws current or is wired in, but gives no spec\.currentMa/);
+  // A part on a rail whose current or count the check can't read stops it, naming the part.
+  for (const bad of [part("x", "lots"), part("x", 5, {}, 0), part("x", 5, {}, "2" as unknown as number)])
+    assert.deepEqual(verdict(rc([psu, reg(), bad])), ["fail", "Can't run: x runs on a rail a part puts out, but gives no spec.currentMa or qtyPerUnit the check can read, so what the rail carries can't be summed (usb-power says what to give)", ["x"]]);
+  // Skipped where nothing a product buys or makes on a board puts a voltage out for others (a battery's isn't read, nor
+  // a printed part's), and where a battery alone powers it, saying why.
+  const skip = (lines: Line[], params: Design["params"] = {}) => { const { all } = run(params, lines); return [all.checks.some((c) => c.id === "rail-current"), all.skipped!.find((s) => s.id === "rail-current")?.why]; };
+  const none = "no bought part or board, other than a battery, gives spec.railV, a voltage it puts out for other parts";
+  assert.deepEqual(skip([psu, part("a", 20, { supplyV: 5 }), line("cell", "battery", { mAh: 1000, railV: 3.7 }), line("lid", "case-top", { railV: 3.3, bboxMm: "10 x 10 x 2" }, { process: "print" })]), [false, none]);
+  // What a part draws from it needs no voltage the power comes in at, so it runs where a battery alone powers it.
+  const cell = line("cell", "battery", { mAh: 1000 });
+  assert.deepEqual(skip([reg(), part("a", 20), cell]), [true, undefined]);
+  assert.deepEqual(verdict(rc([cell, reg({ railMa: 100 }), part("a", 200, { fedBy: "reg" })])), ["fail", "reg's 3.3 V (spec.railV): a 200 mA: 200 mA, 250 mA with the 1.25 margin, over its 100 mA (spec.railMa): feed it from another rail, or from a regulator of its own (a line with spec.railV and spec.railMa)", ["reg", "a"]]);
+  assert.deepEqual(skip([psu, line("board", "pcb", { currentMa: 0, railV: 3.3 }, { process: "pcb" }), part("a", 20)]), [true, undefined]);
+  // On a product nothing powers, with the power check's reason.
+  const bracket = run({}, [line("lid", "case-top", { bboxMm: "10 x 10 x 2" }, { process: "print" })]).all.skipped!;
+  assert.equal(bracket.find((s) => s.id === "rail-current")?.why, bracket.find((s) => s.id === "usb-power")?.why);
+});
+
+test("a part's spec.fedBy names the line whose rail feeds it: it is held to that line's rails alone, and a line that gives none stops the checks", () => {
+  const at = (lines: Line[], id: string) => run({}, lines)(id)!;
+  const psu = line("psu", "power-supply", { outputV: 5.1, outputA: 3 }), reg = line("reg", "regulator", { currentMa: 0, railV: 3.3, railMa: 300 });
+  const part = (id: string, supplyV: unknown, fedBy?: string) => line(id, "sensor", { currentMa: 10, supplyV, ...(fedBy === undefined ? {} : { fedBy }) } as Line["spec"]);
+  // Held to the rail of the line it names: another rail that gives it is named, as the BOM says it isn't fed from there.
+  assert.deepEqual([at([psu, reg, part("b", 3.3, "reg")], "supply-voltage").detail], ["b (3.3 V) can run on reg's 3.3 V (spec.railV). reg gives no spec.supplyV, so the voltage it runs from isn't checked"]);
+  const wrong = at([psu, reg, part("b", 3.3, "psu")], "supply-voltage");
+  assert.deepEqual([wrong.status, wrong.detail, wrong.lines], ["fail", `b runs from 3.3 V (spec.supplyV 3.3), but no rail gives that: the rail of psu, which feeds it (spec.fedBy), is psu's 5.1 V (spec.outputV), which is 47.19% over 3.465 V, 5% over its 3.3 V; reg's 3.3 V (spec.railV) gives it, but its spec.fedBy says psu feeds it: if reg does, give it spec.fedBy "reg". reg gives no spec.supplyV, so the voltage it runs from isn't checked`, ["b"]]);
+  // Beside a part no rail gives at all, what to do is said for that one alone.
+  assert.match(at([psu, reg, part("b", 3.3, "psu"), part("m", 12)], "supply-voltage").detail, /give it spec\.fedBy "reg"\. m runs from 12 V .*\. For m, put a regulator that makes it in the BOM, fed from the supply, and give its line spec\.railV\. reg gives/);
+  // Beside a battery bought for each unit, a part whose spec.fedBy says what feeds it still fails: the battery doesn't.
+  const cell = line("cell", "battery", { mAh: 1000 });
+  const both = at([psu, reg, part("b", 3.3, "psu"), part("c", 12), part("m", 12, "psu"), cell], "supply-voltage");
+  assert.deepEqual([both.status, both.lines], ["fail", ["b", "c", "m"]]);
+  assert.match(both.detail, /\. cell \(role battery\) may give c, but its voltage falls as it drains, which the check doesn't read: check it, or put a regulator that makes it in the BOM, fed from the supply, and give its line spec\.railV\. For m, put a regulator that makes it in the BOM, fed from the supply, and give its line spec\.railV\. /);
+  assert.match(at([psu, { ...reg, spec: { ...reg.spec, railV: "3.3/1.8" } }, part("m", 12, "reg")], "supply-voltage").detail, /^m runs from 12 V \(spec\.supplyV 12\), but no rail gives that: the rails of reg, which feeds it \(spec\.fedBy\), are reg's 3\.3 V \(spec\.railV\) and reg's 1\.8 V \(spec\.railV\); the nearest, reg's 3\.3 V \(spec\.railV\), is /);
+  // A USB-C input gives a rail of its own where no supply is listed, and where it feeds a supply module.
+  const usbc = line("usbc", "power-input", { connector: "USB-C", cc: "Rd" });
+  assert.equal(at([usbc, reg, part("a", "4.5-5.5", "usbc")], "supply-voltage").status, "pass");
+  assert.equal(at([usbc, line("buck", "power-supply", { inputV: "3-6", outputV: 3.3 }), reg, part("a", "4.5-5.5", "usbc")], "supply-voltage").status, "pass");
+  // So does the one power input where what comes into the module it feeds is its one fixed spec.inputV.
+  const jack12 = line("jack", "power-input", { connector: "barrel 5.5 x 2.1" }), buck12 = line("buck", "power-supply", { inputV: "12", outputV: 5, outputA: 3 });
+  assert.equal(at([jack12, buck12, part("fan", 12, "jack")], "supply-voltage").detail, "fan (12 V) can run on the 12 V buck takes in (spec.inputV)");
+  // A rail no line gives (a USB port's) is not one a part's spec.fedBy can name, so the part is told to take it out.
+  const port = run({ usbBudgetMa: 500 }, [reg, part("b", "4.5-5.5", "reg")])("supply-voltage")!;
+  assert.deepEqual([port.status, /undefined/.test(port.detail)], ["fail", false]);
+  assert.match(port.detail, /; the USB port's 4\.75-5\.5 V \(design\.json's usbBudgetMa\) gives it, but its spec\.fedBy says reg feeds it: if that does, take its spec\.fedBy out\. reg gives/);
+  // Nor is a part's own rail, nor one that only comes within 5% of what it runs from; and where two inputs may feed
+  // the module, what comes in is neither's.
+  const own = at([psu, line("board", "pcb", { currentMa: 5, railV: 3.3, supplyV: "1.8-3.6", fedBy: "psu" }, { process: "pcb" })], "supply-voltage").detail;
+  assert.deepEqual([/its own spec\.railV is what it puts out/.test(own), /give it spec\.fedBy/.test(own)], [true, false]);
+  assert.doesNotMatch(at([psu, { ...reg, spec: { ...reg.spec, railV: 3.5 } }, part("b", 3.3, "psu")], "supply-voltage").detail, /give it spec\.fedBy/);
+  assert.match(at([jack12, line("jack2", "power-input", { connector: "barrel 2.5 x 0.7" }), buck12, part("fan", 12, "jack")], "supply-voltage").detail, /^Can't run: fan's spec\.fedBy "jack" names no line/);
+  // A line that gives no rail (one that isn't in the BOM, a barrel jack, a USB-C input a supply plugs into, the part
+  // itself) stops both checks, naming the part.
+  const stop = (why: string, ids: string[]) => ["fail", `Can't run: ${why}, other than its own: a supply (role power-supply), a line with spec.railV, or the power input, where no supply is listed or where it feeds a supply module (one with spec.inputV)`, ids];
+  const one = (id: string, fedBy: string) => `${id}'s spec.fedBy ${JSON.stringify(fedBy)} names no line that gives it a rail: name the line whose rail feeds it`;
+  const jack = line("jack", "power-input", { connector: "barrel 5.5 x 2.1" });
+  for (const [lines, fedBy] of [[[psu, reg], "nope"], [[psu, jack, reg], "jack"], [[psu, usbc, reg], "usbc"], [[psu, reg], "a"]] as const)
+    for (const id of ["supply-voltage", "rail-current"]) {
+      const c = at([...lines, part("a", 3.3, fedBy)], id);
+      assert.deepEqual([c.status, c.detail, c.lines], stop(one("a", fedBy), ["a"]), `${fedBy} in ${id}`);
+    }
+  assert.deepEqual(((c) => [c.status, c.detail, c.lines])(at([psu, { ...reg, spec: { ...reg.spec, fedBy: "reg" } }, part("b", 3.3, "x")], "rail-current")), stop(`reg's spec.fedBy "reg" and b's spec.fedBy "x" name no line that gives them a rail: name the line whose rail feeds each`, ["reg", "b"]));
+  // An empty one says nothing.
+  assert.equal(at([psu, reg, part("b", 3.3, " ")], "supply-voltage").status, "pass");
 });
 
 test("the standards say what a radio, a keypad, a controller or any powered product needs before it is sold", () => {
@@ -1574,7 +1707,7 @@ test("Ponder's own rules leave the built-in parts list to read its requiredRoles
     lines: bom.lines.map((l) => (l.id === id ? { ...l, spec: Object.fromEntries(Object.entries({ ...l.spec, ...spec }).filter(([, v]) => v !== undefined)) as Bom["lines"][number]["spec"] } : l)),
   });
   // A part that draws and gives no current fails it, as the amp would.
-  assert.match(check("usb-power", {}, withSpec("amp", { currentMa: undefined }))!.detail, /^amp \(spec\.outputW, spec\.supplyV\) draws current or is wired in, but gives no spec\.currentMa/);
+  assert.match(check("usb-power", {}, withSpec("amp", { currentMa: undefined }))!.detail, /^amp \(spec\.outputW, spec\.supplyV, spec\.fedBy\) draws current or is wired in, but gives no spec\.currentMa/);
   // The voltage drop up the arm reads the same lines: what comes in, and what goes up the arm, in typical use and at
   // the worst.
   const drop = (b: Bom) => [...check("head-voltage", {}, b)!.detail.matchAll(/(\d+) mA in, (\d+) mA up the arm, (\d+\.\d+) V/g)].map((m) => m.slice(1).map(Number));
@@ -1646,10 +1779,30 @@ test("Ponder's mics run on its Pi's 3.3 V pins and its amp on its USB-C adapter'
   // Each figure is its line's own, with its source in the line's notes.
   const pi = bom.lines.find((l) => l.id === "pi")!;
   assert.deepEqual([pi.spec.railV, /spec\.railV 3\.3 is the 3\.3 V on its header's 3V3 pins/.test(pi.notes!)], [3.3, true]);
-  // Without the Pi's 3.3 V the mics have no rail: they fail, named.
-  const noRail = { ...bom, lines: bom.lines.map((l) => (l.id === "pi" ? { ...l, spec: Object.fromEntries(Object.entries(l.spec).filter(([k]) => k !== "railV")) as Line["spec"] } : l)) };
+  // Without the Pi's 3.3 V the mics have no rail: they fail, named; and the parts it feeds name a line that gives none.
+  const drop = (l: Line, k: string) => ({ ...l, spec: Object.fromEntries(Object.entries(l.spec).filter(([x]) => x !== k)) as Line["spec"] });
+  const noRail = { ...bom, lines: bom.lines.map((l) => (l.id === "pi" ? drop(l, "railV") : l.spec.fedBy === "pi" ? drop(l, "fedBy") : l)) };
   assert.deepEqual([sv(noRail).status, sv(noRail).lines], ["fail", ["mic", "stick"]]);
   assert.match(sv(noRail).detail, /^mic runs from 1\.62-3\.6 V \(spec\.supplyV "1\.62-3\.6"\), but no rail gives that: the one rail is psu's 5\.1 V \(spec\.outputV\), read as 4\.75-5\.5 V, .*, which goes up to 5\.5 V, 52\.78% over its top, 3\.6 V\. /);
+  const lost = { ...bom, lines: bom.lines.map((l) => (l.id === "pi" ? drop(l, "railV") : l)) };
+  assert.deepEqual([sv(lost).status, sv(lost).lines], ["fail", ["cam", "ledcam", "ledmute"]]);
+});
+
+test("Ponder's Pi gives its camera, mics and lights 3.3 V, and says no most for it, so the 267.8 mA on it is a person's call", async () => {
+  const { rules } = (await import(pathToFileURL(join(examples, "ponder", "rules.ts")).href)) as { rules: LocalRule[] };
+  const d = read<Design>("ponder", "design.json"), bom = read<Bom>("ponder", "bom.json");
+  const rc = (b: Bom = bom) => runChecks(d, b, rules).checks.find((c) => c.id === "rail-current")!;
+  // The camera (by the Pi's camera connector), both mics (which run from 1.62-3.6 V, and only the Pi's 3.3 V gives
+  // that) and the two lights are on it; the amp, the light bar and the button's LED are on the adapter's 5 V.
+  assert.deepEqual([rc().status, rc().detail, rc().lines], ["flag", "pi's 3.3 V (spec.railV): cam 250 mA, mic 2 x 0.6 mA, ledcam 10 mA and ledmute 6.6 mA: 267.8 mA, 334.75 mA with the 1.25 margin; but pi gives no spec.railMa, the most its rail gives other parts: give it from its datasheet (Raspberry Pi gives no figure for the 3V3 pins of a Pi's 40-pin header), or measure it", ["pi", "cam", "mic", "ledcam", "ledmute"]]);
+  // Each line says which feeds it, and why, in its notes.
+  for (const [id, fedBy] of [["cam", "pi"], ["ledcam", "pi"], ["ledmute", "pi"], ["amp", "psu"], ["talk", "psu"], ["stick", "psu"]]) {
+    const l = bom.lines.find((x) => x.id === id)!;
+    assert.deepEqual([l.spec.fedBy, l.notes!.includes(`spec.fedBy ${fedBy}`)], [fedBy, true], id);
+  }
+  // With a figure for it, the margin decides: under 267.8 mA a fail, between it and 334.75 mA a person's call.
+  const given = (railMa: number) => rc({ ...bom, lines: bom.lines.map((l) => (l.id === "pi" ? { ...l, spec: { ...l.spec, railMa } } : l)) }).status;
+  assert.deepEqual([given(250), given(300), given(335)], ["fail", "flag", "pass"]);
 });
 
 test("Ponder's rules.ts holds every printed part's walls and skins, each worked out from the params its CAD draws it from", async () => {
@@ -1766,6 +1919,7 @@ test("Ponder's rules.ts holds every printed part's walls and skins, each worked 
 const KEYPAD_CHECKS = ["key-count", "gpio", "mx-plate", "keys-on-pcb", "controller-zone", "usb-reach", "lid-headroom", "socket-headroom",
   "screw-engagement", "insert-depth", "holes-clear-keys", "feet-clear-heads", "print-skins"];
 const KEYS = "bom.json has no keys: no lines with role switch and keycap, and design.json gives no key grid (keyRows with keyCols, or one of them with a switch or keycap)";
+const NO_RAIL = "no bought part or board, other than a battery, gives spec.railV, a voltage it puts out for other parts";
 /** The keypad's params without these. */
 const omit = (...keys: string[]) => Object.fromEntries(Object.entries(keypad.params).filter(([k]) => !keys.includes(k)));
 const keypadRun = (params: Design["params"] = keypad.params, lines: Line[] = keypadBom.lines) => runChecks({ ...keypad, params }, { ...keypadBom, lines });
@@ -1775,7 +1929,8 @@ const lacking = (params: Design["params"], lines: Line[]) =>
 
 test("each of the keypad's checks runs on the keypad, and taking out a part skips the checks that hold it, saying so", () => {
   const all = keypadRun();
-  assert.deepEqual(all.skipped, []);
+  // It has no rail of its own for other parts, so only the rail check is skipped.
+  assert.deepEqual(all.skipped, [{ id: "rail-current", title: "Each rail a part puts out gives what its parts draw", missing: [], why: NO_RAIL }]);
   for (const id of KEYPAD_CHECKS) assert.ok(all.checks.some((c) => c.id === id), id);
   const without = (...roles: string[]) => lacking(keypad.params, keypadBom.lines.filter((l) => !roles.includes(l.role)));
   const no = (role: string, ...ids: string[]) => Object.fromEntries(ids.map((id) => [id, `bom.json has no line with role ${role}`]));
@@ -1814,7 +1969,7 @@ test("a keypad is its switches and keycaps, or its key grid: one that loses its 
   for (const lines of [keypadBom.lines.filter((l) => l.role !== "switch" && l.role !== "keycap"),
     keypadBom.lines.map((l) => (l.role === "switch" ? { ...l, role: "key-switch" } : l.role === "keycap" ? { ...l, role: "key-cap" } : l))]) {
     const r = keypadRun(keypad.params, lines);
-    assert.deepEqual(Object.fromEntries((r.skipped ?? []).map((x) => [x.id, x.why])), unkeyed);
+    assert.deepEqual(Object.fromEntries((r.skipped ?? []).map((x) => [x.id, x.why])), { ...unkeyed, "rail-current": NO_RAIL });
     assert.deepEqual(r.checks.filter((c) => c.id === "key-count").map((c) => `${c.status} ${c.detail}`), ["fail 9 keys; switches 0, keycaps 0, sockets 9"]);
     assert.match(r.checks.find((c) => c.id === "bom-roles")!.detail, /^Missing: switch, keycap \(a keypad's roles/);
   }
@@ -1846,7 +2001,7 @@ test("a product with every one of the keypad's params but its key grid runs none
   for (const lines of [monitor, box]) {
     const every = run({ ...omit("keyRows", "keyCols"), requiredRoles: roles }, lines);
     for (const id of KEYPAD_CHECKS) assert.ok(!every(id), id);
-    assert.deepEqual(Object.fromEntries(every.all.skipped!.map((s) => [s.id, s.why])), Object.fromEntries(KEYPAD_CHECKS.map((id) => [id, KEYS])));
+    assert.deepEqual(Object.fromEntries(every.all.skipped!.map((s) => [s.id, s.why])), { ...Object.fromEntries(KEYPAD_CHECKS.map((id) => [id, KEYS])), "rail-current": NO_RAIL });
     assert.equal(every.all.failed, 0);
   }
   // A key grid says the product has keys: its key checks run, and the count fails with none bought.

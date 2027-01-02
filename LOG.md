@@ -2,6 +2,46 @@
 
 Newest entry first. Each run adds one entry; Tobias can reply inline.
 
+## 2027-01-02 (each rail a part puts out is held to what it gives)
+**Shipped:** the current part of PLAN's item on engineer checks that fit any product.
+- A new built-in check, `rail-current` ("Each rail a part puts out gives what its parts draw"), runs on any product
+  where a bought part or a board puts a voltage out for other parts (`spec.railV`: a regulator, or a board's 3.3 V
+  pin). It sums what the parts on each such line draw, every piece in a unit, and holds it with the 1.25 margin to the
+  most the line says it gives them in all, in the new `spec.railMa` (or `spec.railA`). Over it fails; over it only
+  with the margin is flagged. A line with no figure is flagged where what is on it draws current: the Pico datasheet
+  recommends under 300 mA on its 3V3 pin, and Raspberry Pi gives no figure for the 3V3 pins of a Pi's header.
+- A part is on a line where its new `spec.fedBy` names it, or where every rail near what it runs from is that line's.
+  One that another rail may give too is counted only where that changes the verdict, and named, to give it `fedBy`.
+  `supply-voltage` now holds a part with `fedBy` to that line's rails alone and, where another line's rail gives it,
+  says which to name; a battery no longer softens its fail. A `fedBy` that names no line that gives a rail stops both
+  checks, and a line that gives `fedBy` must give `currentMa` too.
+- A regulator that runs on another's rail is flagged, as what it takes in depends on what kind it is (a linear one
+  takes in what it gives, a buck converter less, a boost converter more), which is the next step. One that says
+  neither what it runs from nor which feeds it, beside another, is named. A part behind a boost converter now gives its
+  own draw, and the converter what it takes in beyond that.
+- Ponder's camera (3.3 V from the Pi's camera connector, by Raspberry Pi's pinout and the Camera Module 3 reference
+  schematic), both mics and both lights are on its Pi's 3.3 V: 267.8 mA, 334.75 mA with the margin, and no figure, so
+  it is flagged. PLAN's first-unit item now asks to measure it. Its amp, light bar and button light name the adapter.
+- The keypad gives no `railV`, so the check is skipped there, saying why; its score is unchanged.
+- Deferred: a converter's input current from what it gives, power delivery's ±5%, and a battery's voltage and
+  currents.
+
+**Checked:** the full suite (804 tests: 799 pass; the 5 browser tests of the 3D view fail here only on the
+container's GPU stall warnings, as on 2027-01-01), lint and build; the keypad's seeded faults, 15 of 15 caught with 0
+false alarms; 63 faults planted in the new code over three rounds, all caught but two that change nothing, seven of
+them once a test was added; `sprue all` on both products.
+**Review:** one round of three reviewers (the code, the figures against their sources, the docs), each finding checked
+by another: 19 found, 16 confirmed and 3 in part, all fixed. Among them: a regulator with no `supplyV` or `fedBy` was
+left out without a word, so a rail it hung off could pass; the camera's 3V3 was pin 15, which is the 15-pin
+connector's, where the Zero's 22-pin connector has it on pin 22; a `fedBy` on a line with no other sign of wiring was
+never read; a battery beside a part with a wrong `fedBy` turned its fail into a flag; the check crashed on a `qtyPerUnit`
+given as text; the advice for a part behind a boost converter put the converter's input current on its output rail; and a battery alone skipped the check for
+a reason that wasn't this check's.
+**Score:** keypad PASS, $83.34 (+23.5%), 18 checks run (0 failed, 3 flagged, `rail-current` skipped), 15/15
+seeded faults, files 3/3. Ponder not yet (its whole-product check fails clearance and function), $5,372.09 (+16.2%),
+30 checks run, 0 failed, 13 flagged (the Pi's 3.3 V the new one), 12 skipped.
+**Tobias:** nothing needed.
+
 ## 2027-01-01 (each part's voltage is held to a rail that gives it)
 **Shipped:** the voltage part of PLAN's item on engineer checks that fit any product.
 - A new built-in check, `supply-voltage` ("Each part has a rail at its voltage"), runs on any product whose parts

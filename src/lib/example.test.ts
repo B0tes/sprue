@@ -49,7 +49,7 @@ test("Ponder fails Inspect at gate 2, says what fails, and nothing after it read
   assert.match(text, /^Failed: Every other pair is at least 0\.2 mm apart \(6 problems\):/m);
   assert.match(text, /\(4 problems\):/);
   assert.equal(text.match(/^pi-radio: .* under 15 mm$/gm)?.length, 4);
-  assert.match(text, /^Assembly checks: 20 run, 0 failed, 8 flagged\.$/m);
+  assert.match(text, /^Assembly checks: 21 run, 0 failed, 9 flagged\.$/m);
   assert.equal(accept(g2).accepts, false);
   assert.equal(accept(g2).go, undefined);
   assert.equal(accept(g2).ran?.ok, false);
@@ -71,7 +71,7 @@ test("Ponder's gate 1 counts the checks of its parts alone, as checks.json sorts
   // The checks of the parts together are gate 2's.
   assert.doesNotMatch(g1, /Survives a fall from desk height|Camera-on light/);
   assert.match(v.intro.design, /ran 9 part checks/);
-  assert.match(v.intro.inspect, /ran 20 checks of the parts together/);
+  assert.match(v.intro.inspect, /ran 21 checks of the parts together/);
   // explorer.json is of Inspect: nothing on the page is older than the run's files.
   assert.deepEqual(v.under, {});
 });
@@ -81,13 +81,13 @@ test("an explorer.json from before Inspect takes the scopes and the verdict from
   if (!v) return;
   const [g1, g2] = v.gates;
   assert.match(said(g1), /^Part checks: 9 run, 0 failed, 4 flagged for you:$/m);
-  assert.match(v.under?.design ?? "", /all 29 checks here, the 20 of the parts together too/);
+  assert.match(v.under?.design ?? "", /all 30 checks here, the 21 of the parts together too/);
   assert.match(v.under?.inspect ?? "", /from before Sprue had Inspect.*from `sprue inspect ponder`, run on these files/);
   assert.deepEqual(v.stops, { gate: 2, why: "the whole product fails its check" });
   const text = said(g2);
   assert.match(text, /^Whole product fails: 10 problems\.$/m);
   assert.match(text, /^Failed: clearance \(6 problems\):/m);
-  assert.match(text, /^Assembly checks: 20 run, 0 failed, 8 flagged\.$/m);
+  assert.match(text, /^Assembly checks: 21 run, 0 failed, 9 flagged\.$/m);
   assert.equal(accept(g2).accepts, false);
 });
 
@@ -129,8 +129,8 @@ test("with no record and an explorer.json from before Inspect, Ponder stops at g
   assert.match(said(g2), /score, written with the same data, has the whole product failing clearance and function/);
   for (const g of [g2, g3, g4]) assert.equal(accept(g).accepts, false, g.header);
   // With no record, the checks' scopes aren't known: none is called a part's.
-  assert.match(said(v.gates[0]), /^Checks: 29 run, 0 failed, 12 flagged for you:$/m);
-  assert.match(v.intro.design, /ran 29 checks/);
+  assert.match(said(v.gates[0]), /^Checks: 30 run, 0 failed, 13 flagged for you:$/m);
+  assert.match(v.intro.design, /ran 30 checks/);
 });
 
 test("with no record, the keypad's Inspect of these files takes it through gate 2", (t) => {
@@ -177,8 +177,8 @@ test("sprue inspect's output reads back as cli.ts and cad/system.py print it", (
   assert.equal(p.ok, false);
   assert.equal(p.whole, false);
   assert.deepEqual(p.failing.map((g) => [g.id, g.title, g.problems.length]), [["clearance", "clearance", 6], ["function", "function", 4]]);
-  assert.deepEqual(p.counts, { run: 20, failed: 0, flagged: 8 });
-  assert.equal(p.checks.length, 20);
+  assert.deepEqual(p.counts, { run: 21, failed: 0, flagged: 9 });
+  assert.equal(p.checks.length, 21);
   assert.equal(p.flags.length, 6);
   assert.equal(p.gates, undefined);
   assert.equal(p.selfTest, undefined);

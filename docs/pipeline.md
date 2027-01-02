@@ -50,7 +50,7 @@ Each reference product has a known-good real-world version. The pipeline's outpu
   design.json's key grid also makes) is skipped only on a product that lacks one, whatever its other params, and fails where it runs without a param it needs; one that names
   none is skipped only when the design has none of its params, and fails with some but not all; and either is
   skipped when its own reading of the BOM says it doesn't apply (`usb-power` and `standards` on a product nothing says
-  is powered, `supply-voltage` on one whose parts give no `spec.supplyV` or that a battery alone powers), since a check that quietly doesn't run is how a fault gets through.
+  is powered, `supply-voltage` on one whose parts give no `spec.supplyV` or that a battery alone powers, `rail-current` on one where no bought part or board other than a battery gives `spec.railV`), since a check that quietly doesn't run is how a fault gets through.
 - **Cost:** total within ±25% of what the reference costs to build from parts, and a price on every line the batch
   needs. A line the quote can't price (a CNC, sheet-metal or metal-printed part with no shop's quote recorded in
   catalog.json, whose `ORDER.md` from `sprue handoff` lists the shops to ask and how to record their quote, or a bought

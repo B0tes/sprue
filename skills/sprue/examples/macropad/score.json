@@ -23,7 +23,9 @@
     "failed": 0,
     "flagged": 3,
     "ran": 18,
-    "skipped": []
+    "skipped": [
+      "rail-current"
+    ]
   },
   "cost": {
     "batchUsd": 83.34,

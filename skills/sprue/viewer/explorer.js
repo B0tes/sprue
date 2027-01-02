@@ -1560,12 +1560,13 @@ export function mount(element, data, options = {}) {
     }
 
     // What nothing checks yet. Each says so, and never reads as a pass.
-    const usb = ex.checks.find((c) => c.id === "usb-power"), volts = ex.checks.find((c) => c.id === "supply-voltage");
+    const usb = ex.checks.find((c) => c.id === "usb-power"), volts = ex.checks.find((c) => c.id === "supply-voltage"), rail = ex.checks.find((c) => c.id === "rail-current");
     // Where the page lists each: a checks.json from before the scopes shows every check under Design.
     const whereOf = (c) => (scopeOf(c) === "assembly" && !unscopedFile ? "under Assembly checks" : "under Design");
     const held = [
       usb ? `the current the BOM's lines give, held to its supply, power input or USB port (usb-power, ${whereOf(usb)})` : "",
       volts ? `the voltage each part says it runs from, held to a rail (supply-voltage, ${whereOf(volts)})` : "",
+      rail ? `what each rail a part puts out carries, held to what it gives (rail-current, ${whereOf(rail)})` : "",
     ].filter(Boolean);
     const withMaterial = ex.lines.filter((l) => l.spec?.material != null && String(l.spec.material) !== "");
     const materials = [...new Set(withMaterial.map((l) => String(l.spec.material)))].join(", ");
